@@ -1,3 +1,11 @@
+## [2.3.23] - 2026-11-30
+
+- **Retiro completo de Camera.UI, Scrypted y broker MQTT directo:** se deshabilitan sus conexiones al arrancar, sus endpoints responden deshabilitado/410 y la interfaz retira sus accesos y el formulario de credenciales MQTT para evitar conflictos y sesiones de vídeo no deseadas.
+- **Inventario MQTT de Home Assistant y Comedero de Michi:** filtra las entidades descubiertas para mostrar exclusivamente las entidades MQTT registradas en Home Assistant (etiquetadas como `MQTT`) junto con cámaras de Home Assistant Omni/Tuya (como Comedero de Michi) y sus controles asociados. Excluye cámaras de EZVIZ, Vimtag, Google/Nest y IDs MQTT sin registro.
+- **Live View, Talk y go2rtc de Comedero de Michi sin transcodificación:** elimina cualquier transcodificación de HEVC a H.264 (H.264 trabaja nativo en H.264 y HEVC nativo en HEVC vía HomeKit 4K v0.7.2); integra resolución automática con el `go2rtc` instalado en Home Assistant (`127.0.0.1:1984` / `8554`), conserva `omniTwoWayAudio` para el Talk bidireccional y elimina la doble asignación/sonda de 4 s al abrir el stream para acelerar la carga en Apple Casa.
+- **Actualizar (`POST /api/custom/sync-devices`):** elimina el segundo barrido completo redundante de Matter (`forceSyncAllEntities`) y fija un límite de 45 s en la petición del cliente.
+- **Reiniciar servicio (`POST /api/custom/restart`):** utiliza la API de Supervisor (`POST /addons/self/restart`) con `SUPERVISOR_TOKEN`, devolviendo errores HTTP claros si Supervisor rechaza la acción en lugar de cerrar el proceso directamente.
+
 ## [2.3.22] - 2026-11-30
 
 - Actualiza el inventario y muestra el avance del reinicio con el logo hasta que regrese el servicio. Las bajas confirmadas marcan la fuente como no disponible y conservan los emparejamientos. El filtro MQTT reconoce las entidades publicadas por MQTT en Home Assistant.

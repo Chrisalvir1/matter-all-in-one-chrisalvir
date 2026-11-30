@@ -212,18 +212,79 @@ export class CameraSourceResolver {
     const supportedFeatures = Number(attrs.supported_features || 0);
     const hasStreamSupport = (supportedFeatures & 2) !== 0; // CameraEntityFeature.STREAM = 2
 
+    const registryEntry = platform?.ha?.hassEntities?.get?.(entityId);
+    const isOmniPlatform =
+      entityId.startsWith("camera.") &&
+      (registryEntry?.platform === "omni_tuya_local" ||
+        /\b(comedero|michi|frienhund|acf100)\b/i.test(
+          `${entityId} ${attrs.friendly_name || ""}`,
+        ));
+
     const configuredRelay = this.resolveConfiguredRelay(entityId, snapshotUrl);
-    if (configuredRelay) return configuredRelay;
+    if (configuredRelay) {
+      if (isOmniPlatform && platform?.ha?.supportsOmniTuyaCameraTalkback) {
+        try {
+          const talkback =
+            await platform.ha.supportsOmniTuyaCameraTalkback(entityId);
+          configuredRelay.metadata = {
+            ...configuredRelay.metadata,
+            omniTwoWayAudio: talkback === true,
+          };
+        } catch {}
+      }
+      return configuredRelay;
+    }
+
+    // Check Home Assistant's installed local go2rtc API (port 1984 -> RTSP 8554)
+    if (entityId.startsWith("camera.")) {
+      try {
+        const res = await fetch("http://127.0.0.1:1984/api/streams", {
+          signal: AbortSignal.timeout(350),
+        });
+        if (res.ok) {
+          const streams = (await res.json()) as Record<string, unknown>;
+          const rawName = entityId.replace(/^camera\./, "");
+          const key = Object.prototype.hasOwnProperty.call(streams, entityId)
+            ? entityId
+            : Object.prototype.hasOwnProperty.call(streams, rawName)
+              ? rawName
+              : undefined;
+          if (key) {
+            let talkback = false;
+            if (
+              isOmniPlatform &&
+              platform?.ha?.supportsOmniTuyaCameraTalkback
+            ) {
+              talkback = Boolean(
+                await platform.ha
+                  .supportsOmniTuyaCameraTalkback(entityId)
+                  .catch(() => false),
+              );
+            }
+            return {
+              sourceType: "rtsp",
+              url: `rtsp://127.0.0.1:8554/${key}`,
+              snapshotUrl,
+              supportsPassthrough: true,
+              requiresBridge: false,
+              metadata: {
+                isGo2rtc: true,
+                isConfiguredGo2rtc: true,
+                omniTwoWayAudio: talkback,
+                sourceCameraEntityId: entityId,
+              },
+            };
+          }
+        }
+      } catch {
+        // go2rtc not reachable locally; continue to Omni/HA resolution
+      }
+    }
 
     // Omni Tuya streams are signed, short-lived RTSP credentials. Ask Omni
     // for a fresh URL when resolving the source, and mark it so the HAP
     // streaming delegate requests another URL for every HomeKit session.
-    const registryEntry = platform?.ha?.hassEntities?.get?.(entityId);
-    if (
-      entityId.startsWith("camera.") &&
-      registryEntry?.platform === "omni_tuya_local" &&
-      platform?.ha?.requestOmniTuyaCameraStream
-    ) {
+    if (isOmniPlatform && platform?.ha?.requestOmniTuyaCameraStream) {
       try {
         const [streamUrl, talkback] = await Promise.all([
           platform.ha.requestOmniTuyaCameraStream(entityId),

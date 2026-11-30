@@ -270,84 +270,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
 
-            {/* Card 2: MQTT Auto-Discovery */}
+            {/* Card 2: Inventario MQTT de Home Assistant */}
             <div className="settings-card-glass">
               <div className="settings-card-title">
-                <span>📡</span> Configuración MQTT (Auto-Discovery)
+                <span>📡</span> Inventario MQTT (Home Assistant)
               </div>
               <p className="settings-card-desc">
-                Habilita la integración de dispositivos MQTT directamente en el ecosistema Matter.
+                El add-on utiliza exclusivamente las entidades MQTT ya descubiertas y registradas en Home Assistant. No requiere configurar credenciales directas de broker ni conexiones externas de Camera.UI o Scrypted.
               </p>
-              <div className="mqtt-form-grid">
-                <div className="input-group">
-                  <label htmlFor="mqtt-host">Broker IP / Host</label>
-                  <input
-                    type="text"
-                    id="mqtt-host"
-                    placeholder="ej. 192.168.110.147"
-                    aria-label="MQTT Host"
-                    className="form-input"
-                    value={mqttHost}
-                    onChange={(e) => setMqttHost(e.target.value)}
-                  />
-                </div>
-                <div className="input-group">
-                  <label htmlFor="mqtt-port">Puerto</label>
-                  <input
-                    type="number"
-                    id="mqtt-port"
-                    placeholder="1883"
-                    aria-label="MQTT Port"
-                    className="form-input"
-                    value={mqttPort}
-                    onChange={(e) => setMqttPort(Number(e.target.value))}
-                  />
-                </div>
-                <div className="input-group">
-                  <label htmlFor="mqtt-user">Usuario (opcional)</label>
-                  <input
-                    type="text"
-                    id="mqtt-user"
-                    placeholder="Usuario MQTT"
-                    aria-label="MQTT User"
-                    className="form-input"
-                    value={mqttUser}
-                    onChange={(e) => setMqttUser(e.target.value)}
-                  />
-                </div>
-                <div className="input-group">
-                  <label htmlFor="mqtt-pass">Nueva contraseña (opcional)</label>
-                  <input
-                    type="password"
-                    id="mqtt-pass"
-                    placeholder={hasMqttPassword ? "Guardada; vacío conserva la actual" : "Contraseña"}
-                    aria-label="MQTT Password"
-                    className="form-input"
-                    value={mqttPass}
-                    onChange={(e) => setMqttPass(e.target.value)}
-                  />
-                </div>
-              </div>
-              {hasMqttPassword && (
-                <label className="checkbox-row" htmlFor="mqtt-clear-password">
-                  <input
-                    id="mqtt-clear-password"
-                    type="checkbox"
-                    checked={clearMqttPassword}
-                    onChange={(event) => setClearMqttPassword(event.target.checked)}
-                  />
-                  Eliminar la contraseña guardada
-                </label>
-              )}
-              <button
-                className="button button-primary button-full"
-                id="mqtt-save-button"
-                type="button"
-                onClick={handleSaveMqtt}
-                disabled={isSavingMqtt}
-              >
-                {isSavingMqtt ? "Guardando..." : "💾 Guardar Configuración MQTT"}
-              </button>
             </div>
 
             {/* Card 3: Service Operations */}

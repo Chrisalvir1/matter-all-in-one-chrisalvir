@@ -270,7 +270,7 @@ describe("HomeAssistantPlatform", () => {
     const result = await platform.refreshHomeAssistantDevices();
 
     expect(discover).toHaveBeenCalledOnce();
-    expect(forceSync).toHaveBeenCalledOnce();
+    expect(forceSync).not.toHaveBeenCalled();
     expect(result).toEqual({ success: true, entities: 0 });
   });
 
@@ -1050,19 +1050,19 @@ describe("HomeAssistantPlatform", () => {
       id: "entity-oficina-fan",
       entity_id: "fan.oficina_apagador_oficina",
       device_id: "device-oficina-1",
-      platform: "tuya",
+      platform: "mqtt",
     });
     platform.ha.hassEntities.set("switch.apagador_salon", {
       id: "entity-oficina-sw1",
       entity_id: "switch.apagador_salon",
       device_id: "device-oficina-1",
-      platform: "tuya",
+      platform: "mqtt",
     });
     platform.ha.hassEntities.set("switch.apagador_oficina_2", {
       id: "entity-oficina-sw2",
       entity_id: "switch.apagador_oficina_2",
       device_id: "device-oficina-1",
-      platform: "tuya",
+      platform: "mqtt",
     });
 
     await (platform as any).registerHAEntity({
@@ -1114,13 +1114,13 @@ describe("HomeAssistantPlatform", () => {
       id: "entity-fan-sala",
       entity_id: "fan.ventilador_de_sala_main_fan",
       device_id: "device-ventilador-sala-tuya",
-      platform: "tuya",
+      platform: "mqtt",
     });
     platform.ha.hassEntities.set("light.ventilador_de_sala_light", {
       id: "entity-light-sala",
       entity_id: "light.ventilador_de_sala_light",
       device_id: "device-ventilador-sala-tuya",
-      platform: "tuya",
+      platform: "mqtt",
     });
     platform.ha.hassEntities.set(
       "switch.sala_tv_ventilador_de_sala_main_fan_beep",
@@ -1128,7 +1128,7 @@ describe("HomeAssistantPlatform", () => {
         id: "entity-switch-sala-beep",
         entity_id: "switch.sala_tv_ventilador_de_sala_main_fan_beep",
         device_id: "device-ventilador-sala-tuya",
-        platform: "tuya",
+        platform: "mqtt",
       },
     );
 

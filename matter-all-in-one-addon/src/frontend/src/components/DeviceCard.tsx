@@ -105,7 +105,11 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
     ? `${device.manufacturer}${device.model ? ` (${device.model})` : ""}`
     : "";
   const originText = isMqtt
-    ? "MQTT Auto-Discovery"
+    ? brandInfo
+      ? `MQTT · ${brandInfo}${device.area ? ` · 📍 ${device.area}` : ""}`
+      : device.area
+        ? `MQTT · 📍 ${device.area}`
+        : "MQTT"
     : brandInfo
       ? `${brandInfo}${device.area ? ` · 📍 ${device.area}` : ""}`
       : device.area

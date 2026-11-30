@@ -1,5 +1,7 @@
 # Historial de versiones
 
+- [v2.3.23](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.23) · Inventario MQTT de HA, retiro de Camera.UI/Scrypted, Live View Comedero de Michi, Actualizar y Reiniciar vía Supervisor. [Notas](RELEASE_NOTES_2.3.23.md).
+- [v2.3.22](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.22) · Actualización de inventario, go2rtc explícito y HomeKit 4K v0.7.2. [Notas](RELEASE_NOTES_2.3.22.md).
 - [v2.3.21](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.21) · HEVC/HKSV3, recuperación H.264 y Talk de Omni. [Notas](RELEASE_NOTES_2.3.21.md).
 - [v2.3.20](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.20) · Descubrimiento HAP por LAN, corrección de humedad y Matterbridge 3.11.4.
 - [v2.3.19](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.19) — actualización de dependencias estables.

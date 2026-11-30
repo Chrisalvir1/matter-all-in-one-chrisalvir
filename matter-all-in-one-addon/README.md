@@ -1,4 +1,4 @@
-# Matter All-in-One Chrisalvir — complemento v2.3.19
+# Matter All-in-One Chrisalvir — complemento v2.3.23
 
 <div align="center">
   <img src="https://raw.githubusercontent.com/chrisalvir1/matter-all-in-one-chrisalvir/main/matter-all-in-one-addon/logo.png" alt="Matter All In One Logo" width="300" />
@@ -6,7 +6,7 @@
 
 **Contrato WebSocket verificado con Home Assistant Core 2026.11.2.** La comprobación de esta versión con accesorios físicos y Apple Casa/iOS 27 queda pendiente.
 
-Puente **Matter 1.6.1** basado en **Matterbridge 3.11.3** con publicación independiente **HomeKit HAP/HKSV** para cámaras y accesorios compatibles. Incluye integración con Omni Tuya Local, Camera.UI, Scrypted y el inventario de Home Assistant.
+Puente **Matter 1.6.1** basado en **Matterbridge 3.11.5** con publicación independiente **HomeKit HAP/HKSV** para cámaras compatibles de Home Assistant e inventario MQTT de Home Assistant.
 
 ## Novedades v2.3.19
 

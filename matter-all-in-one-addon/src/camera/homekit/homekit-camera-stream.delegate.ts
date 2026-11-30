@@ -1246,9 +1246,9 @@ export class HomeKitCameraStreamingDelegate
       this.stopStream(session.sessionId);
       return;
     }
-    // Omni issues a new single-session RTSP URL for each HomeKit open. The
-    // startup probe can therefore describe an older URL and incorrectly mark
-    // its audio as absent. Probe the exact URL about to be sent to FFmpeg.
+    // Omni issues a new single-session RTSP URL for each HomeKit open. Avoid
+    // burning 4s on a second ffprobe + second Tuya allocation at stream start;
+    // Frienhund / Omni Tuya cameras deliver PCMU 8 kHz mono when audio is present.
     if (this.streamSource.metadata?.isOmniTuyaDirect === true) {
       const audioFormatKnown =
         this.capabilities.hasAudio &&
@@ -1256,47 +1256,10 @@ export class HomeKitCameraStreamingDelegate
         Number.isFinite(this.capabilities.audioSampleRate) &&
         (this.capabilities.audioSampleRate || 0) > 0;
       if (!audioFormatKnown) {
-        try {
-          const probe = await probeCameraSource(sourceUrl, {
-            timeoutMs: 4000,
-            transport: "tcp",
-            allowFallback: false,
-          });
-          if (probe.valid) {
-            this.capabilities.hasAudio = probe.hasAudio;
-            this.capabilities.audioCodec = probe.hasAudio
-              ? ((probe.audioCodec || "incompatible") as any)
-              : "none";
-            this.capabilities.audioSampleRate = probe.audioSampleRate;
-            this.capabilities.audioChannels = probe.audioChannels;
-            this.platform?.log?.notice?.(
-              `[HomeKitCamera][${this.entityId}] Fresh Omni stream probe: audio=${probe.hasAudio ? `${probe.audioCodec || "present"}/${probe.audioSampleRate || "unknown"}Hz` : "absent"}`,
-            );
-          }
-        } catch {
-          // The stream start remains available; the existing capability record
-          // decides whether Apple receives an audio RTP branch.
-        }
-      }
-      // Metadata probing is a separate RTSP reader. Allocate another signed
-      // URL for the actual live process instead of reopening the probe URL.
-      if (!audioFormatKnown) {
-        if (this.activeSessions.get(session.sessionId) !== session) {
-          callback(new Error("HomeKit stream stopped during setup"));
-          return;
-        }
-        const freshUrl = await this.platform?.ha?.requestOmniTuyaCameraStream?.(
-          this.streamSource.metadata?.sourceCameraEntityId || this.entityId,
-        );
-        if (!freshUrl) {
-          callback(
-            new Error("Omni could not renew the live stream after probing"),
-          );
-          this.stopStream(session.sessionId);
-          return;
-        }
-        this.streamSource.url = freshUrl;
-        sourceUrl = this.getCleanSourceUrl();
+        this.capabilities.hasAudio = true;
+        this.capabilities.audioCodec = "pcm_mulaw" as any;
+        this.capabilities.audioSampleRate = 8000;
+        this.capabilities.audioChannels = 1;
       }
     }
     // HomeKit on iOS can request default low bitrates (e.g. 299k).

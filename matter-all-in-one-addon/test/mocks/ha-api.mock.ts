@@ -102,7 +102,7 @@ export class MockHomeAssistant extends EventEmitter {
       area_id: null,
       name: null,
       original_name: "Llavin SwitchBot",
-      platform: "switchbot",
+      platform: "mqtt",
     });
     this.hassEntities.set("binary_sensor.llavin_switchbot_contact", {
       id: "entity-switchbot-lock-contact-1",
@@ -111,7 +111,34 @@ export class MockHomeAssistant extends EventEmitter {
       area_id: null,
       name: null,
       original_name: "Llavin SwitchBot Contact",
-      platform: "switchbot",
+      platform: "mqtt",
+    });
+    this.hassEntities.set("cover.garage_door", {
+      id: "entity-cover-1",
+      entity_id: "cover.garage_door",
+      device_id: null,
+      area_id: null,
+      name: null,
+      original_name: "Garage Door",
+      platform: "mqtt",
+    });
+    this.hassEntities.set("camera.backyard", {
+      id: "entity-camera-1",
+      entity_id: "camera.backyard",
+      device_id: null,
+      area_id: null,
+      name: null,
+      original_name: "Backyard Camera",
+      platform: "mqtt",
+    });
+    this.hassEntities.set("sensor.garden_moisture", {
+      id: "entity-sensor-1",
+      entity_id: "sensor.garden_moisture",
+      device_id: null,
+      area_id: null,
+      name: null,
+      original_name: "Garden Moisture",
+      platform: "mqtt",
     });
 
     // Populate mock states

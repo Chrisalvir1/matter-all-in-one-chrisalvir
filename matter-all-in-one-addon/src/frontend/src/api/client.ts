@@ -49,6 +49,7 @@ export const api = {
   syncDevices: () =>
     request<{ success: boolean; entities: number }>("/sync-devices", {
       method: "POST",
+      signal: AbortSignal.timeout(45000),
     }),
   getCameras: () => request<CameraRecord[]>("/cameras"),
   getScryptedConfig: () => request<ScryptedConfigResponse>("/scrypted/config"),

@@ -693,7 +693,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   public async initScrypted(): Promise<void> {
     if (this.scryptedInitialized) return;
     this.scryptedInitialized = true;
+    this.log.info(
+      "[Scrypted] Disabled: Scrypted integration has been retired.",
+    );
+    return;
+  }
 
+  private async _retiredInitScrypted(): Promise<void> {
     try {
       const store = await ScryptedStorage.load();
       this.log.info(
@@ -908,7 +914,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   public async initCameraUi(): Promise<void> {
     if (this.cameraUiInitialized) return;
     this.cameraUiInitialized = true;
+    this.log.info(
+      "[Camera.UI] Disabled: Camera.UI integration has been retired.",
+    );
+    return;
+  }
 
+  private async _retiredInitCameraUi(): Promise<void> {
     try {
       void this.ensureGo2rtcStreamsRegistered();
       let store = await CameraUiStorage.load();
@@ -2978,6 +2990,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       model: model ?? (manufacturer ? `${manufacturer} Device` : null),
       entity_registry_id: entityRegistry?.id ?? null,
       platform: platformName ?? null,
+      origin:
+        platformName?.toLowerCase() === "mqtt" || entityId.startsWith("mqtt.")
+          ? "mqtt"
+          : undefined,
     };
   }
 
@@ -3292,8 +3308,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     await this.loadEntityDiagnostics();
     await this.startUiServer();
     this.startMatterConnectionMonitor();
-    this.startCameraUiHealthMonitor();
-    this.startCameraUiMotionPoller();
 
     // Ensure HAP persistent storage path is /data/hap-persist before mounting any cameras
     try {
@@ -3306,26 +3320,22 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       HAPStorage.setCustomStoragePath(hapPersistDir);
     } catch {}
 
-    // Load persisted camera configurations BEFORE Scrypted fast boot so existing PINs, MACs, and ports are preserved
+    // Load persisted camera configurations so existing HA camera PINs, MACs, and ports are preserved
     await this.loadHomeKitCameraRecords();
-    // Load persisted HAP generic accessory configurations (humidifiers, TVs, alarms, etc.)
+    // Load persisted HAP generic accessory configurations (humidifiers, TVs, valves, etc.)
     await this.loadHapAccessoryRecords();
-    void this.initScrypted();
-    void this.initCameraUi();
     this.cameraAiDetector = CameraAiDetector.getInstance(
       fsSync.existsSync("/data") ? "/data" : "./persist",
     );
 
-    // Load the PTZ manager before MQTT. MQTT credentials may be discovered
-    // asynchronously from Supervisor, so its publisher is initialized only
-    // after initMqtt has resolved the broker configuration.
+    // Load the PTZ manager for state tracking; Camera.UI, Scrypted, and direct MQTT broker
+    // connections are disabled so the add-on operates strictly from Home Assistant.
     try {
       await this.ptzManager.init();
       await this.reconcileLegacyPtzExports();
     } catch (err) {
       this.log.debug(`[PTZ-Manager] Initialization note: ${err}`);
     }
-    await this.initMqtt();
 
     // ── Resolve Home Assistant URL ─────────────────────────────────────────
     // If the user didn’t set config.host we run the network discovery:
@@ -3391,6 +3401,19 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   }
 
   public async initMqtt(): Promise<void> {
+    if (this.mqttManager) {
+      try {
+        this.mqttManager.disconnect();
+      } catch {}
+      this.mqttManager = undefined;
+    }
+    this.log.info(
+      "[MQTT] Direct broker connection disabled; using Home Assistant MQTT entity registry.",
+    );
+    return;
+  }
+
+  private async _retiredInitMqtt(): Promise<void> {
     const persistDir = fsSync.existsSync("/data") ? "/data" : "./persist";
     const mqttConfigFile = path.join(persistDir, "mqtt-config.json");
 
@@ -4001,7 +4024,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
     }
 
-    await this.forceSyncAllEntities();
     this.broadcastSseMessage("device_update", { origin: "manual_ha_sync" });
     return { success: true, entities: this.entities.size };
   }
@@ -4160,6 +4182,26 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
   }
 
+  private isOmniTuyaHaCameraEntity(state: HassState): boolean {
+    const entityId = state.entity_id;
+    const [domain] = entityId.split(".");
+    if (domain !== "camera") return false;
+    const registryEntry = (this.ha as any)?.hassEntities?.get(entityId);
+    const haPlatform = String(registryEntry?.platform || "").toLowerCase();
+    if (
+      haPlatform === "omni_tuya_local" ||
+      haPlatform === "omni" ||
+      haPlatform === "tuya" ||
+      haPlatform === "localtuya" ||
+      haPlatform === "smartlife"
+    ) {
+      return true;
+    }
+    const fullDesc =
+      `${entityId} ${state.attributes?.friendly_name || ""} ${registryEntry?.name || ""} ${registryEntry?.original_name || ""} ${haPlatform}`.toLowerCase();
+    return /\b(comedero|michi|frienhund|acf100|omni)\b/i.test(fullDesc);
+  }
+
   /**
    * Handle entity discovery and mapping to Matter endpoints.
    */
@@ -4179,6 +4221,46 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
     const [domain] = entityId.split(".");
     const override = this.deviceOverrides[entityId];
+
+    const registryEntry = (this.ha as any)?.hassEntities?.get(entityId);
+    const haPlatform = String(registryEntry?.platform || "").toLowerCase();
+    const isHaMqtt =
+      haPlatform === "mqtt" ||
+      entityId.startsWith("mqtt.") ||
+      (state.attributes as any)?.origin === "mqtt";
+    const isOmniCamera = this.isOmniTuyaHaCameraEntity(state);
+    const deviceId = registryEntry?.device_id;
+    const isOmniCameraCompanion = Boolean(
+      deviceId &&
+      Array.from(this.ha?.hassStates?.values() || []).some((s) => {
+        if (s.entity_id === entityId || !s.entity_id.startsWith("camera.")) {
+          return false;
+        }
+        const camReg = (this.ha as any)?.hassEntities?.get(s.entity_id);
+        return (
+          camReg?.device_id === deviceId && this.isOmniTuyaHaCameraEntity(s)
+        );
+      }),
+    );
+
+    if (entityId.startsWith("mqtt.") && !registryEntry) {
+      return;
+    }
+
+    if (domain === "camera") {
+      if (!isHaMqtt && !isOmniCamera) {
+        return;
+      }
+    } else if (
+      this.ha?.hassEntities?.size > 0 &&
+      haPlatform &&
+      haPlatform !== "mock" &&
+      haPlatform !== "test" &&
+      !isHaMqtt &&
+      !isOmniCameraCompanion
+    ) {
+      return;
+    }
 
     // Export only domains that have a complete device type and command/state
     // mapping. Unimplemented or safety-critical domains must fail closed.
@@ -6842,23 +6924,42 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         }
 
         if (req.method === "GET" && pathname === "/api/custom/mqtt-config") {
-          const user = (this.config as any).mqttUser || "";
           res.writeHead(200, {
             "Content-Type": "application/json; charset=utf-8",
           });
           res.end(
             JSON.stringify({
-              host: (this.config as any).mqttHost || "",
-              port: (this.config as any).mqttPort || 1883,
-              user,
-              username: user,
-              hasPassword: Boolean((this.config as any).mqttPassword),
+              enabled: false,
+              mode: "ha_mqtt_registry",
+              host: "",
+              port: 1883,
+              user: "",
+              username: "",
+              hasPassword: false,
             }),
           );
           return;
         }
 
         if (req.method === "POST" && pathname === "/api/custom/mqtt-config") {
+          res.writeHead(410, {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+          res.end(
+            JSON.stringify({
+              success: false,
+              error:
+                "La conexión directa al broker MQTT está deshabilitada; el add-on usa exclusivamente entidades MQTT descubiertas por Home Assistant.",
+            }),
+          );
+          return;
+        }
+
+        if (
+          false &&
+          req.method === "POST" &&
+          pathname === "/api/custom/mqtt-config"
+        ) {
           try {
             const body = await this.readRequestBody(req);
             const data = JSON.parse(body);
@@ -7978,17 +8079,65 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         }
 
         if (req.method === "POST" && pathname === "/api/custom/restart") {
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(
-            JSON.stringify({
-              success: true,
-              message: "Reiniciando el contenedor...",
-            }),
-          );
-          this.log.warn("[UI Server] Restart requested, exiting process...");
-          setTimeout(() => process.exit(0), 1000);
+          const supervisorToken =
+            process.env.SUPERVISOR_TOKEN || process.env.HASSIO_TOKEN;
+          if (!supervisorToken) {
+            res.writeHead(503, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error:
+                  "SUPERVISOR_TOKEN no está disponible; no se puede solicitar el reinicio al Supervisor de Home Assistant.",
+              }),
+            );
+            return;
+          }
+          try {
+            const supRes = await fetch(
+              "http://supervisor/addons/self/restart",
+              {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${supervisorToken}`,
+                  "Content-Type": "application/json",
+                },
+              },
+            );
+            if (!supRes.ok) {
+              const errBody = await supRes.text().catch(() => "");
+              res.writeHead(supRes.status, {
+                "Content-Type": "application/json; charset=utf-8",
+              });
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: `Supervisor rechazó el reinicio (HTTP ${supRes.status}): ${errBody || supRes.statusText}`,
+                }),
+              );
+              return;
+            }
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                success: true,
+                message: "Reinicio solicitado al Supervisor de Home Assistant.",
+              }),
+            );
+          } catch (err: any) {
+            res.writeHead(502, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: `Error al contactar al Supervisor: ${err?.message || String(err)}`,
+              }),
+            );
+          }
           return;
         }
 
@@ -8039,6 +8188,56 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             });
             res.end(JSON.stringify({ error: "Invalid request body" }));
           }
+          return;
+        }
+
+        // --- SCRYPTED & CAMERA.UI RETIRED ---
+        if (
+          pathname.startsWith("/api/scrypted/") ||
+          pathname.startsWith("/api/custom/scrypted/") ||
+          pathname.startsWith("/api/cameraui/") ||
+          pathname.startsWith("/api/custom/cameraui/")
+        ) {
+          if (req.method === "GET" && pathname.endsWith("/config")) {
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                enabled: false,
+                connectionStatus: "disabled",
+                cameras: [],
+              }),
+            );
+            return;
+          }
+          if (req.method === "GET" && pathname.endsWith("/cameras")) {
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(JSON.stringify([]));
+            return;
+          }
+          res.writeHead(410, {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+          res.end(
+            JSON.stringify({
+              success: false,
+              error: "Camera.UI y Scrypted han sido retirados de este add-on.",
+            }),
+          );
+          return;
+        }
+
+        if (
+          req.method === "GET" &&
+          (pathname === "/api/cameras" || pathname === "/api/custom/cameras")
+        ) {
+          res.writeHead(200, {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+          res.end(JSON.stringify([]));
           return;
         }
 
