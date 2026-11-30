@@ -58,4 +58,39 @@ describe("HA camera HAP identity", () => {
     expect(record.identity?.homeKitPairingState).toBe("paired");
     expect(record.liveViewTelemetry).toBe(telemetry);
   });
+  it("only exposes supported sensor classes and preserves missing motion state", () => {
+    const source = device();
+    const record = adaptHaDeviceToCameraRecord({
+      ...source,
+      entities: [
+        ...source.entities,
+        {
+          entityId: "binary_sensor.battery",
+          name: "Batería",
+          domain: "binary_sensor",
+          state: "off",
+          attributes: { device_class: "battery" },
+        },
+        {
+          entityId: "binary_sensor.motion",
+          name: "Movimiento",
+          domain: "binary_sensor",
+          state: "unavailable",
+          attributes: { device_class: "motion" },
+        },
+      ],
+    });
+    expect(record.sensors).toEqual([
+      {
+        sensorId: "binary_sensor.motion",
+        name: "Movimiento",
+        type: "motion",
+        enabled: true,
+      },
+    ]);
+    expect(record.sensors?.[0]?.state).toBeUndefined();
+    expect(record.realEntities?.some((entry) => entry.type === "motion")).toBe(
+      false,
+    );
+  });
 });

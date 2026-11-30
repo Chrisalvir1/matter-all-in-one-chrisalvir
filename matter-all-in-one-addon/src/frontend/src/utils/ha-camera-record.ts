@@ -13,35 +13,36 @@ export function adaptHaDeviceToCameraRecord(dev: DeviceRecord): CameraRecord {
     (dev.name || "").toLowerCase().includes("nest") ||
     Boolean(camEnt?.entityId.toLowerCase().includes("nest"));
 
+  const isMotion = (e: DeviceRecord["entities"][number]) =>
+    e.domain === "binary_sensor" && e.attributes?.device_class === "motion";
+  const isDoorbell = (e: DeviceRecord["entities"][number]) =>
+    (e.domain === "event" || e.domain === "binary_sensor") &&
+    e.attributes?.device_class === "doorbell";
   const realSensors: CameraSensorRecord[] = dev.entities
-    .filter((e) => e.domain === "binary_sensor")
+    .filter((e) => isMotion(e) || isDoorbell(e))
     .map((e) => ({
       name: e.name || e.entityId,
       sensorId: e.entityId,
-      type: (e.entityId.includes("doorbell") ||
-      e.name?.toLowerCase().includes("timbre")
-        ? "doorbell"
-        : "motion") as "motion" | "doorbell",
+      type: isMotion(e) ? "motion" : "doorbell",
       enabled: true,
-      state: e.state === "on",
+      state: e.state === "on" ? true : e.state === "off" ? false : undefined,
     }));
 
   const realEntities: CameraRealEntity[] = dev.entities
     .filter(
       (e) =>
-        e.domain === "binary_sensor" ||
+        (isMotion(e) && (e.state === "on" || e.state === "off")) ||
         e.domain === "light" ||
         e.domain === "siren" ||
         e.domain === "switch" ||
-        e.domain === "event",
+        isDoorbell(e),
     )
     .map((e) => ({
       id: e.entityId,
       domain: e.domain as
         "binary_sensor" | "light" | "siren" | "switch" | "event",
       name: e.name || e.entityId,
-      type: (e.entityId.includes("doorbell") ||
-      e.name?.toLowerCase().includes("timbre")
+      type: (isDoorbell(e)
         ? "doorbell"
         : e.domain === "light"
           ? "light"
@@ -66,7 +67,6 @@ export function adaptHaDeviceToCameraRecord(dev: DeviceRecord): CameraRecord {
     name: dev.name,
     manufacturer: dev.manufacturer || (isNest ? "Google" : "Home Assistant"),
     model: dev.model || (isNest ? "Nest Cam" : "Cámara IP"),
-    serialNumber: dev.id,
     status: {
       connection: online ? "online" : "offline",
       isOnline: online,

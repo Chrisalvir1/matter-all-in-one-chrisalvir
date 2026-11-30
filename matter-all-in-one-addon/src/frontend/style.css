@@ -4784,3 +4784,37 @@ mark {
     overflow-wrap: anywhere;
   }
 }
+
+.restart-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 68%);
+}
+
+.restart-panel {
+  text-align: center;
+  padding: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--panel, #111827);
+}
+
+.restart-panel img {
+  width: 4rem;
+  height: 4rem;
+  object-fit: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .restart-panel img {
+    animation: restart-pulse 1.5s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes restart-pulse {
+  from { opacity: 0.6; }
+  to { opacity: 1; }
+}

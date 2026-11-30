@@ -137,6 +137,22 @@ describe("Apple Home / HAP Passthrough and HEVC Exclusivity", () => {
     expect(record.activeController).toBe("CameraController");
   });
 
+  it("preserves the persisted controller of a paired H.264 camera when the current source is HEVC", () => {
+    const record = createBaseRecord("camera.paired", {
+      isPaired: true,
+      activeController: "CameraController",
+    });
+    const accessory = new HomeKitCameraAccessory(
+      createPlatformMock(),
+      "camera.paired",
+      record,
+      createCapabilities({ videoCodec: "hevc", strategy: "passthrough_hevc" }),
+      createStreamSource(),
+    );
+    expect(accessory.controller).toBeInstanceOf(CameraController);
+    expect(record.activeController).toBe("CameraController");
+  });
+
   it("advertises the SecureVideoController for a native HEVC source", () => {
     const platform = createPlatformMock();
     const record = createBaseRecord("camera.jardin_vimtag", {

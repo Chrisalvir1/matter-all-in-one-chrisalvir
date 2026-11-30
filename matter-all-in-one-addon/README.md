@@ -119,3 +119,23 @@ La versión 2.3.18 usa Node **26.13.1 LTS**, npm **12.2.2** y Matterbridge **3.1
 `npm run check:toolchain` comprueba sincronía entre runtime local, npm, Docker, build.yaml y CI; `npm run check:runtime` comprueba imports y versiones reales contra el lockfile. Las imágenes base están fijadas por digest. El devcontainer usa la rama estable npm fijada de Matterbridge, no `dev`, y falla si su imagen Node 26 cambia a una versión distinta a la validada. No arranca ni registra el puente automáticamente. Docker ejecuta el chequeo de producción durante la compilación; CI añade ejecución aislada sin red y FFmpeg/ffprobe en amd64/arm64.
 
 No hace falta cambiar el Node de Home Assistant Core: el add-on lleva su runtime dentro del contenedor. Tras publicar en otro paso habrá que recrear el contenedor con la imagen nueva, conservando `/data` y fabrics. Reconstruir y verificar primero; no actualizar Alpine/FFmpeg, targets TypeScript o HA Core solo por cambiar el major de Node.
+
+
+### Fuente go2rtc de Home Assistant
+
+Para usar un stream de tu instancia de go2rtc, añade su alias y el ID de la entidad en las opciones del add-on. La dirección es la del relay accesible desde el add-on.
+
+```yaml
+go2rtc_rtsp_base: rtsp://go2rtc-host:8554
+go2rtc_cameras:
+  - entity_id: camera.ejemplo
+    stream: ejemplo_main
+```
+
+Crea primero el alias en go2rtc. La dirección base admite RTSP o RTSPS sin credenciales ni ruta. El alias admite letras, números, puntos, guiones y guiones bajos. Una asignación explícita tiene prioridad sobre la asignación Omni directa en el diagnóstico y el directo. Comprueba en el diagnóstico qué códec entrega el stream. Para HomeKit clásico, elige un alias que entregue H.264 de origen.
+
+Para un alias principal HEVC, puedes añadir `medium_stream` y `low_stream`
+a la misma entrada. El add-on sondea cada alias y solo anuncia los perfiles
+HEVC más pequeños y compatibles con el audio del principal. La selección
+del alias adicional se aplica en el directo RTP de Secure Video. WebRTC
+y grabación siguen usando el alias principal.

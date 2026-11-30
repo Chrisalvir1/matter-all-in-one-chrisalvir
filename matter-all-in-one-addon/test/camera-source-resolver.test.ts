@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CameraSourceResolver } from "../src/camera/camera-source-resolver.js";
 
 function makeState(attrs: Record<string, any> = {}) {
@@ -11,6 +11,51 @@ function makeState(attrs: Record<string, any> = {}) {
     context: { id: "", parent_id: null, user_id: null },
   };
 }
+
+describe("explicit Home Assistant go2rtc relay", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("selects the configured alias before allocating an Omni stream", async () => {
+    vi.stubEnv("MATTER_AIO_GO2RTC_BASE", "rtsp://ha-relay.local:8554");
+    vi.stubEnv(
+      "MATTER_AIO_GO2RTC_CAMERAS",
+      JSON.stringify([{ entity_id: "camera.feeder", stream: "feeder-main" }]),
+    );
+    const allocate = vi.fn();
+    const source = await CameraSourceResolver.resolve(
+      {
+        ha: {
+          hassEntities: new Map([
+            ["camera.feeder", { platform: "omni_tuya_local" }],
+          ]),
+          requestOmniTuyaCameraStream: allocate,
+        },
+      },
+      "camera.feeder",
+      makeState(),
+    );
+    expect(source.url).toBe("rtsp://ha-relay.local:8554/feeder-main");
+    expect(source.metadata?.isConfiguredGo2rtc).toBe(true);
+    expect(allocate).not.toHaveBeenCalled();
+  });
+
+  it("rejects ambiguous or invalid mappings without using a raw source", async () => {
+    vi.stubEnv("MATTER_AIO_GO2RTC_BASE", "rtsp://ha-relay.local:8554");
+    vi.stubEnv(
+      "MATTER_AIO_GO2RTC_CAMERAS",
+      JSON.stringify([{ entity_id: "camera.driveway", stream: "../other" }]),
+    );
+    const source = await CameraSourceResolver.resolve(
+      {},
+      "camera.driveway",
+      makeState({
+        stream_source: "rtsp://camera.local/live",
+      }),
+    );
+    expect(source.sourceType).toBe("unknown");
+    expect(source.url).toBeUndefined();
+  });
+});
 
 describe("CameraSourceResolver", () => {
   it.each([false, true])(

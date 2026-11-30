@@ -75,7 +75,7 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
   const exported = device.entities.filter((e) => e.exported).length;
   const commissioned = device.entities.filter((e) => e.exported && e.commissioned).length;
   const isDeviceCommissioned = commissioned > 0;
-  const isMqtt = device.entities.some((e) => e.origin === "mqtt" || e.entityId.startsWith("mqtt."));
+  const isMqtt = device.entities.some((e) => e.platform === "mqtt" || e.origin === "mqtt" || e.entityId.startsWith("mqtt."));
   const hapEntity = device.entities.find((e) => e.hapAccessory?.published);
   const isHapExported = Boolean(hapEntity);
   const isHapPaired = Boolean(hapEntity?.hapAccessory?.isPaired);
@@ -204,8 +204,8 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
             }}
           >
             {isHapPaired
-              ? `🍏 Enlazada a Casa · ${hapEntity?.hapAccessory?.firmwareRevision || "Versión HAP no disponible"}`
-              : `🏠 HomeKit HAP · ${hapEntity?.hapAccessory?.firmwareRevision || "Versión HAP no disponible"}`}
+              ? "🍏 Enlazada a Casa"
+              : "🏠 HomeKit HAP"}
           </span>
         )}
         {device.manufacturer && <span className="tag tag-brand">{device.manufacturer}</span>}

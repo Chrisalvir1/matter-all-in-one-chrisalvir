@@ -1,3 +1,5 @@
+import { downloadDiagnosticText } from "../utils/download-diagnostics";
+import { redactDiagnosticLine } from "../../../utils/diagnostic-redaction";
 import React, { useState, useEffect, useMemo } from "react";
 import { DeviceRecord, EntityRecord, HapProfile, HapAccessoryInfo } from "../types";
 import { api } from "../api/client";
@@ -497,15 +499,13 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     if (!device) return;
     // Sync composite exported state whenever the parent pushes fresh device data
     setLocalCompositeExported(device.entities.some((e) => e.composite && e.exported));
-    if (activeHapFromProps) {
-      setLocalHapAccessory(activeHapFromProps);
-    }
+    setLocalHapAccessory(activeHapFromProps || null);
     setSelectedEntity((prev) => {
       if (prev) {
         const found = device.entities.find((e) => e.entityId === prev.entityId);
         if (found) return found;
       }
-      return targetEntity || sortedEntities[0] || device.entities[0] || null;
+      return device.entities.find((entry) => entry.entityId === targetEntity?.entityId) || sortedEntities[0] || device.entities[0] || null;
     });
     // Only clear freshPairingCode / resetFabrics once the backend device snapshot
     // confirms the accessory is no longer commissioned and matches the new code.
@@ -1002,8 +1002,8 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     return list;
   }, [isEntityUnavailable, entityState, entityDiagnostics, rawLogs]);
 
-  const handleCopyDiagnostics = async () => {
-    if (!activeEntity) return;
+  const getDiagnosticText = () => {
+    if (!activeEntity) return "";
     const formattedEvents = combinedEvents
       .map((e: { text: string; level: string; timestamp?: string }) => {
         const timeStr = e.timestamp ? `[${new Date(e.timestamp).toLocaleTimeString()}] ` : "";
@@ -1011,7 +1011,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
       })
       .join("\n");
 
-    const diagText = [
+    return [
       `=== DIAGNÓSTICO DE ACCESORIO MATTER ===`,
       `Entidad: ${activeEntity.entityId}`,
       `Nombre: ${activeEntity.name || activeEntity.friendly_name || "Desconocido"}`,
@@ -1022,12 +1022,16 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
         : []),
       `Publicado en Matter: ${activeEntity.exported ? "SÍ" : "NO"}`,
       `Emparejado: ${activeEntity.commissioned ? "SÍ (Vinculado)" : "NO"}`,
-      `Código de emparejamiento manual: ${activeEntity.manualPairingCode || "N/A"}`,
       `Incidencias activas: ${activeEntity.hasIssue || isEntityUnavailable ? "SÍ" : "NO"}`,
       `\n=== HISTORIAL DE EVENTOS Y DIAGNÓSTICO (${combinedEvents.length}) ===`,
       formattedEvents || "(Sin incidencias ni eventos registrados)",
-    ].join("\n");
+    ].map(redactDiagnosticLine).join("\n");
 
+  };
+
+  const handleCopyDiagnostics = async () => {
+    if (!activeEntity) return;
+    const diagText = getDiagnosticText();
     const ok = await copyToClipboard(diagText);
     if (ok) {
       showToast("✓ Diagnóstico y logs copiados al portapapeles");
@@ -1513,8 +1517,8 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                         <span
                           className={`entity-state${ent.state === "on" || ent.state === "cleaning" ? " on" : ""}`}
                         >
-                          {ent.state || "desconocido"}
-                          {ent.attributes?.unit_of_measurement
+                          {["unknown", "unavailable", "offline"].includes(ent.state) || !ent.state ? "No disponible" : ent.state}
+                          {ent.attributes?.unit_of_measurement && ent.state?.trim() && Number.isFinite(Number(ent.state))
                             ? ` ${ent.attributes.unit_of_measurement}`
                             : ""}
                         </span>
@@ -1994,9 +1998,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     <div className="fabrics-list">
                       {matterFabrics.map((fabric: any, idx: number) => {
                         const badge = getControllerBadge(fabric.vendorId, fabric.controller);
-                        const targetIndex = fabric.fabricIndex ?? fabric.fabricId ?? idx + 1;
+                        const targetIndex = fabric.fabricIndex ?? fabric.fabricId;
                         return (
-                          <div key={targetIndex} className="fabric-item">
+                          <div key={targetIndex ?? idx} className="fabric-item">
                             <div className="fabric-info">
                               <div className="fabric-controller-line">
                                 <span style={{ fontSize: 15 }}>{badge.icon}</span>
@@ -2008,15 +2012,15 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                                 </span>
                               )}
                               <span className="fabric-detail">
-                                Fabric {targetIndex}
+                                {targetIndex != null && `Fabric ${targetIndex}`}
                                 {fabric.vendorId ? ` · VID: 0x${Number(fabric.vendorId).toString(16).toUpperCase()}` : ""}
                               </span>
                             </div>
                             <button
                               type="button"
                               className="button button-danger-outline button-xs"
-                              onClick={() => handleRemoveFabric(targetIndex)}
-                              disabled={isBusy}
+                              onClick={() => { if (targetIndex != null) void handleRemoveFabric(targetIndex); }}
+                              disabled={isBusy || targetIndex == null}
                               title="Desconectar únicamente esta casa"
                               style={{
                                 padding: "4px 8px",
@@ -2110,6 +2114,12 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                   >
                     📋 Copiar logs
                   </button>
+                  {activeEntity && (
+                    <button type="button" className="button button-secondary button-xs"
+                      onClick={() => downloadDiagnosticText(activeEntity.entityId, getDiagnosticText())}>
+                      Descargar TXT
+                    </button>
+                  )}
                   <button
                     id="clear-diagnostics-button"
                     type="button"

@@ -1,6 +1,6 @@
 name: "Matter All-in-one (Chrisalvir)"
 description: "Universal Matter 1.6.1 bridge for Home Assistant with Apple Home HAP live view, MQTT and BLE fan stabilization."
-version: "2.3.21"
+version: "2.3.22"
 slug: "matter_all_in_one_bridge"
 
 image: "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir"
@@ -14,11 +14,19 @@ arch:
 hassio_api: true
 homeassistant_api: true
 hassio_role: homeassistant
+options:
+  go2rtc_cameras: []
 schema:
   host: str?
   token: str?
   group_by_device_id: bool?
   mdnsinterface: str?
+  go2rtc_rtsp_base: str?
+  go2rtc_cameras:
+    - entity_id: str
+      stream: str
+      medium_stream: str?
+      low_stream: str?
   # Optional, read-only camera diagnostics for a locally trusted MCP adapter.
   # Disabled unless a separate secret of at least 24 characters is configured.
   diagnostics_token: password?

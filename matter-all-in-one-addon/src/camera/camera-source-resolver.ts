@@ -4,9 +4,79 @@ import {
   sanitizeUrlCredentials,
   probeCameraSource,
 } from "./homekit/ffmpeg-helper.js";
-import { isCameraStreamReachable } from "./cameraui/cameraui-client.js";
 
 export class CameraSourceResolver {
+  static resolveConfiguredRelay(
+    entityId: string,
+    snapshotUrl: string,
+  ): ResolvedStreamSource | undefined {
+    const config = process.env.MATTER_AIO_GO2RTC_CAMERAS;
+    if (!config) return;
+    try {
+      const cameras: unknown = JSON.parse(config);
+      if (!Array.isArray(cameras)) return;
+      const matches = cameras.filter((entry) => entry?.entity_id === entityId);
+      if (!matches.length) return;
+
+      const alias = matches[0]?.stream;
+      const base = new URL(process.env.MATTER_AIO_GO2RTC_BASE || "invalid:");
+      if (
+        matches.length !== 1 ||
+        typeof alias !== "string" ||
+        !/^[a-z0-9_-][a-z0-9_.-]*$/i.test(alias) ||
+        !["rtsp:", "rtsps:"].includes(base.protocol) ||
+        !base.hostname ||
+        (base.pathname && base.pathname !== "/") ||
+        base.username ||
+        base.password ||
+        base.search ||
+        base.hash
+      ) {
+        return this.unconfiguredRelay(snapshotUrl);
+      }
+
+      const alternateHevcSources: Partial<Record<"medium" | "low", string>> =
+        {};
+      for (const quality of ["medium", "low"] as const) {
+        const alternate = matches[0][`${quality}_stream`];
+        if (
+          typeof alternate !== "string" ||
+          alternate === alias ||
+          !/^[a-z0-9_-][a-z0-9_.-]*$/i.test(alternate)
+        )
+          continue;
+        const source = new URL(base);
+        source.pathname = "/" + alternate;
+        alternateHevcSources[quality] = source.toString();
+      }
+      base.pathname = "/" + alias;
+      return {
+        sourceType: "rtsp",
+        url: base.toString(),
+        snapshotUrl,
+        supportsPassthrough: true,
+        requiresBridge: false,
+        metadata: {
+          isGo2rtc: true,
+          isConfiguredGo2rtc: true,
+          alternateHevcSources,
+          sourceCameraEntityId: entityId,
+        },
+      };
+    } catch {
+      return this.unconfiguredRelay(snapshotUrl);
+    }
+  }
+
+  private static unconfiguredRelay(snapshotUrl: string): ResolvedStreamSource {
+    return {
+      sourceType: "unknown",
+      snapshotUrl,
+      supportsPassthrough: false,
+      requiresBridge: false,
+    };
+  }
+
   /**
    * Resolve a source for the HKSV reader. Omni RTSP URLs are single-session
    * credentials, so every reader restart must ask Omni again. Once the direct
@@ -141,6 +211,9 @@ export class CameraSourceResolver {
       : `/api/camera_proxy/${entityId}`;
     const supportedFeatures = Number(attrs.supported_features || 0);
     const hasStreamSupport = (supportedFeatures & 2) !== 0; // CameraEntityFeature.STREAM = 2
+
+    const configuredRelay = this.resolveConfiguredRelay(entityId, snapshotUrl);
+    if (configuredRelay) return configuredRelay;
 
     // Omni Tuya streams are signed, short-lived RTSP credentials. Ask Omni
     // for a fresh URL when resolving the source, and mark it so the HAP
@@ -315,32 +388,6 @@ export class CameraSourceResolver {
       platform?.log?.debug?.(
         `[CameraSourceResolver][${entityId}] Camera frontend_stream_type is webrtc (Google Nest / WebRTC)`,
       );
-
-      // Check if go2rtc is running in Home Assistant exposing an RTSP bridge
-      const rawName = entityId.replace(/^camera\./, "");
-      const go2rtcCandidates = [
-        `rtsp://127.0.0.1:8554/${entityId}`,
-        `rtsp://127.0.0.1:8554/${rawName}`,
-      ];
-
-      for (const candidate of go2rtcCandidates) {
-        try {
-          const reachable = await isCameraStreamReachable(candidate, 800);
-          if (reachable) {
-            platform?.log?.notice?.(
-              `[CameraSourceResolver][${entityId}] Connected to Go2rtc local RTSP bridge: ${candidate}`,
-            );
-            return {
-              sourceType: "rtsp",
-              url: candidate,
-              snapshotUrl,
-              supportsPassthrough: true,
-              requiresBridge: false,
-              metadata: { isGo2rtc: true, isNest: entityId.includes("nest") },
-            };
-          }
-        } catch {}
-      }
 
       // HA Camera continuous proxy stream fallback
       const fallbackProxyUrl =

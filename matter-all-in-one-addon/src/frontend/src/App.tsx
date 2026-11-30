@@ -1,3 +1,4 @@
+import logoUrl from "../logo.png";
 import { cameraUiNeedsAttention, deviceNeedsAttention, scryptedNeedsAttention } from "./utils/accessory-issues";
 import { adaptHaDeviceToCameraRecord } from "./utils/ha-camera-record";
 import React, { lazy, Suspense, useState, useEffect, useMemo } from "react";
@@ -73,6 +74,7 @@ export const App: React.FC = () => {
   const [isCameraUiModalOpen, setIsCameraUiModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [restartMessage, setRestartMessage] = useState<string>();
   const [isRefreshingDevices, setIsRefreshingDevices] = useState(false);
   const [ptzCameras, setPtzCameras] = useState<CameraPtzInfo[]>([]);
   const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
@@ -110,9 +112,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!selectedDevice) return;
     const updated = allDevices.find((d) => d.id === selectedDevice.id);
-    if (updated) {
-      setSelectedDevice(updated);
-    }
+    setSelectedDevice(updated ?? null);
   }, [allDevices]);
 
   // Keep selectedCamera in sync with updated cameras
@@ -124,6 +124,7 @@ export const App: React.FC = () => {
     } else {
       const device = allDevices.find((d) => d.entities.some((e) => e.domain === "camera" && e.entityId === selectedCamera.cameraId));
       if (device) setSelectedCamera(adaptHaDeviceToCameraRecord(device));
+      else if (selectedCamera.provider === "home_assistant") setSelectedCamera(null);
     }
   }, [cameras, allDevices]);
 
@@ -188,7 +189,7 @@ export const App: React.FC = () => {
         );
       case "mqtt":
         return iotOnlyList.filter((d) =>
-          d.entities.some((e) => e.origin === "mqtt" || e.entityId.startsWith("mqtt."))
+          d.entities.some((e) => e.platform === "mqtt" || e.origin === "mqtt" || e.entityId.startsWith("mqtt."))
         );
       case "issues":
         return iotOnlyList.filter(deviceNeedsAttention);
@@ -354,7 +355,7 @@ export const App: React.FC = () => {
     setIsRefreshingDevices(true);
     try {
       const result = await api.syncDevices();
-      await refreshAll();
+      if (!(await refreshAll())) throw new Error("Home Assistant respondió, pero no se pudo cargar el inventario.");
       showToast(`Actualización completada: ${result.entities} entidades de Home Assistant.`);
     } catch (err: any) {
       showToast(err.message || "No se pudieron actualizar los dispositivos de Home Assistant.", true);
@@ -365,11 +366,30 @@ export const App: React.FC = () => {
 
   const handleRestartService = async () => {
     if (!confirm("¿Deseas reiniciar el servicio de Matter All-in-One?")) return;
+    setRestartMessage("Solicitando reinicio");
     try {
+      const before = await api.getStatus();
       await api.restartService();
-      showToast("Reiniciando servicio...");
-    } catch (err: any) {
-      showToast(err.message || "Error al reiniciar", true);
+      setIsSettingsModalOpen(false);
+      setRestartMessage("Esperando a que vuelva el servicio");
+      const deadline = Date.now() + 90000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const current = await api.getStatus().catch(() => null);
+        if (!current?.inventoryReady || !current.serviceInstanceId ||
+            current.serviceInstanceId === before.serviceInstanceId ||
+            current.haStatus !== "conectado") continue;
+        setRestartMessage("Cargando el inventario de Home Assistant");
+        if (await refreshAll()) {
+          showToast("Servicio reiniciado e inventario cargado.");
+          return;
+        }
+      }
+      throw new Error("No se pudo confirmar que el servicio reinició y cargó el inventario.");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Error al reiniciar", true);
+    } finally {
+      setRestartMessage(undefined);
     }
   };
 
@@ -563,9 +583,19 @@ export const App: React.FC = () => {
             status={status}
             stats={stats}
             onRefresh={refreshAll}
+            onRestart={handleRestartService}
           />
         )}
       </Suspense>
+
+      {restartMessage && (
+        <div className="modal-overlay restart-overlay">
+          <div className="restart-panel" role="status" aria-live="polite">
+            <img src={logoUrl} alt="" />
+            <p>{restartMessage}…</p>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toastMessage && (

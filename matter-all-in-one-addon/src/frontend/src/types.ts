@@ -1,4 +1,5 @@
 export interface EntityRecord {
+  platform?: string | null;
   entityId: string;
   name: string;
   domain: string;
@@ -279,6 +280,8 @@ export interface CameraRecord {
 }
 
 export interface StatusResponse {
+  serviceInstanceId?: string;
+  inventoryReady?: boolean;
   haStatus: "conectado" | "desconectado" | "error";
   haUrl?: string;
   version?: string;

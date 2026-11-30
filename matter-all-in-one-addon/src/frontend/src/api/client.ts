@@ -129,6 +129,11 @@ export const api = {
       },
     ),
 
+  getCameraDiagnosticLog: (cameraId: string, full = false) =>
+    request<{ logs: string[]; events: string[] }>(
+      `/cameras/${encodeURIComponent(cameraId)}/diagnostic-log${full ? "?scope=addon" : ""}`,
+    ),
+
   getCameraSnapshotUrl: (cameraId: string) =>
     `${API_BASE}/cameras/${encodeURIComponent(cameraId)}/snapshot?t=${Date.now()}`,
 

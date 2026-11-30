@@ -55,6 +55,7 @@ interface ActiveWebRtcSession {
   answered: boolean;
   closed: boolean;
   startedAt: number;
+  rtcpPackets: number;
 }
 
 export class WebRtcSessionManager implements WebRTCStreamingDelegate {
@@ -133,7 +134,19 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
       answered: false,
       closed: false,
       startedAt: Date.now(),
+      rtcpPackets: 0,
     };
+    const observeRtcp = () => {
+      if (session.closed || !session.mediaStarted) return;
+      session.rtcpPackets++;
+      if (session.rtcpPackets === 1) {
+        this.platform?.log?.notice?.(
+          `[WebRTC][${this.entityId}] Primer paquete RTCP recibido en la sesión HEVC.`,
+        );
+      }
+    };
+    videoSender.onRtcp.subscribe(observeRtcp);
+    audioSender?.onRtcp.subscribe(observeRtcp);
     this.sessions.set(request.sessionIdentifier, session);
 
     pc.connectionStateChange.subscribe((state: string) => {
@@ -260,6 +273,11 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
       session.audioSocket?.close();
     } catch {}
     if (session.mediaStarted) this.onMedia(sessionIdentifier, false);
+    if (session.rtcpPackets > 0) {
+      this.platform?.log?.notice?.(
+        `[WebRTC][${this.entityId}] Paquetes RTCP recibidos en la sesión HEVC: ${session.rtcpPackets}.`,
+      );
+    }
     await session.pc.close().catch(() => undefined);
   }
 

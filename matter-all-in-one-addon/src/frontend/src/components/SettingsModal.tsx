@@ -14,6 +14,7 @@ interface SettingsModalProps {
     pairedTotal: number;
     issues: number;
   };
+  onRestart: () => void;
   onRefresh?: () => void;
 }
 
@@ -32,6 +33,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   status,
   stats,
   onRefresh,
+  onRestart,
 }) => {
   const [mqttHost, setMqttHost] = useState("");
   const [mqttPort, setMqttPort] = useState(1883);
@@ -143,17 +145,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       showToast(err.message || "Error al guardar MQTT", true);
     } finally {
       setIsSavingMqtt(false);
-    }
-  };
-
-  const handleRestart = async () => {
-    if (!confirm("¿Deseas reiniciar el servicio de Matter All-in-One?")) return;
-    try {
-      await api.restartService();
-      showToast("Reiniciando servicio...");
-      onClose();
-    } catch (err: any) {
-      showToast(err.message || "Error al reiniciar servicio", true);
     }
   };
 
@@ -373,7 +364,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="button button-secondary"
                   id="restart-button"
                   type="button"
-                  onClick={handleRestart}
+                  onClick={onRestart}
                 >
                   🔄 Reiniciar
                 </button>

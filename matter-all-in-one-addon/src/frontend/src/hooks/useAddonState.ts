@@ -55,7 +55,7 @@ export function useAddonState() {
     text: string;
     isError?: boolean;
   } | null>(null);
-  const refreshInFlight = useRef(false);
+  const refreshInFlight = useRef<Promise<boolean> | null>(null);
   const refreshRequested = useRef(false);
   const realtimeUpdates = useRef(
     new Map<string, { state: string; attributes: Record<string, unknown> }>(),
@@ -70,82 +70,89 @@ export function useAddonState() {
     }, 4000);
   }, []);
 
-  const refreshAll = useCallback(async () => {
+  const refreshAll = useCallback(() => {
     if (refreshInFlight.current) {
       refreshRequested.current = true;
-      return;
+      return refreshInFlight.current;
     }
-    refreshInFlight.current = true;
-    try {
-      do {
-        refreshRequested.current = false;
-        realtimeUpdates.current.clear();
-        const jobs = [
-          api.getStatus().then(setStatus, (error) => {
-            setStatus(null);
-            throw error;
-          }),
-          api
-            .getDevices()
-            .then((raw) => {
-              const list = Array.isArray(raw)
-                ? raw
-                : Array.isArray((raw as any)?.entities)
-                  ? (raw as any).entities
-                  : [];
-              setEntities(
-                list.map((item: EntityRecord) => {
-                  const update = realtimeUpdates.current.get(item.entityId);
-                  return update
-                    ? {
-                        ...item,
-                        state: update.state,
-                        attributes: {
-                          ...item.attributes,
-                          ...update.attributes,
-                        },
-                      }
-                    : item;
-                }),
-              );
-              setLoadError(null);
-            })
-            .catch((error) =>
-              setLoadError(
-                `No se pudieron cargar los dispositivos: ${error.message || error}`,
+    const refresh = async () => {
+      let inventoryLoaded = false;
+      try {
+        do {
+          refreshRequested.current = false;
+          realtimeUpdates.current.clear();
+          const jobs = [
+            api.getStatus().then(setStatus, (error) => {
+              setStatus(null);
+              throw error;
+            }),
+            api
+              .getDevices()
+              .then((raw) => {
+                const list = Array.isArray(raw)
+                  ? raw
+                  : Array.isArray((raw as any)?.entities)
+                    ? (raw as any).entities
+                    : [];
+                setEntities(
+                  list.map((item: EntityRecord) => {
+                    const update = realtimeUpdates.current.get(item.entityId);
+                    return update
+                      ? {
+                          ...item,
+                          state: update.state,
+                          attributes: {
+                            ...item.attributes,
+                            ...update.attributes,
+                          },
+                        }
+                      : item;
+                  }),
+                );
+                setLoadError(null);
+              })
+              .catch((error) => {
+                inventoryLoaded = false;
+                setLoadError(
+                  `No se pudieron cargar los dispositivos: ${error.message || error}`,
+                );
+                throw error;
+              })
+              .finally(() => setLoading(false)),
+            api
+              .getCameras()
+              .then((raw) =>
+                setCameras(
+                  Array.isArray(raw) ? raw : (raw as any)?.cameras || [],
+                ),
               ),
-            )
-            .finally(() => setLoading(false)),
-          api
-            .getCameras()
-            .then((raw) =>
-              setCameras(
-                Array.isArray(raw) ? raw : (raw as any)?.cameras || [],
-              ),
-            ),
-          api.getScryptedConfig().then(setScryptedConfig),
-          api.getCameraUiConfig().then(setCameraUiConfig),
-          api
-            .getCameraUiCameras()
-            .then((raw) => setCameraUiCameras(Array.isArray(raw) ? raw : [])),
-        ];
-        const results = await Promise.allSettled(jobs);
-        const labels = [
-          "Estado de Home Assistant",
-          "Dispositivos",
-          "Cámaras",
-          "Configuración Scrypted",
-          "Configuración Camera.UI",
-          "Cámaras Camera.UI",
-        ];
-        setPartialLoadErrors(
-          labels.filter((_, index) => results[index].status === "rejected"),
-        );
-      } while (refreshRequested.current);
-    } finally {
-      refreshInFlight.current = false;
-      setLoading(false);
-    }
+            api.getScryptedConfig().then(setScryptedConfig),
+            api.getCameraUiConfig().then(setCameraUiConfig),
+            api
+              .getCameraUiCameras()
+              .then((raw) => setCameraUiCameras(Array.isArray(raw) ? raw : [])),
+          ];
+          const results = await Promise.allSettled(jobs);
+          const labels = [
+            "Estado de Home Assistant",
+            "Dispositivos",
+            "Cámaras",
+            "Configuración Scrypted",
+            "Configuración Camera.UI",
+            "Cámaras Camera.UI",
+          ];
+          setPartialLoadErrors(
+            labels.filter((_, index) => results[index].status === "rejected"),
+          );
+        } while (refreshRequested.current);
+        return inventoryLoaded;
+      } finally {
+        refreshInFlight.current = null;
+        setLoading(false);
+      }
+    };
+    refreshInFlight.current = refresh();
+    return refreshInFlight.current;
   }, []);
 
   useEffect(() => {

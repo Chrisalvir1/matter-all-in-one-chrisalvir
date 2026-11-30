@@ -41,6 +41,7 @@ interface ActiveSession {
 
 export interface MultiTierConfig {
   videoTiers: SecureVideoVideoTier[];
+  tierSources?: ReadonlyMap<number, string>;
   audioTier: AudioStreamTier;
   videoPayloadType: number;
   audioPayloadType: number;
@@ -68,6 +69,15 @@ export class MultiTierRtpDelegate implements MultiTierRTPStreamingDelegate {
     this.platform?.log?.notice?.(
       `[Multi-RTP][${this.entityId}] Preparing stream session ${request.sessionIdentifier.slice(0, 8)}...`,
     );
+
+    for (const media of [request.video, request.audio]) {
+      if (
+        media.cryptoSuite !== SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80 ||
+        media.masterKey.length !== 16 ||
+        media.masterSalt.length !== 14
+      )
+        throw new Error("Unsupported HEVC SRTP parameters");
+    }
 
     await this.stopStream(request.sessionIdentifier);
     const videoPort = await this.allocatePort();
@@ -144,7 +154,10 @@ export class MultiTierRtpDelegate implements MultiTierRTPStreamingDelegate {
       throw new Error("FFmpeg not found for Multi-Tier RTP stream");
     }
 
-    const sourceUrl = this.streamSource.url;
+    const sourceUrl =
+      request.videoTier === this.config.videoTiers[0]?.identifier
+        ? this.streamSource.url
+        : this.config.tierSources?.get(request.videoTier);
     if (!sourceUrl) {
       throw new Error("Stream URL missing for Multi-Tier RTP stream");
     }

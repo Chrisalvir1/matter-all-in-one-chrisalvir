@@ -44,6 +44,11 @@ export class CameraEntity extends BaseEntity {
   public homekitAccessory?: HomeKitCameraAccessory;
   private omniTuyaProbeResult?: ProbeResult;
   private omniTuyaProbeAt = 0;
+  private readonly tierProbes = new Map<
+    string,
+    { at: number; result: ProbeResult }
+  >();
+  private relayProbe?: { url: string; result: ProbeResult; at: number };
 
   /**
    * Initializes or updates detected capabilities and resolved stream source.
@@ -96,6 +101,69 @@ export class CameraEntity extends BaseEntity {
           // must not invent an audio stream when probing the Tuya source fails.
         }
       }
+    }
+    const relayUrl = this.streamSource.metadata?.isConfiguredGo2rtc
+      ? this.streamSource.url
+      : undefined;
+    if (relayUrl) {
+      const cached = this.relayProbe;
+      if (cached?.url === relayUrl && Date.now() - cached.at < 5 * 60_000) {
+        probeResult = cached.result;
+      } else {
+        const measured = await probeCameraSource(relayUrl, {
+          timeoutMs: 4000,
+        }).catch(() => undefined);
+        if (measured?.valid) {
+          this.relayProbe = { url: relayUrl, result: measured, at: Date.now() };
+          probeResult = measured;
+        }
+      }
+      this.streamSource.metadata!.configuredRelayVideoCodec =
+        probeResult?.videoCodec;
+    }
+    const alternate = this.streamSource.metadata?.alternateHevcSources as
+      Partial<Record<"medium" | "low", string>> | undefined;
+    if (alternate && /^(hevc|h265)$/i.test(probeResult?.videoCodec || "")) {
+      const tiers = [];
+      let previousPixels =
+        (probeResult?.width || 0) * (probeResult?.height || 0);
+      for (const quality of ["medium", "low"] as const) {
+        const url = alternate[quality];
+        if (!url) continue;
+        const cached = this.tierProbes.get(url);
+        const probe =
+          cached && Date.now() - cached.at < 5 * 60_000
+            ? cached.result
+            : await probeCameraSource(url, { timeoutMs: 4000 }).catch(
+                () => undefined,
+              );
+        if (
+          !probe?.valid ||
+          !/^(hevc|h265)$/i.test(probe.videoCodec || "") ||
+          !probe.width ||
+          !probe.height ||
+          !probe.fps ||
+          !probe.bitrateKbps ||
+          probe.width * probe.height >= previousPixels ||
+          (probeResult?.hasAudio &&
+            (!probe.hasAudio || probe.audioCodec !== probeResult.audioCodec))
+        )
+          continue;
+        this.tierProbes.set(url, {
+          result: probe,
+          at: cached?.result === probe ? cached.at : Date.now(),
+        });
+        tiers.push({
+          quality,
+          url,
+          width: probe.width,
+          height: probe.height,
+          fps: probe.fps,
+          bitrateKbps: probe.bitrateKbps,
+        });
+        previousPixels = probe.width * probe.height;
+      }
+      this.streamSource.metadata!.measuredHevcTiers = tiers;
     }
     this.capabilities = detectCameraCapabilities(
       this.state,

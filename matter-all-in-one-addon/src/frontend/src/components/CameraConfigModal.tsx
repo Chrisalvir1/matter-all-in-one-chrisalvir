@@ -1,3 +1,5 @@
+import { downloadDiagnosticText } from "../utils/download-diagnostics";
+import { redactDiagnosticLine } from "../../../utils/diagnostic-redaction";
 import React, { useState, useEffect } from "react";
 import { CameraRecord, CameraUiCameraItem, CameraRealEntity } from "../types";
 import { api } from "../api/client";
@@ -13,6 +15,8 @@ interface CameraConfigModalProps {
 }
 
 function computeHapSetupUri(pincode: string, setupId: string): string {
+  if (!/^\d{3}-\d{2}-\d{3}$/.test(pincode) || !/^[a-z0-9]{4}$/i.test(setupId))
+    return "";
   try {
     const pin = parseInt(String(pincode).replace(/-/g, ""), 10);
     const category = 17; // Category IP_CAMERA
@@ -23,7 +27,7 @@ function computeHapSetupUri(pincode: string, setupId: string): string {
     while (enc.length < 9) enc = "0" + enc;
     return `X-HM://${enc}${setupId.substring(0, 4).toUpperCase().padStart(4, "S")}`;
   } catch {
-    return `X-HM://00GW95DQA${setupId.substring(0, 4).toUpperCase().padStart(4, "S")}`;
+    return "";
   }
 }
 
@@ -69,13 +73,12 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
   onRefresh,
   showToast,
 }) => {
-  const [activeTab, setActiveTab] = useState<
-    "homekit" | "matter" | "ai" | "nest"
-  >("homekit");
+  const [activeTab, setActiveTab] = useState<"homekit" | "matter" | "nest">(
+    "homekit",
+  );
   const [rtspUrl, setRtspUrl] = useState("");
   const [transport, setTransport] = useState<"tcp" | "udp">("tcp");
   const [isVerifying, setIsVerifying] = useState(false);
-  const [isDiagnosing, setIsDiagnosing] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [streamResult, setStreamResult] = useState<{
@@ -104,22 +107,14 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
   const [isGeneratingEntityMatter, setIsGeneratingEntityMatter] = useState<
     Record<string, boolean>
   >({});
-  const [aiConfig, setAiConfig] = useState<{
-    enabled: boolean;
-    targets: string[];
-    sensitivity: number;
-    motionTimeoutSeconds: number;
-    publishMqtt: boolean;
-    mqttTopic?: string;
-  }>({
-    enabled: true,
-    targets: ["person", "dog", "cat", "bird", "raccoon", "snake", "spider"],
-    sensitivity: 85,
-    motionTimeoutSeconds: 15,
-    publishMqtt: true,
-  });
-  const [activeAiDetection, setActiveAiDetection] = useState<any>(null);
-  const [isSavingAi, setIsSavingAi] = useState(false);
+  const [diagnosticLog, setDiagnosticLog] = useState<{
+    cameraId: string;
+    logs: string[];
+    events: string[];
+    full?: boolean;
+    loading?: boolean;
+    error?: string;
+  }>();
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [preview, setPreview] = useState<{
     cameraId: string;
@@ -128,6 +123,36 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
   const [previewStats, setPreviewStats] = useState<any>(null);
   const previewCameraId =
     camera && ("cameraId" in camera ? camera.cameraId : camera.id);
+  const [snapshot, setSnapshot] = useState<string>();
+  useEffect(() => {
+    setSnapshot(undefined);
+    if (
+      !previewCameraId ||
+      (camera as CameraRecord | null)?.provider !== "home_assistant"
+    )
+      return;
+    const controller = new AbortController();
+    let imageUrl: string | undefined;
+    fetch(api.getCameraSnapshotUrl(previewCameraId), {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (
+          !response.ok ||
+          response.headers.get("X-Snapshot-Status") === "fallback"
+        )
+          return;
+        const blob = await response.blob();
+        if (controller.signal.aborted || blob.size === 0) return;
+        imageUrl = URL.createObjectURL(blob);
+        setSnapshot(imageUrl);
+      })
+      .catch(() => {});
+    return () => {
+      controller.abort();
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+    };
+  }, [previewCameraId, (camera as CameraRecord | null)?.provider]);
   const previewSession =
     preview && preview.cameraId === previewCameraId ? preview.id : null;
   useEffect(() => {
@@ -221,12 +246,12 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
           ? `Con Audio (${cui.audioCodec || "códec no medido"})`
           : "Sin Audio";
         setStreamResult({
-          text: `✓ RTSP medido por ffprobe (${codec} ${w}x${h} @ ${fpsVal}fps, ${audioStr}).`,
+          text: `✓ RTSP medido por ffprobe (${codec}${w && h ? ` · ${w}×${h}` : ""}${typeof fpsVal === "number" ? ` · ${fpsVal} fps` : ""}, ${audioStr}).`,
         });
       } else if (initialUrl) {
         setStreamVerified(false);
         setStreamResult({
-          text: "ℹ️ Sin medición ffprobe vigente para esta URL. Pulsa 'Verificar Stream' para comprobar el códec real entregado por RTSP.",
+          text: "ℹ️ Sin medición ffprobe vigente para esta URL. Pulsa 'Diagnosticar cámara' para comprobar el códec real entregado por RTSP.",
         });
       } else {
         setStreamVerified(false);
@@ -263,52 +288,25 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
         const audioStr =
           observed.hasAudio !== false ? "Con Audio" : "Sin Audio";
         setStreamResult({
-          text: `✓ Medición anterior de la fuente (${codec} ${w}x${h} @ ${fpsVal}fps, ${audioStr}). Esta medición no confirma reproducción actual en Casa.`,
+          text: `✓ Medición anterior de la fuente (${codec}${w && h ? ` · ${w}×${h}` : ""}${typeof fpsVal === "number" ? ` · ${fpsVal} fps` : ""}, ${audioStr}). RTCP de Casa: sin medición en esta prueba.`,
         });
       } else if (initialUrl) {
         setStreamVerified(false);
         setStreamResult({
-          text: "ℹ️ Pulsa 'Verificar Stream' para probar la conectividad y resolución nativa en vivo.",
+          text: "ℹ️ Pulsa 'Diagnosticar cámara' para probar la conectividad y resolución nativa en vivo.",
         });
       } else {
         setStreamVerified(false);
         setStreamResult({
           text:
             sc.provider === "home_assistant"
-              ? "Pulsa Verificar Stream para obtener y probar automáticamente la fuente de Home Assistant / Omni."
+              ? "Pulsa Diagnosticar cámara para obtener y probar automáticamente la fuente de Home Assistant / Omni."
               : "ℹ️ Sin URL de stream configurada. Ingresa una URL RTSP directa para activar Live View.",
           isError: sc.provider !== "home_assistant",
         });
       }
     }
-
-    if (cameraId) {
-      api
-        .getCameraAiConfig(cameraId)
-        .then((res) => {
-          if (res?.config) setAiConfig(res.config);
-          if (res?.active) setActiveAiDetection(res.active);
-        })
-        .catch(() => {});
-    }
   }, [cameraId, isCameraUi]);
-
-  const handleSaveAiConfig = async () => {
-    if (!cameraId) return;
-    setIsSavingAi(true);
-    try {
-      const res = await api.saveCameraAiConfig(cameraId, aiConfig);
-      if (res?.success) {
-        showToast("✓ Configuración de IA guardada correctamente");
-      } else {
-        showToast("Error al guardar configuración de IA", true);
-      }
-    } catch {
-      showToast("Error al conectar con el servidor", true);
-    } finally {
-      setIsSavingAi(false);
-    }
-  };
 
   if (!camera) return null;
 
@@ -375,11 +373,11 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
       "unsupported";
 
   const pinCode = isCameraUi
-    ? (camera as CameraUiCameraItem).pincode || "031-45-154"
-    : (camera as CameraRecord)?.identity?.homeKitPincode || "031-45-154";
+    ? (camera as CameraUiCameraItem).pincode || ""
+    : (camera as CameraRecord)?.identity?.homeKitPincode || "";
   const setupId = isCameraUi
-    ? (camera as CameraUiCameraItem).setupId || "CUI1"
-    : (camera as CameraRecord)?.identity?.homeKitSetupId || "SC01";
+    ? (camera as CameraUiCameraItem).setupId || ""
+    : (camera as CameraRecord)?.identity?.homeKitSetupId || "";
 
   const getSetupUri = () => {
     if (isCameraUi) {
@@ -530,7 +528,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
   let fpsDisplay = "—";
   let audioDisplay = "—";
   let isProbedVerified = false;
-  let probeEvidence = "Sin medición ffprobe vigente";
   let storedProbe: CameraUiCameraItem | undefined;
 
   if (isCameraUi) {
@@ -545,7 +542,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
       latestProbe?.sourceUrl === rtspUrl ? latestProbe : storedProbe;
     if (probe?.videoCodec) {
       videoCodec = String(probe.videoCodec).toUpperCase();
-      probeEvidence = `ffprobe ${probe.validatedAt || probe.codecProbedAt || "reciente"}`;
     }
     const probeResolution =
       probe?.resolution ||
@@ -566,7 +562,9 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     }
   } else {
     const sc = camera as CameraRecord;
-    const obs = sc.capabilities?.observed;
+    const currentProbe =
+      latestProbe?.sourceUrl === rtspUrl ? latestProbe : undefined;
+    const obs = currentProbe ?? sc.capabilities?.observed;
     const isVerified =
       sc.source?.streamValidationStatus === "verified" ||
       (sc.source?.streamReference as any)?.validationStatus === "verified" ||
@@ -574,7 +572,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
 
     if (obs?.videoCodec) {
       videoCodec = obs.videoCodec.toUpperCase();
-      if (isVerified) probeEvidence = "Validación de stream almacenada";
     }
     if (obs?.resolution?.width && obs?.resolution?.height) {
       resDisplay = `${obs.resolution.width}x${obs.resolution.height}`;
@@ -585,7 +582,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     }
     if (obs?.hasAudio !== undefined) {
       audioDisplay = obs.hasAudio
-        ? obs.audioCodec?.toUpperCase() || "AAC"
+        ? obs.audioCodec?.toUpperCase() || "Códec no medido"
         : "Sin Audio";
     }
     if (isVerified) isProbedVerified = true;
@@ -596,34 +593,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     videoCodec.includes("265") ||
     videoCodec.includes("HVC1") ||
     Boolean((camera as any)?.videoCodec?.toLowerCase().includes("hevc"));
-  const liveViewCapabilities = (camera as any)?.liveViewCapabilities;
-  const liveViewTelemetry = (camera as any)?.liveViewTelemetry;
-  const liveSession =
-    liveViewTelemetry?.active?.[0] || liveViewTelemetry?.recent?.[0];
-  const hksvConfiguration = (camera as any)?.hksvConfiguration;
-  const sourceProfile = isCameraUi
-    ? storedProbe?.videoProfile
-    : (camera as CameraRecord).capabilities?.observed?.profile;
-  const sourceLevel = isCameraUi ? storedProbe?.videoLevel : undefined;
-  const sourceBitrate = isCameraUi ? storedProbe?.videoBitrateKbps : undefined;
-  const sourcePixFmt = isCameraUi ? storedProbe?.videoPixFmt : undefined;
-  const sourceRates = isCameraUi
-    ? storedProbe
-      ? `${storedProbe.rFrameRate || "No medido"} / ${storedProbe.avgFrameRate || "No medido"}`
-      : "No medido"
-    : "No medido";
-  const configuredSource = !isCameraUi
-    ? {
-        resolution: (camera as CameraRecord).resolution,
-        fps: (camera as CameraRecord).fps,
-      }
-    : undefined;
-  const processingLabel: Record<string, string> = {
-    copy: "Copia directa",
-    normalization: "Normalización / downscale",
-    transcode: "Transcodificación",
-    fallback: "Fallback",
-  };
+  const liveViewTelemetry = (camera as CameraRecord).liveViewTelemetry;
 
   const handleResetPairing = async () => {
     if (!confirm(`¿Restablecer emparejamiento HomeKit para "${cameraName}"?`))
@@ -641,7 +611,11 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
           showToast("No se pudo restablecer el emparejamiento", true);
         }
       } else {
-        const res = await api.resetCameraPairing(`scrypted.${cameraId}`);
+        const res = await api.resetCameraPairing(
+          (camera as CameraRecord).provider === "home_assistant"
+            ? cameraId
+            : `scrypted.${cameraId}`,
+        );
         if (res.success && res.setupUri) {
           if (!(camera as CameraRecord).identity)
             (camera as CameraRecord).identity = {};
@@ -685,7 +659,9 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     try {
       const targetId = isCameraUi
         ? `cameraui.${cameraId}`
-        : `scrypted.${cameraId}`;
+        : (camera as CameraRecord).provider === "home_assistant"
+          ? cameraId
+          : `scrypted.${cameraId}`;
       const res: any = await api.openCommissioning(targetId);
       if (res?.pairingCode || res?.manualPairingCode) {
         setFreshMatterCode(res.pairingCode || null);
@@ -718,31 +694,14 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
       if (res.ok && res.status === "verified") {
         setStreamVerified(true);
         setLatestProbe({ ...res.validation, sourceUrl: target });
-        if (res.validation) {
-          if (!isCameraUi) {
-            const sc = camera as CameraRecord;
-            if (!sc.capabilities) sc.capabilities = {};
-            if (!sc.capabilities.observed) sc.capabilities.observed = {};
-            if (res.validation.resolution)
-              sc.capabilities.observed.resolution = res.validation.resolution;
-            if (res.validation.videoCodec)
-              sc.capabilities.observed.videoCodec = res.validation.videoCodec;
-            if (res.validation.audioCodec)
-              sc.capabilities.observed.audioCodec = res.validation.audioCodec;
-            if (res.validation.hasAudio !== undefined)
-              sc.capabilities.observed.hasAudio = res.validation.hasAudio;
-            if (res.validation.fps)
-              sc.capabilities.observed.fps = res.validation.fps;
-          }
-        }
-        const w = res.validation?.resolution?.width || 1920;
-        const h = res.validation?.resolution?.height || 1080;
+        const w = res.validation?.resolution?.width;
+        const h = res.validation?.resolution?.height;
         const codec = (
           res.validation?.videoCodec || "desconocido"
         ).toUpperCase();
         const fpsVal = res.validation?.fps || "—";
         setStreamResult({
-          text: `✓ Stream verificado con éxito (${codec} ${w}x${h} @ ${fpsVal}fps). Esta medición no confirma reproducción actual en Casa.`,
+          text: `✓ Stream verificado con éxito (${codec}${w && h ? ` · ${w}×${h}` : ""}${typeof fpsVal === "number" ? ` · ${fpsVal} fps` : ""}). RTCP de Casa: sin medición en esta prueba.`,
         });
       } else {
         setStreamVerified(false);
@@ -756,47 +715,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
       setStreamResult({ text: `❌ Error: ${err.message}`, isError: true });
     } finally {
       setIsVerifying(false);
-    }
-  };
-
-  const handleDiagnoseStream = async () => {
-    const target = normalizeRtspUrlInput(rtspUrl);
-    if (!target && (camera as CameraRecord)?.provider !== "home_assistant") {
-      showToast("Ingresa una URL RTSP para diagnosticar", true);
-      return;
-    }
-    if (target !== rtspUrl) setRtspUrl(target);
-    setIsDiagnosing(true);
-    setStreamResult({
-      text: "Midiendo conexión RTSP y analizando codec, FPS y GOP...",
-    });
-    try {
-      const res = await api.diagnoseCameraStream(cameraId, target, transport);
-      if (res.success && res.metrics) {
-        const probeMs = res.metrics.timeToDescribeMs?.value ?? "—";
-        const fpsVal = res.metrics.observedFps?.value ?? "—";
-        const gop = res.metrics.observedGopSeconds?.value
-          ? `${res.metrics.observedGopSeconds.value}s`
-          : "—";
-        const trans = (
-          res.metrics.selectedTransport?.value || transport
-        ).toUpperCase();
-        setStreamResult({
-          text: `✓ Diagnóstico completado: Probe RTSP total: ${probeMs}ms · 1er frame: no medido · FPS: ${fpsVal} · GOP: ${gop} · Transporte: ${trans}`,
-        });
-      } else {
-        setStreamResult({
-          text: `❌ Diagnóstico fallido: ${res.metrics?.error || "Error al conectar con el stream"}`,
-          isError: true,
-        });
-      }
-    } catch (err: any) {
-      setStreamResult({
-        text: `❌ Error de diagnóstico: ${err.message}`,
-        isError: true,
-      });
-    } finally {
-      setIsDiagnosing(false);
     }
   };
 
@@ -923,39 +841,96 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     }
   };
 
-  const handleCopyCameraDiagnostics = async () => {
-    const diagText = [
-      `=== DIAGNÓSTICO DE CÁMARA ===`,
-      `ID: ${cameraId}`,
-      `Nombre: ${cameraName}`,
-      `Fuente de vídeo: ${isCameraUi ? ((camera as CameraUiCameraItem).sourceProvider === "home_assistant" ? "Home Assistant RTSP directo" : "Camera.UI") : "Scrypted"}`,
-      `Marca: ${brand}`,
-      `Modelo: ${modelDisplay}`,
-      `Estado: ${isOnline ? "En línea" : "Desconectada"}`,
-      `RTSP URL: ${rtspUrl || "No configurada"}`,
-      `Transporte RTSP: ${transport.toUpperCase()}`,
-      `HomeKit HAP: ${isPaired ? "Emparejado en Apple Home" : "Listo para vincular"}`,
-      `HomeKit Setup PIN: ${pinCode}`,
-      `HomeKit Setup ID: ${setupId}`,
-      `HomeKit Setup URI: ${getSetupUri()}`,
-      `Resolución Probed: ${resDisplay}`,
-      `Códec Video: ${videoCodec}`,
-      `FPS: ${fpsDisplay}`,
-      `Audio: ${audioDisplay}`,
-      `Entidades Físicas Descubiertas: ${realEntities.length}`,
-      ...realEntities.map(
-        (e) =>
-          ` - [${e.type.toUpperCase()}] ${e.name} (${e.id}) - Estado: ${e.state ? "ON" : "OFF"}${e.topic ? ` - MQTT: ${e.topic}` : ""}`,
-      ),
-    ].join("\n");
-
-    const ok = await copyToClipboard(diagText);
-    if (ok) {
-      showToast("✓ Diagnóstico de cámara copiado al portapapeles");
-    } else {
-      showToast("⚠️ No se pudo acceder al portapapeles", true);
+  const currentLog =
+    diagnosticLog?.cameraId === cameraId ? diagnosticLog : undefined;
+  const loadDiagnosticLog = async (full = false) => {
+    setDiagnosticLog({ cameraId, logs: [], events: [], full, loading: true });
+    try {
+      const result = await api.getCameraDiagnosticLog(cameraId, full);
+      setDiagnosticLog((current) =>
+        current?.cameraId === cameraId
+          ? { cameraId, full, ...result }
+          : current,
+      );
+    } catch {
+      setDiagnosticLog((current) =>
+        current?.cameraId === cameraId
+          ? {
+              cameraId,
+              logs: [],
+              events: [],
+              error: "No se pudo cargar el registro. Vuelve a intentarlo.",
+            }
+          : current,
+      );
     }
   };
+
+  const live = liveViewTelemetry?.active?.[0];
+  const recording = camera.hksvConfiguration;
+  const missing = [
+    !isOnline && "Fuente de Home Assistant o del proveedor no disponible.",
+    !isProbedVerified &&
+      !streamVerified &&
+      "Vídeo: ejecuta Diagnosticar cámara para medir la fuente.",
+    audioDisplay === "Sin Audio" &&
+      "Audio: el perfil medido no tiene pista de sonido.",
+    !isCameraHapActive &&
+      "Apple Casa: activa la publicación HomeKit para esta cámara.",
+    isCameraHapActive &&
+      !isPaired &&
+      "Apple Casa: falta vincular el accesorio.",
+    !realEntities.some((entry) => entry.type === "motion") &&
+      "Movimiento: falta confirmar un sensor vinculado o un detector disponible.",
+    isPaired &&
+      !recording &&
+      "Grabación HKSV: la central aún no ha seleccionado una configuración de grabación.",
+    isCameraHapActive &&
+      "Talk: confirma el canal de retorno y prueba la voz en el altavoz.",
+  ].filter(Boolean);
+  const diagnosticText = [
+    `Cámara: ${cameraName} (${cameraId})`,
+    `Fuente: ${isOnline ? "disponible" : "no disponible"}`,
+    [videoCodec, resDisplay, fpsDisplay, audioDisplay]
+      .filter((value) => value !== "—")
+      .join(" · "),
+    live
+      ? `Sesión de Casa: ${live.state}`
+      : "Casa: sin sesión activa observada.",
+    live?.output
+      ? `Salida de Casa: ${live.output.codec} · ${live.effectiveMode}`
+      : "",
+    recording
+      ? `Grabación HKSV configurada: ${recording.resolution.join("×")} · fragmentos de ${recording.fragmentLength} ms`
+      : "",
+    streamResult?.isError ? redactDiagnosticLine(streamResult.text) : "",
+    ...missing,
+    "",
+    currentLog?.full
+      ? "Registro completo disponible del add-on"
+      : "Registro disponible de esta cámara",
+    ...(currentLog?.logs.length || currentLog?.events.length
+      ? [...currentLog.events, ...currentLog.logs]
+      : [
+          currentLog?.error ||
+            (currentLog?.loading
+              ? "Cargando…"
+              : "Sin entradas en el registro disponible."),
+        ]),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const copyDiagnostics = async () => {
+    const copied = await copyToClipboard(diagnosticText);
+    showToast(
+      copied ? "Diagnóstico copiado" : "No se pudo copiar el diagnóstico",
+      !copied,
+    );
+  };
+
+  const downloadDiagnostics = () =>
+    downloadDiagnosticText(cameraId, diagnosticText);
 
   return (
     <div className="modal-backdrop open" role="dialog" aria-modal="true">
@@ -979,7 +954,9 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                   "home_assistant"
                   ? "CÁMARA HOME ASSISTANT RTSP · APPLE HOME HAP"
                   : "CÁMARA CAMERA.UI · APPLE HOME HAP & MATTER"
-                : "CÁMARA SCRYPTED · APPLE HOME HAP & MATTER"}
+                : (camera as CameraRecord).provider === "home_assistant"
+                  ? "CÁMARA DE HOME ASSISTANT"
+                  : "CÁMARA SCRYPTED"}
             </p>
             <h2>{cameraName}</h2>
             <p className="entity-id">
@@ -1026,13 +1003,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                 onClick={() => setActiveTab("matter")}
               >
                 Matter 1.6
-              </button>
-              <button
-                className={`button button-sm ${activeTab === "ai" ? "button-primary" : "button-secondary"}`}
-                type="button"
-                onClick={() => setActiveTab("ai")}
-              >
-                🧠 IA & Fauna
               </button>
               {isNestCamera && (
                 <button
@@ -1230,225 +1200,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                     view y audio AAC-ELD están disponibles en HomeKit.
                   </div>
                 )}
-              </div>
-            ) : activeTab === "ai" ? (
-              <div className="card" style={{ padding: 16 }}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 12,
-                  }}
-                >
-                  <h4
-                    style={{ margin: 0, fontSize: "0.95rem", color: "#38bdf8" }}
-                  >
-                    🧠 Detección IA Local
-                  </h4>
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                      cursor: "pointer",
-                      fontSize: "0.85rem",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={aiConfig.enabled}
-                      onChange={(e) =>
-                        setAiConfig({ ...aiConfig, enabled: e.target.checked })
-                      }
-                    />
-                    <span>{aiConfig.enabled ? "Activa" : "Inactiva"}</span>
-                  </label>
-                </div>
-
-                <p
-                  style={{
-                    fontSize: "0.8rem",
-                    color: "var(--text-muted)",
-                    marginBottom: 14,
-                  }}
-                >
-                  Estas opciones no activan visión artificial ni identifican
-                  gatos o perros. MIAO detecta movimiento por cambios de imagen;
-                  para clasificar animales necesita eventos ya etiquetados por
-                  Camera.UI u otra entidad de Home Assistant. Estas casillas
-                  solo filtran esas etiquetas externas.
-                </p>
-
-                {activeAiDetection && (
-                  <div
-                    style={{
-                      background: "rgba(56, 189, 248, 0.15)",
-                      border: "1px solid rgba(56, 189, 248, 0.3)",
-                      borderRadius: 8,
-                      padding: 10,
-                      marginBottom: 14,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: "0.85rem",
-                        fontWeight: 600,
-                        color: "#38bdf8",
-                      }}
-                    >
-                      🚨 Detección Activa
-                    </div>
-                    <div style={{ fontSize: "0.8rem", marginTop: 4 }}>
-                      {activeAiDetection.labels?.join(", ")} (
-                      {(activeAiDetection.confidence * 100).toFixed(0)}%)
-                    </div>
-                  </div>
-                )}
-
-                <div style={{ marginBottom: 14 }}>
-                  <label
-                    style={{
-                      fontSize: "0.8rem",
-                      fontWeight: 600,
-                      display: "block",
-                      marginBottom: 6,
-                    }}
-                  >
-                    Objetivos de Detección:
-                  </label>
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: 8,
-                    }}
-                  >
-                    {[
-                      { id: "person", label: "👤 Persona" },
-                      { id: "vehicle", label: "🚗 Vehículo" },
-                      { id: "dog", label: "🐶 Perro" },
-                      { id: "cat", label: "🐱 Gato" },
-                      { id: "bird", label: "🦜 Ave" },
-                      { id: "raccoon", label: "🦝 Mapache" },
-                      { id: "snake", label: "🐍 Serpiente" },
-                      { id: "spider", label: "🕷️ Araña" },
-                    ].map((t) => {
-                      const isChecked = aiConfig.targets.includes(t.id);
-                      return (
-                        <label
-                          key={t.id}
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            padding: "6px 10px",
-                            borderRadius: 6,
-                            background: isChecked
-                              ? "rgba(56, 189, 248, 0.1)"
-                              : "rgba(255,255,255,0.03)",
-                            border: `1px solid ${isChecked ? "rgba(56, 189, 248, 0.3)" : "rgba(255,255,255,0.08)"}`,
-                            cursor: "pointer",
-                            fontSize: "0.85rem",
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={(e) => {
-                              const newTargets = e.target.checked
-                                ? [...aiConfig.targets, t.id]
-                                : aiConfig.targets.filter((x) => x !== t.id);
-                              setAiConfig({ ...aiConfig, targets: newTargets });
-                            }}
-                          />
-                          <span>{t.label}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div style={{ marginBottom: 14 }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      fontSize: "0.8rem",
-                      marginBottom: 4,
-                    }}
-                  >
-                    <span>Sensibilidad:</span>
-                    <span style={{ fontWeight: 600, color: "#38bdf8" }}>
-                      {aiConfig.sensitivity}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={50}
-                    max={95}
-                    value={aiConfig.sensitivity}
-                    onChange={(e) =>
-                      setAiConfig({
-                        ...aiConfig,
-                        sensitivity: Number(e.target.value),
-                      })
-                    }
-                    style={{ width: "100%" }}
-                  />
-                </div>
-
-                <div style={{ marginBottom: 14 }}>
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      cursor: "pointer",
-                      fontSize: "0.85rem",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={aiConfig.publishMqtt}
-                      onChange={(e) =>
-                        setAiConfig({
-                          ...aiConfig,
-                          publishMqtt: e.target.checked,
-                        })
-                      }
-                    />
-                    <span>📡 Publicar eventos en broker MQTT</span>
-                  </label>
-                  {aiConfig.publishMqtt && (
-                    <div
-                      style={{
-                        fontSize: "0.75rem",
-                        color: "var(--text-muted)",
-                        marginTop: 4,
-                        paddingLeft: 24,
-                      }}
-                    >
-                      Tópico:{" "}
-                      <code>
-                        {aiConfig.mqttTopic ||
-                          `matter-all-in-one/ai/${cameraId.replace(/[^a-zA-Z0-9_]/g, "_")}/detection`}
-                      </code>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  className="button button-primary"
-                  type="button"
-                  style={{ width: "100%", marginTop: 8 }}
-                  onClick={handleSaveAiConfig}
-                  disabled={isSavingAi}
-                >
-                  {isSavingAi
-                    ? "Guardando..."
-                    : "💾 Guardar Configuración de IA"}
-                </button>
               </div>
             ) : activeTab === "matter" ? (
               isMatterCommissioned && !multiAdminOpen ? (
@@ -1771,11 +1522,13 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                           <strong>Agregar accesorio</strong> y escanea el código
                           QR.
                         </li>
-                        <li>
-                          O toca <em>«Más opciones...»</em>, elige{" "}
-                          <strong>{cameraName}</strong> e introduce el PIN:{" "}
-                          <strong>{pinCode}</strong>.
-                        </li>
+                        {pinCode && (
+                          <li>
+                            O toca <em>«Más opciones...»</em>, elige{" "}
+                            <strong>{cameraName}</strong> e introduce el PIN:{" "}
+                            <strong>{pinCode}</strong>.
+                          </li>
+                        )}
                       </ol>
                     </div>
                   </>
@@ -2025,19 +1778,8 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                   onClick={handleVerifyStream}
                   disabled={isVerifying}
                 >
-                  {isVerifying ? "Verificando..." : "🔍 Verificar Stream"}
+                  {isVerifying ? "Diagnosticando…" : "🔍 Diagnosticar cámara"}
                 </button>
-                <button
-                  className="button button-sm button-secondary"
-                  type="button"
-                  onClick={handleDiagnoseStream}
-                  disabled={isDiagnosing}
-                >
-                  {isDiagnosing
-                    ? "Diagnosticando..."
-                    : "⚡ Diagnosticar Stream"}
-                </button>
-
                 <select
                   value={transport}
                   onChange={(e) =>
@@ -2149,7 +1891,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                     }}
                     style={{ fontSize: "0.72rem", padding: "2px 8px" }}
                   >
-                    {previewSession ? "Detener preview" : "Ver stream"}
+                    {previewSession ? "Detener" : "Reproducir"}
                   </button>
                 </div>
 
@@ -2186,14 +1928,25 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                       onError={() => {
                         setPreview(null);
                         showToast(
-                          "No se pudo abrir la preview; cierra Live View en Casa e inténtalo de nuevo",
+                          "No se pudo reproducir la vista previa",
                           true,
                         );
                       }}
                     />
                   ) : null}
 
-                  {!previewSession && (
+                  {!previewSession && snapshot && (
+                    <img
+                      src={snapshot}
+                      alt="Último fotograma disponible de la cámara"
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "contain",
+                      }}
+                    />
+                  )}
+                  {!previewSession && !snapshot && (
                     <div
                       style={{
                         color: "var(--text-muted)",
@@ -2202,8 +1955,8 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                         padding: 16,
                       }}
                     >
-                      Pulsa Ver stream para abrir una preview temporal. Se
-                      detiene al cerrar este modal.
+                      Imagen no disponible. Pulsa Reproducir para abrir el
+                      directo.
                     </div>
                   )}
                 </div>
@@ -2213,409 +1966,27 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                     Fuente: {previewStats?.videoCodec || "No medido"} ·{" "}
                     {previewStats?.width && previewStats?.height
                       ? `${previewStats.width}×${previewStats.height}`
-                      : "Resolución no medida"} ·{" "}
+                      : "Resolución no medida"}{" "}
+                    ·{" "}
                     {previewStats?.sourceFps
                       ? `${previewStats.sourceFps} fps declarados`
                       : "FPS no medidos"}
                     <br />
                     Audio fuente: {previewStats?.audioCodec || "No medido"}{" "}
-                    {previewStats?.sampleRate ? `${previewStats.sampleRate} Hz` : ""}
+                    {previewStats?.sampleRate
+                      ? `${previewStats.sampleRate} Hz`
+                      : ""}
                     <br />
-                    Vídeo de preview: {previewStats?.outputVideo
+                    Vídeo de preview:{" "}
+                    {previewStats?.outputVideo
                       ? `${previewStats.outputVideo} sin recodificar`
-                      : "No medido"} · Audio de preview: {previewStats?.outputAudio
+                      : "No medido"}{" "}
+                    · Audio de preview:{" "}
+                    {previewStats?.outputAudio
                       ? `${previewStats.outputAudio} transcodificado${previewStats.outputSampleRate ? ` · ${previewStats.outputSampleRate} Hz` : ""}`
                       : "No medido"}
                   </div>
                 )}
-                <p style={{ color: "var(--text-muted)" }}>
-                  HomeKit muestra Talk solo cuando Omni confirma el retorno de
-                  audio para esta cámara. La audibilidad en el altavoz físico
-                  aún requiere una prueba junto al dispositivo.
-                </p>
-                <details>
-                  <summary>Diagnóstico avanzado de Apple Casa</summary>
-                  {/* Diagnóstico Apple Home / HAP en 4 secciones requeridas */}
-                  <div
-                    style={{
-                      marginTop: 10,
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 8,
-                      fontSize: "0.75rem",
-                    }}
-                  >
-                    {/* 1. Fuente detectada */}
-                    <div
-                      style={{
-                        padding: "10px 12px",
-                        background: "rgba(255, 255, 255, 0.03)",
-                        borderRadius: 6,
-                        border: "1px solid rgba(255, 255, 255, 0.08)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontWeight: 700,
-                          color: "#38bdf8",
-                          marginBottom: 4,
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 6,
-                        }}
-                      >
-                        <span>🔍 1. Fuente detectada</span>
-                      </div>
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "1fr 1fr",
-                          gap: "4px 8px",
-                          color: "#cbd5e1",
-                        }}
-                      >
-                        <div>
-                          Vídeo:{" "}
-                          <strong style={{ color: "#f8fafc" }}>
-                            {videoCodec}
-                          </strong>{" "}
-                          ({resDisplay})
-                        </div>
-                        <div>
-                          FPS:{" "}
-                          <strong style={{ color: "#f8fafc" }}>
-                            {fpsDisplay}
-                          </strong>
-                        </div>
-                        <div>
-                          Perfil / Nivel:{" "}
-                          <strong style={{ color: "#f8fafc" }}>
-                            {sourceProfile || "No medido"} /{" "}
-                            {sourceLevel || "No medido"}
-                          </strong>
-                        </div>
-                        <div>
-                          Bitrate / Pix fmt:{" "}
-                          <strong style={{ color: "#f8fafc" }}>
-                            {sourceBitrate
-                              ? `${sourceBitrate} kb/s`
-                              : "No medido"}{" "}
-                            / {sourcePixFmt || "No medido"}
-                          </strong>
-                        </div>
-                        <div>
-                          r/avg frame rate:{" "}
-                          <strong style={{ color: "#f8fafc" }}>
-                            {sourceRates}
-                          </strong>
-                        </div>
-                        <div>
-                          Audio:{" "}
-                          <strong style={{ color: "#f8fafc" }}>
-                            {audioDisplay}
-                          </strong>
-                        </div>
-                        <div>
-                          Muestreo / Ch:{" "}
-                          <strong style={{ color: "#f8fafc" }}>
-                            {isCameraUi &&
-                            latestProbe?.sourceUrl === rtspUrl &&
-                            latestProbe?.audioSampleRate
-                              ? `${latestProbe.audioSampleRate} Hz / ${latestProbe.audioChannels || "—"} ch`
-                              : storedProbe?.audioSampleRate
-                                ? `${storedProbe.audioSampleRate} Hz / ${storedProbe.audioChannels || "—"} ch`
-                                : "No medido"}
-                          </strong>
-                        </div>
-                      </div>
-                      <div style={{ color: "#94a3b8", marginTop: 6 }}>
-                        Evidencia: {probeEvidence}
-                      </div>
-                      {configuredSource &&
-                        (configuredSource.resolution ||
-                          configuredSource.fps) && (
-                          <div style={{ color: "#94a3b8", marginTop: 4 }}>
-                            Configuración declarada, no medida:{" "}
-                            {configuredSource.resolution
-                              ? `${configuredSource.resolution.width}×${configuredSource.resolution.height}`
-                              : "resolución no indicada"}
-                            {configuredSource.fps
-                              ? ` @ ${configuredSource.fps} fps`
-                              : ""}
-                          </div>
-                        )}
-                    </div>
-
-                    {/* 2. Live View announced capabilities */}
-                    <div
-                      style={{
-                        padding: "10px 12px",
-                        background: "rgba(255, 255, 255, 0.03)",
-                        borderRadius: 6,
-                        border: "1px solid rgba(255, 255, 255, 0.08)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontWeight: 700,
-                          color: "#a78bfa",
-                          marginBottom: 4,
-                        }}
-                      >
-                        📢 2. Live View anunciado a Apple Home
-                      </div>
-                      {liveViewCapabilities ? (
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "1fr 1fr",
-                            gap: "4px 8px",
-                            color: "#cbd5e1",
-                          }}
-                        >
-                          <div>
-                            Codec:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveViewCapabilities.codec.toUpperCase()}
-                            </strong>
-                          </div>
-                          <div>
-                            Perfil / Nivel:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveViewCapabilities.profiles.join(", ")} /{" "}
-                              {liveViewCapabilities.levels.join(", ")}
-                            </strong>
-                          </div>
-                          <div style={{ gridColumn: "1 / -1" }}>
-                            Resoluciones:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveViewCapabilities.resolutions
-                                .map(
-                                  (r: [number, number, number]) =>
-                                    `${r[0]}×${r[1]}@${r[2]}`,
-                                )
-                                .join(", ")}
-                            </strong>
-                          </div>
-                        </div>
-                      ) : (
-                        <div style={{ color: "#94a3b8" }}>
-                          Accesorio HomeKit no activo; no hay capacidades Live
-                          View disponibles.
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 3. Actual StartStreamRequest, never HKSV configuration */}
-                    <div
-                      style={{
-                        padding: "10px 12px",
-                        background: "rgba(255, 255, 255, 0.03)",
-                        borderRadius: 6,
-                        border: "1px solid rgba(255, 255, 255, 0.08)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontWeight: 700,
-                          color: "#f59e0b",
-                          marginBottom: 4,
-                        }}
-                      >
-                        🤝 3. Solicitud Live View de Apple Home
-                      </div>
-                      {liveSession ? (
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "1fr 1fr",
-                            gap: "4px 8px",
-                            color: "#cbd5e1",
-                          }}
-                        >
-                          <div>
-                            Sesión / SSRC:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveSession.sessionId} /{" "}
-                              {liveSession.videoSsrc ?? "—"}
-                            </strong>
-                          </div>
-                          <div>
-                            Estado:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveSession.state}
-                            </strong>
-                          </div>
-                          <div>
-                            Vídeo pedido:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveSession.requestedVideo.width}×
-                              {liveSession.requestedVideo.height}@
-                              {liveSession.requestedVideo.fps} fps
-                            </strong>
-                          </div>
-                          <div>
-                            Perfil / Nivel:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveSession.requestedVideo.profile} /{" "}
-                              {liveSession.requestedVideo.level}
-                            </strong>
-                          </div>
-                          <div>
-                            Audio pedido:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveSession.requestedAudio
-                                ? `${liveSession.requestedAudio.codec} ${liveSession.requestedAudio.sampleRate || "—"} Hz`
-                                : "Sin audio"}
-                            </strong>
-                          </div>
-                          <div>
-                            Duración:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveSession.durationMs !== undefined
-                                ? `${liveSession.durationMs} ms`
-                                : "Activa"}
-                            </strong>
-                          </div>
-                        </div>
-                      ) : (
-                        <div style={{ color: "#94a3b8" }}>
-                          Aún no hay una sesión Live View de Apple Home.
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 4. Effective process output, separate from the source and HKSV */}
-                    <div
-                      style={{
-                        padding: "10px 12px",
-                        background: "rgba(255, 255, 255, 0.03)",
-                        borderRadius: 6,
-                        border: "1px solid rgba(255, 255, 255, 0.08)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontWeight: 700,
-                          color: "#34d399",
-                          marginBottom: 4,
-                        }}
-                      >
-                        🎞️ 4. Salida efectiva de FFmpeg
-                      </div>
-                      {liveSession?.output ? (
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "1fr 1fr",
-                            gap: "4px 8px",
-                            color: "#cbd5e1",
-                          }}
-                        >
-                          <div>
-                            Procesamiento:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {processingLabel[liveSession.effectiveMode]}
-                            </strong>
-                          </div>
-                          <div>
-                            Salida:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveSession.output.width}×
-                              {liveSession.output.height}@
-                              {liveSession.output.fps} fps
-                            </strong>
-                          </div>
-                          <div>
-                            Codec / Perfil / Nivel:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveSession.output.codec} /{" "}
-                              {liveSession.output.profile || "—"} /{" "}
-                              {liveSession.output.level || "—"}
-                            </strong>
-                          </div>
-                          <div>
-                            Bitrate / Pix fmt:{" "}
-                            <strong style={{ color: "#f8fafc" }}>
-                              {liveSession.output.bitrateKbps
-                                ? `${liveSession.output.bitrateKbps} kb/s`
-                                : "—"}{" "}
-                              / {liveSession.output.pixFmt || "—"}
-                            </strong>
-                          </div>
-                          {liveSession.effectiveMode === "normalization" && (
-                            <div
-                              style={{ gridColumn: "1 / -1", color: "#fcd34d" }}
-                            >
-                              La fuente 2K se reduce a 1080p antes de enviarse a
-                              HomeKit.
-                            </div>
-                          )}
-                          {liveSession.fallbackReason && (
-                            <div
-                              style={{ gridColumn: "1 / -1", color: "#fcd34d" }}
-                            >
-                              Fallback: {liveSession.fallbackReason}
-                            </div>
-                          )}
-                          {liveSession.error && (
-                            <div
-                              style={{ gridColumn: "1 / -1", color: "#fca5a5" }}
-                            >
-                              Error: {liveSession.error}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <div style={{ color: "#94a3b8" }}>
-                          La salida aparecerá al iniciar Live View.
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 5. HKSV remains a recording-only section */}
-                    <div
-                      style={{
-                        padding: "10px 12px",
-                        background: (camera as any)?.hksvVerified
-                          ? "rgba(16, 185, 129, 0.12)"
-                          : "rgba(255, 255, 255, 0.03)",
-                        borderRadius: 6,
-                        border: (camera as any)?.hksvVerified
-                          ? "1px solid rgba(16, 185, 129, 0.4)"
-                          : "1px solid rgba(255, 255, 255, 0.08)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontWeight: 700,
-                          color: (camera as any)?.hksvVerified
-                            ? "#34d399"
-                            : "#94a3b8",
-                          marginBottom: 4,
-                        }}
-                      >
-                        🎬 5. Grabación HKSV
-                      </div>
-                      {hksvConfiguration ? (
-                        <div style={{ color: "#cbd5e1" }}>
-                          Configuración del Hub:{" "}
-                          <strong>
-                            {hksvConfiguration.resolution[0]}×
-                            {hksvConfiguration.resolution[1]}@
-                            {hksvConfiguration.resolution[2]} fps
-                          </strong>{" "}
-                          · Fragmentos {hksvConfiguration.fragmentLength} ms ·
-                          Prebuffer {hksvConfiguration.prebufferLength} ms
-                        </div>
-                      ) : (
-                        <div style={{ color: "#94a3b8" }}>
-                          Sin configuración HKSV seleccionada por el Hub.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </details>
                 {/* Selector: Modo de exportación Apple Home */}
                 <div
                   style={{
@@ -2637,193 +2008,28 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                   >
                     🍏 Modo de exportación Apple Home / HAP
                   </label>
-                  {isHevcCamera ? (
-                    <div
-                      style={{
-                        fontSize: "0.76rem",
-                        color: "#c084fc",
-                        padding: "6px 8px",
-                        background: "rgba(168, 85, 247, 0.1)",
-                        border: "1px solid rgba(168, 85, 247, 0.25)",
-                        borderRadius: 4,
-                      }}
-                    >
-                      💜 <strong>HEVC / HKSV3 Nativo:</strong> Vídeo passthrough
-                      puro (-c:v copy). Audio remuestreado a AAC-LC/ELD. Cumple
-                      con iOS 27 y Apple HomeKit.
-                    </div>
-                  ) : (
-                    <>
-                      <select
-                        className="input"
-                        value={exportMode}
-                        onChange={(e) => setExportMode(e.target.value)}
-                        style={{
-                          width: "100%",
-                          fontSize: "0.8rem",
-                          padding: "6px 10px",
-                        }}
-                      >
-                        <option value="auto">
-                          Auto (Passthrough H.264 en CameraController)
-                        </option>
-                        <option value="passthrough_h264">
-                          Passthrough H.264 (CameraController clásico)
-                        </option>
-                        <option value="disabled">
-                          Desactivado (No exportar a Apple Home)
-                        </option>
-                      </select>
-                      <div
-                        style={{
-                          fontSize: "0.72rem",
-                          color: "#60a5fa",
-                          marginTop: 4,
-                        }}
-                      >
-                        ✨ Vídeo passthrough puro (-c:v copy). Audio AAC
-                        compatible o transcodificado exclusivamente a AAC si la
-                        fuente es PCM/alaw.
-                      </div>
-                    </>
-                  )}
+                  <select
+                    className="input"
+                    aria-label="Modo de exportación Apple Casa"
+                    value={exportMode}
+                    onChange={(event) =>
+                      setExportMode(event.currentTarget.value)
+                    }
+                  >
+                    <option value="auto">Automático</option>
+                    <option value="passthrough_h264">H.264</option>
+                    {isHevcCamera && (
+                      <option value="passthrough_hevc">HEVC</option>
+                    )}
+                    <option value="disabled">Desactivado</option>
+                  </select>
                 </div>
               </div>
             </div>
 
-            {/* Hardware & Real Entities Section */}
-            <div style={{ marginTop: 14 }}>
-              {/* Apple Home vs Matter guidance notice */}
-              <div
-                style={{
-                  marginBottom: 10,
-                  padding: "10px 12px",
-                  borderRadius: 8,
-                  background: "rgba(59, 130, 246, 0.08)",
-                  border: "1px solid rgba(59, 130, 246, 0.25)",
-                  fontSize: "0.78rem",
-                  color: "#93c5fd",
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 8,
-                }}
-              >
-                <span style={{ fontSize: "1.2rem", lineHeight: 1 }}>🍏</span>
-                <div>
-                  <strong style={{ color: "#dbeafe" }}>
-                    Luz y Sirena Nativas en Apple Home (Casa):
-                  </strong>
-                  <div
-                    style={{
-                      marginTop: 3,
-                      color: "#bfdbfe",
-                      fontSize: "0.74rem",
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    Al emparejar la cámara mediante su código QR HAP principal (
-                    <strong>📲 Enlazar QR</strong>),{" "}
-                    <strong>
-                      el foco/reflector y la sirena se integran de forma nativa
-                      dentro del mismo mosaico de la cámara en la app Casa
-                    </strong>
-                    . No necesitas escanear códigos adicionales en Casa. El
-                    botón <em>"⚡ QR Matter"</em> es exclusivamente si deseas
-                    sincronizar el foco o sirena como accesorio independiente en
-                    Google Home o Alexa.
-                  </div>
-                </div>
-              </div>
-
-              {/* Hardware Físico Genuino Status Banner */}
-              <div
-                style={{
-                  marginBottom: 14,
-                  padding: "12px 14px",
-                  borderRadius: 8,
-                  background: "rgba(0, 0, 0, 0.3)",
-                  border: "1px solid rgba(56, 189, 248, 0.2)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontSize: "1.1rem" }}>✨</span>
-                  <span
-                    style={{
-                      fontSize: "0.82rem",
-                      fontWeight: 700,
-                      color: "#38bdf8",
-                    }}
-                  >
-                    Hardware Físico Genuino de la Cámara
-                  </span>
-                </div>
-                <div
-                  style={{
-                    color: "#94a3b8",
-                    fontSize: "0.75rem",
-                    lineHeight: 1.4,
-                  }}
-                >
-                  El sistema extrae y asocia{" "}
-                  <strong>
-                    única y exclusivamente los componentes físicos integrados en
-                    el cuerpo de esta cámara
-                  </strong>{" "}
-                  (foco/reflector, sirena y sensor de movimiento) a través de su
-                  identificador de hardware en Home Assistant. No se vincula
-                  ninguna luminaria ni interruptor ajeno del hogar.
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: 8,
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: "0.74rem",
-                    fontWeight: 700,
-                    color: "var(--dim)",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  ESTADO EN TIEMPO REAL ({realEntities.length} FUNCIONES
-                  ACTIVAS)
-                </span>
-                <span
-                  style={{
-                    fontSize: "0.72rem",
-                    color: "#6ee7b7",
-                    fontWeight: 600,
-                  }}
-                >
-                  🍏 Live View HAP + Controles Interactivos
-                </span>
-              </div>
-
-              {realEntities.length === 0 ? (
-                <div
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: 8,
-                    background: "rgba(255,255,255,0.02)",
-                    border: "1px solid rgba(255,255,255,0.06)",
-                    fontSize: "0.8rem",
-                    color: "var(--dim)",
-                    textAlign: "center",
-                  }}
-                >
-                  No se detectaron reflectores de luz ni sirenas físicas
-                  integradas para esta cámara.
-                </div>
-              ) : (
+            {realEntities.length > 0 && (
+              <details style={{ marginTop: 14 }}>
+                <summary>Controles vinculados</summary>
                 <div
                   style={{ display: "flex", flexDirection: "column", gap: 8 }}
                 >
@@ -2856,18 +2062,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                                 : ent.type === "doorbell"
                                   ? "🔔"
                                   : "🏃";
-
-                    const desc = ["number", "button", "switch"].includes(
-                      ent.type,
-                    )
-                      ? "Control real de Home Assistant / Omni"
-                      : ent.type === "light"
-                        ? "Reflector / Foco físico integrado. Control directo y exportable a Matter."
-                        : ent.type === "siren"
-                          ? "Sirena de alarma integrada. Activación disuasoria en tiempo real."
-                          : ent.type === "doorbell"
-                            ? "Pulsador de timbre con notificación acústica y visual."
-                            : "Sensor de presencia y movimiento con detección instantánea.";
 
                     const stateLabel =
                       ent.domain === "number"
@@ -2956,7 +2150,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                                   color: "var(--text-secondary)",
                                 }}
                               >
-                                {desc} ·{" "}
                                 <code
                                   style={{
                                     fontSize: "0.7rem",
@@ -3187,38 +2380,68 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                     );
                   })}
                 </div>
-              )}
-            </div>
+              </details>
+            )}
 
-            {/* Camera Diagnostics Panel */}
-            <div
+            <details
               className="diagnostics-panel"
-              style={{ marginTop: 14, userSelect: "text" }}
+              onToggle={(event) => {
+                if (event.currentTarget.open && !currentLog)
+                  void loadDiagnosticLog();
+              }}
             >
-              <div className="diagnostics-heading">
-                <span aria-hidden="true">✓</span>
-                <strong>Diagnóstico y estado de la cámara</strong>
-                <button
-                  className="copy-diagnostics-button"
-                  type="button"
-                  onClick={handleCopyCameraDiagnostics}
-                  title="Copiar diagnóstico de cámara"
+              <summary>Diagnóstico y registro</summary>
+              <label>
+                Registro
+                <select
+                  value={currentLog?.full ? "all" : "camera"}
+                  disabled={currentLog?.loading}
+                  onChange={(event) =>
+                    void loadDiagnosticLog(event.currentTarget.value === "all")
+                  }
                 >
-                  📋 Copiar diagnóstico
+                  <option value="camera">Esta cámara</option>
+                  <option value="all">Todo el add-on</option>
+                </select>
+              </label>
+              <textarea
+                aria-label="Diagnóstico y registro de la cámara"
+                readOnly
+                rows={12}
+                value={diagnosticText}
+                style={{
+                  width: "100%",
+                  fontFamily: "monospace",
+                  resize: "vertical",
+                }}
+              />
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={currentLog?.loading}
+                  onClick={() => void loadDiagnosticLog(currentLog?.full)}
+                >
+                  Actualizar registro
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={!currentLog || currentLog.loading}
+                  onClick={copyDiagnostics}
+                >
+                  Copiar
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={!currentLog || currentLog.loading}
+                  onClick={downloadDiagnostics}
+                >
+                  Descargar TXT
                 </button>
               </div>
-              <p
-                style={{
-                  margin: "6px 0 4px",
-                  fontSize: "0.78rem",
-                  color: "var(--dim)",
-                }}
-              >
-                {isOnline
-                  ? "Cámara en línea y operativa para Live View HAP."
-                  : "Cámara no responde o desconectada."}
-              </p>
-            </div>
+            </details>
 
             {/* Modal Actions */}
             <div

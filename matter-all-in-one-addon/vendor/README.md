@@ -11,3 +11,10 @@ dependencia instalada.
 Esta variante parte del runtime HAP-NodeJS 2.3.0 y añade SecureVideoController.
 Las cámaras H.264 y los accesorios HAP genéricos siguen usando sus
 controladores existentes.
+
+La revisión local `2.3.0-homekit4k.2` conserva esa base e incorpora
+`dist/lib/camera/RecordingManagement.js` de HomeKit 4K v0.7.2
+(commit `a89848e5537a0437613af9a44ae3d16ffbbefa3c`).
+El cambio valida el identificador HDS y exige haber enviado el fin de la
+grabación antes de aceptar su ACK. La integridad de esta revisión se fija
+en el lockfile.

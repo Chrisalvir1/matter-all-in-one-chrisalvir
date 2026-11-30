@@ -1,3 +1,5 @@
+import { redactDiagnosticLine } from "./utils/diagnostic-redaction.js";
+import { CameraSourceResolver } from "./camera/camera-source-resolver.js";
 import { stageMatterReset } from "./utils/matter-reset-storage.js";
 import { loadBridgeProtocol } from "./utils/matter-protocol.js";
 import { BrowserPreview } from "./camera/browser-preview.js";
@@ -5,7 +7,7 @@ import { BrowserPreview } from "./camera/browser-preview.js";
  * Core platform class for matter-all-in-one-chrisalvir.
  */
 import "./utils/log-buffer.js";
-import { getLogs, clearLogs } from "./utils/log-buffer.js";
+import { getLogs, clearLogs, getCameraLogs } from "./utils/log-buffer.js";
 import { NodeIdentityStore } from "./utils/node-identity.js";
 import { AtomicJsonStore } from "./utils/atomic-json-store.js";
 import {
@@ -188,6 +190,8 @@ const MATTER_CONTROLLER_VENDORS: Record<number, string> = {
   0x115f: "Aqara",
 };
 
+const serviceInstanceId = randomUUID();
+
 export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   private browserPreview = new BrowserPreview();
   public ha!: HomeAssistant;
@@ -237,6 +241,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   private readonly pendingRestore = new Set<string>();
   private readonly atomicJsonStore = new AtomicJsonStore();
   /** Entity IDs already evaluated by refreshDiscoveryCatalog to prevent O(N) scans on every UI poll. */
+  private inventoryReady = false;
   private readonly catalogedHaEntityIds = new Set<string>();
   private inventoryMembers?: Map<string, BaseEntity[]>;
   private inventoryRegistry?: Map<string, string[]>;
@@ -4084,25 +4089,30 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         `Fetched ${states.length} entity states. Registering matching devices...`,
       );
 
-      if (states.length > 0) {
-        this.catalogedHaEntityIds.clear();
-        for (const hassState of states) {
-          this.catalogedHaEntityIds.add(hassState.entity_id);
-          await this.registerHAEntity(hassState);
-        }
-        const currentEntityIds = new Set(
-          states.map((state) => state.entity_id),
-        );
-        for (const entityId of [...this.entities.keys()]) {
-          if (currentEntityIds.has(entityId)) continue;
-          if (this.isEntityExported(entityId)) {
-            const message =
-              "Home Assistant ya no incluye esta entidad en su snapshot; se conserva el último estado Matter.";
-            this.log.warn(`[Home Assistant] ${entityId}: ${message}`);
-            this.recordEntityDiagnostic(entityId, message, "warning");
-          } else {
-            this.entities.delete(entityId);
-          }
+      this.catalogedHaEntityIds.clear();
+      for (const hassState of states) {
+        this.catalogedHaEntityIds.add(hassState.entity_id);
+        await this.registerHAEntity(hassState);
+      }
+
+      const currentEntityIds = new Set(states.map((state) => state.entity_id));
+      for (const [entityId, entity] of this.entities) {
+        if (currentEntityIds.has(entityId)) continue;
+        if (
+          this.isEntityExported(entityId) ||
+          this.hapAccessories.has(entityId) ||
+          (entity instanceof CameraEntity &&
+            entity.homekitAccessory?.isPublished)
+        ) {
+          entity.state = { ...entity.state, state: "unavailable" };
+          this.observeHomeAssistantAvailability(entityId, entity.state);
+          this.recordEntityDiagnostic(
+            entityId,
+            "Home Assistant ya no incluye esta entidad. Se conserva su emparejamiento.",
+            "warning",
+          );
+        } else {
+          this.entities.delete(entityId);
         }
       }
       await this.restoreHapAccessories();
@@ -4141,6 +4151,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           "Home Assistant recovery sync completed; Matter accessories are current.",
         );
       }
+      this.inventoryReady = true;
       this.syncRetryAttempt = 0;
       return true;
     } catch (err) {
@@ -6929,6 +6940,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           res.end(
             JSON.stringify({
               status: this.ha.connected ? "operativo" : "reconectando",
+              serviceInstanceId,
+              inventoryReady: this.inventoryReady,
               version,
               matterVersion: "1.6.1",
               matterbridgeVersion:
@@ -9002,13 +9015,30 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             this.ha?.hassEntities?.get(haEntityId)?.platform ===
               "omni_tuya_local";
           let usesEphemeralOmniUrl = false;
-          let targetUrl = "";
+          const relay = CameraSourceResolver.resolveConfiguredRelay(
+            haEntityId,
+            "",
+          );
+          if (relay && !relay.url) {
+            res.writeHead(422, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                error: "Revisa la dirección y el alias configurados de go2rtc.",
+              }),
+            );
+            return;
+          }
+          let targetUrl = relay?.url || "";
 
           // A Camera.UI record can contain an old go2rtc URL entered during
           // setup. It must not override Omni's short-lived, single-session
           // RTSP credential. Allocate a new URL for every verification just
           // as the HAP delegate does; never persist that URL below.
-          if (isOmniTuyaCamera && this.ha?.requestOmniTuyaCameraStream) {
+          if (
+            !relay &&
+            isOmniTuyaCamera &&
+            this.ha?.requestOmniTuyaCameraStream
+          ) {
             try {
               targetUrl =
                 (await this.ha.requestOmniTuyaCameraStream(haEntityId)) || "";
@@ -9046,7 +9076,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             /vimtag/i.test(String(haState?.attributes?.friendly_name || "")) ||
             /vimtag/i.test(targetUrl);
 
-          if (isVimtag && targetUrl.startsWith("rtsp://")) {
+          if (!relay && isVimtag && targetUrl.startsWith("rtsp://")) {
             try {
               const u = new URL(targetUrl);
               if (
@@ -9082,6 +9112,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
           try {
             if (
+              !relay &&
               (targetUrl.startsWith("rtsp://localhost") ||
                 targetUrl.startsWith("rtsp://127.0.0.1") ||
                 targetUrl.startsWith("rtsps://localhost") ||
@@ -9273,11 +9304,28 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             haState &&
             this.ha?.hassEntities?.get(haEntityId)?.platform ===
               "omni_tuya_local";
-          let targetUrl = "";
+          const relay = CameraSourceResolver.resolveConfiguredRelay(
+            haEntityId,
+            "",
+          );
+          if (relay && !relay.url) {
+            res.writeHead(422, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                error: "Revisa la dirección y el alias configurados de go2rtc.",
+              }),
+            );
+            return;
+          }
+          let targetUrl = relay?.url || "";
 
           // Diagnostics must exercise the exact renewable source that HAP
           // uses. This deliberately wins over Camera.UI's saved go2rtc URL.
-          if (isOmniTuyaCamera && this.ha?.requestOmniTuyaCameraStream) {
+          if (
+            !relay &&
+            isOmniTuyaCamera &&
+            this.ha?.requestOmniTuyaCameraStream
+          ) {
             try {
               targetUrl =
                 (await this.ha.requestOmniTuyaCameraStream(haEntityId)) || "";
@@ -9296,6 +9344,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
           try {
             if (
+              !relay &&
               (targetUrl.startsWith("rtsp://localhost") ||
                 targetUrl.startsWith("rtsp://127.0.0.1") ||
                 targetUrl.startsWith("rtsps://localhost") ||
@@ -9333,7 +9382,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             /vimtag/i.test(String(haState?.attributes?.friendly_name || "")) ||
             /vimtag/i.test(targetUrl);
 
-          if (isVimtag && targetUrl.startsWith("rtsp://")) {
+          if (!relay && isVimtag && targetUrl.startsWith("rtsp://")) {
             try {
               const u = new URL(targetUrl);
               if (
@@ -9477,6 +9526,29 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
               entity.homekitAccessory!.acquireBrowserPreview(stop),
             );
           }
+          return;
+        }
+
+        const cameraLogMatch = pathname.match(
+          /\/cameras\/([^/]+)\/diagnostic-log$/,
+        );
+        if (req.method === "GET" && cameraLogMatch) {
+          const cameraId = decodeURIComponent(cameraLogMatch[1]);
+          const events = (this.entityDiagnostics.get(cameraId) || []).map(
+            (event) =>
+              redactDiagnosticLine(
+                `[${event.level}] ${event.timestamp} ${event.message}`,
+              ),
+          );
+          res.writeHead(200, {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+          });
+          const logs =
+            urlObj.searchParams.get("scope") === "addon"
+              ? getLogs().map(redactDiagnosticLine)
+              : getCameraLogs(cameraId);
+          res.end(JSON.stringify({ logs, events }));
           return;
         }
 

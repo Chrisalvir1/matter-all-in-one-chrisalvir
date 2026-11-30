@@ -342,6 +342,16 @@ export class HomeKitCameraAccessory {
       effectiveMode = isHevc ? "passthrough_hevc" : "passthrough_h264";
     }
 
+    const pairedController =
+      effectiveMode !== "disabled" && this.isPaired()
+        ? this.record.activeController
+        : undefined;
+    if (pairedController === "CameraController") {
+      effectiveMode = "passthrough_h264";
+    } else if (pairedController === "SecureVideoController") {
+      effectiveMode = "passthrough_hevc";
+    }
+
     if (effectiveMode === "disabled") {
       this.record.activeController = undefined;
       this.platform?.log?.notice?.(
@@ -358,6 +368,11 @@ export class HomeKitCameraAccessory {
       this.capabilities.resolution?.width > 0 &&
       this.capabilities.resolution?.height > 0 &&
       !!resolveCameraSourceFps(this.capabilities, this.record);
+    if (pairedController === "SecureVideoController" && !nativeHevc) {
+      throw new Error(
+        "The paired Secure Video camera requires a compatible measured HEVC source",
+      );
+    }
     this.configureCameraController(nativeHevc);
   }
 
@@ -446,6 +461,21 @@ export class HomeKitCameraAccessory {
           peakBitrate: Math.round(bitrate),
         },
       ];
+      const tierSources = new Map<number, string>();
+      for (const tier of this.streamSource.metadata?.measuredHevcTiers || []) {
+        const medium = tier.quality === "medium";
+        const identifier = medium ? 2 : 3;
+        tiers.push({
+          identifier,
+          quality: medium ? CameraVideoQuality.MEDIUM : CameraVideoQuality.LOW,
+          width: tier.width,
+          height: tier.height,
+          frameRate: Math.round(tier.fps),
+          targetAverageBitrate: Math.round(tier.bitrateKbps),
+          peakBitrate: Math.round(tier.bitrateKbps),
+        });
+        tierSources.set(identifier, tier.url);
+      }
       const audioTier = {
         identifier: 1,
         targetAverageBitrate: 24000,
@@ -461,6 +491,7 @@ export class HomeKitCameraAccessory {
         this.streamSource,
         {
           videoTiers: tiers,
+          tierSources,
           audioTier,
           videoPayloadType: 99,
           audioPayloadType: 111,

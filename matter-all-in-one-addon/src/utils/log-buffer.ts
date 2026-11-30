@@ -1,3 +1,5 @@
+import { redactDiagnosticLine } from "./diagnostic-redaction.js";
+
 /**
  * log-buffer.ts
  * Intercepts stdout and stderr in the Node process to keep a circular buffer
@@ -66,4 +68,15 @@ export function getLogs(): string[] {
  */
 export function clearLogs(): void {
   logBuffer.length = 0;
+}
+
+export function getCameraLogs(cameraId: string): string[] {
+  const escaped = cameraId.replace(/[.*+?^$${}()|[\]\\]/g, "\\$&");
+  const identifier = new RegExp(
+    `(^|[^a-z0-9_.-])${escaped}(?=$|[^a-z0-9_.-])`,
+    "i",
+  );
+  return logBuffer
+    .filter((line) => identifier.test(line))
+    .map(redactDiagnosticLine);
 }

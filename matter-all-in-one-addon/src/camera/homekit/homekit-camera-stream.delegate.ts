@@ -1071,21 +1071,25 @@ export class HomeKitCameraStreamingDelegate
     const isRecordedTuyaCamera = /tuya/i.test(
       `${this.record?.manufacturer || ""} ${this.record?.model || ""} ${this.record?.name || ""}`,
     );
-    const isRenewableOmniCandidate = Boolean(
-      this.streamSource.metadata?.isOmniTuyaDirect === true ||
-      (isRecordedTuyaCamera &&
-        /^camera\.[a-z0-9_]+$/.test(recordedHaCameraEntityId || "")),
-    );
+    const usesConfiguredRelay =
+      this.streamSource.metadata?.isConfiguredGo2rtc === true;
+    const isRenewableOmniCandidate =
+      !usesConfiguredRelay &&
+      Boolean(
+        this.streamSource.metadata?.isOmniTuyaDirect === true ||
+        (isRecordedTuyaCamera &&
+          /^camera\.[a-z0-9_]+$/.test(recordedHaCameraEntityId || "")),
+      );
 
-    // Dynamically refresh ephemeral HA stream URLs (e.g. C402 HLS tokens or missing URLs)
+    // HA and Omni sources can expire. A configured relay owns its upstream session.
     if (
-      !sourceUrl ||
-      this.streamSource.sourceType === "hls" ||
-      this.streamSource.sourceType === "ha_proxy" ||
-      this.streamSource.metadata?.isOmniTuyaDirect === true ||
-      isRenewableOmniCandidate ||
-      this.isTapoC402() ||
-      this.isTapoC120()
+      !usesConfiguredRelay &&
+      (!sourceUrl ||
+        this.streamSource.sourceType === "hls" ||
+        this.streamSource.sourceType === "ha_proxy" ||
+        isRenewableOmniCandidate ||
+        this.isTapoC402() ||
+        this.isTapoC120())
     ) {
       let haEntityId =
         (this.streamSource.metadata as any)?.sourceCameraEntityId ||
@@ -1370,6 +1374,25 @@ export class HomeKitCameraStreamingDelegate
       cameraMaxFps,
     );
     const mtu = video.mtu || 1378;
+
+    const sourceIsHevc =
+      /^(hevc|h265|h\.265|hvc1)$/i.test(this.capabilities.videoCodec || "") ||
+      this.capabilities.strategy === "passthrough_hevc";
+    if (
+      sourceIsHevc ||
+      (this.streamSource.metadata?.isConfiguredGo2rtc &&
+        (forceTranscode ||
+          this.streamSource.metadata.configuredRelayVideoCodec?.toLowerCase() !==
+            "h264"))
+    ) {
+      settle(
+        new Error(
+          "Classic HomeKit requires a native H.264 profile for this camera",
+        ),
+      );
+      this.stopStream(session.sessionId);
+      return;
+    }
 
     const args = this.buildStreamArgs(session, request, forceTranscode);
     const isTapoC402 = this.isTapoC402();

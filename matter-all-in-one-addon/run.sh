@@ -11,6 +11,10 @@ TOKEN=$(jq -r '.token // empty' "$OPTIONS_FILE")
 MDNSINTERFACE=$(jq -r '.mdnsinterface // empty' "$OPTIONS_FILE")
 GROUP_BY_DEVICE_ID=$(jq -r 'if .group_by_device_id == null then true else .group_by_device_id end' "$OPTIONS_FILE")
 DIAGNOSTICS_TOKEN=$(jq -r '.diagnostics_token // empty' "$OPTIONS_FILE")
+MATTER_AIO_GO2RTC_BASE=$(jq -r '.go2rtc_rtsp_base // empty' "$OPTIONS_FILE")
+MATTER_AIO_GO2RTC_CAMERAS=$(jq -c '.go2rtc_cameras // []' "$OPTIONS_FILE")
+export MATTER_AIO_GO2RTC_BASE MATTER_AIO_GO2RTC_CAMERAS
+
 if [ "${#DIAGNOSTICS_TOKEN}" -ge 24 ]; then
     export MATTER_AIO_DIAGNOSTICS_TOKEN="$DIAGNOSTICS_TOKEN"
 elif [ -n "$DIAGNOSTICS_TOKEN" ]; then

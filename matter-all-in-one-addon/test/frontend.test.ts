@@ -36,14 +36,14 @@ describe("frontend accessibility contract", () => {
       new URL("components/CameraConfigModal.tsx", frontendSrcPath),
       "utf8",
     );
-    expect(cameraModal).toContain("Fuente detectada");
-    expect(cameraModal).toContain("Live View anunciado a Apple Home");
-    expect(cameraModal).toContain("Solicitud Live View de Apple Home");
-    expect(cameraModal).toContain("Salida efectiva de FFmpeg");
-    expect(cameraModal).toContain("Grabación HKSV");
-    expect(cameraModal).toContain("Sin medición ffprobe vigente");
-    expect(cameraModal).toContain("Configuración declarada, no medida");
-    expect(cameraModal).not.toContain("Cero transcodificación");
+    expect(cameraModal).toContain("Diagnóstico y registro");
+    expect(cameraModal).toContain("Vídeo: ejecuta Diagnosticar cámara");
+    expect(cameraModal).toContain("Casa: sin sesión activa observada");
+    expect(cameraModal).toContain("Grabación HKSV configurada");
+    expect(cameraModal).toContain("Descargar TXT");
+    expect(cameraModal).not.toContain(
+      "Cámara en línea y operativa para Live View HAP",
+    );
     expect(cameraModal).not.toContain("announcedResolutions");
   });
 
