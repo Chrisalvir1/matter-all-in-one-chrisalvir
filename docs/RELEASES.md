@@ -1,5 +1,6 @@
 # Historial de versiones
 
+- [v2.3.24](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.24) · Restauración IoT/Matter, cámaras HA reales sin MQTT de vídeo, Comedero de Michi `TUYA`, Talk unificado H.264/HEVC/`go2rtc` y estabilización Govee HAP. [Notas](RELEASE_NOTES_2.3.24.md).
 - [v2.3.23](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.23) · Inventario MQTT de HA, retiro de Camera.UI/Scrypted, Live View Comedero de Michi, Actualizar y Reiniciar vía Supervisor. [Notas](RELEASE_NOTES_2.3.23.md).
 - [v2.3.22](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.22) · Actualización de inventario, go2rtc explícito y HomeKit 4K v0.7.2. [Notas](RELEASE_NOTES_2.3.22.md).
 - [v2.3.21](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.21) · HEVC/HKSV3, recuperación H.264 y Talk de Omni. [Notas](RELEASE_NOTES_2.3.21.md).

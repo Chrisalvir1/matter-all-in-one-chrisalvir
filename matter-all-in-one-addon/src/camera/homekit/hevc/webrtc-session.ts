@@ -20,6 +20,12 @@ import { SecureVideoSFrame } from "./sframe.js";
 import { HevcAccessUnitAssembler, SFrameRtpPacketizer } from "./sframe-rtp.js";
 import { resolveFfmpegPath } from "../ffmpeg-helper.js";
 import { sanitizeDiagnosticText } from "../live-view-telemetry.js";
+import { AudioStreamingCodecType } from "@homebridge/hap-nodejs";
+import {
+  createTalkbackSession,
+  hasTwoWayAudio,
+  type TuyaHapTalkback,
+} from "../tuya-hap-talkback.js";
 import type {
   ResolvedStreamSource,
   CameraCapabilitiesInfo,
@@ -56,6 +62,7 @@ interface ActiveWebRtcSession {
   closed: boolean;
   startedAt: number;
   rtcpPackets: number;
+  talkback?: TuyaHapTalkback;
 }
 
 export class WebRtcSessionManager implements WebRTCStreamingDelegate {
@@ -82,7 +89,8 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
     );
 
     await this.handleEndSession(request.sessionIdentifier);
-    const hasAudio = this.capabilities.hasAudio;
+    const twoWayAudio = hasTwoWayAudio(this.streamSource);
+    const hasAudio = this.capabilities.hasAudio || twoWayAudio;
     const pc = new RTCPeerConnection({
       codecs: {
         video: [hevcCodec],
@@ -107,8 +115,12 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
     const videoSender = pc.addTransceiver(vtrack, {
       direction: "sendonly",
     }).sender;
-    const audioSender =
-      atrack && pc.addTransceiver(atrack, { direction: "sendonly" }).sender;
+    const audioTransceiver = atrack
+      ? pc.addTransceiver(atrack, {
+          direction: twoWayAudio ? "sendrecv" : "sendonly",
+        })
+      : undefined;
+    const audioSender = audioTransceiver?.sender;
 
     const candidates: WebRTCOffer["candidates"] = [];
     pc.onIceCandidate.subscribe((candidate: any) => {
@@ -121,6 +133,36 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
         });
       }
     });
+
+    const talkback = twoWayAudio
+      ? createTalkbackSession(
+          this.platform,
+          this.entityId,
+          this.streamSource,
+          "127.0.0.1",
+          Buffer.alloc(0),
+        )
+      : undefined;
+    talkback?.configure({
+      codec: AudioStreamingCodecType.OPUS,
+      channel: 2,
+      bit_rate: 24,
+      sample_rate: 48 as any,
+      pt: AUDIO_PAYLOAD_TYPE,
+      rtcp_interval: 5,
+      packet_time: 20,
+      ssrc: audioSender?.ssrc ?? 0,
+      max_bit_rate: 24,
+      comfort_pt: 13,
+      comfortNoiseEnabled: false,
+    });
+    if (talkback && audioTransceiver?.receiver?.track) {
+      audioTransceiver.receiver.track.onReceiveRtp.subscribe((packet) => {
+        if (!session.closed) {
+          talkback.pushRtp(packet.serialize());
+        }
+      });
+    }
 
     const sframe = new SecureVideoSFrame(true);
     const session: ActiveWebRtcSession = {
@@ -135,6 +177,7 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
       closed: false,
       startedAt: Date.now(),
       rtcpPackets: 0,
+      talkback,
     };
     const observeRtcp = () => {
       if (session.closed || !session.mediaStarted) return;
@@ -254,6 +297,8 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
     this.platform?.log?.notice?.(
       `[WebRTC][${this.entityId}] Ending WebRTC session ${sessionIdentifier.slice(0, 8)}`,
     );
+
+    session.talkback?.close();
 
     if (session.ffmpegProcess) {
       try {

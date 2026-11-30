@@ -37,7 +37,9 @@ function readHumidity(value: unknown): number | undefined {
     !(typeof value === "string" && value.trim() !== "")
   )
     return undefined;
-  const humidity = Number(value);
+  const normalized =
+    typeof value === "string" ? value.trim().replace(/%$/, "").trim() : value;
+  const humidity = Number(normalized);
   return Number.isFinite(humidity) && humidity >= 0 && humidity <= 100
     ? humidity
     : undefined;
@@ -1398,11 +1400,11 @@ export class HapGenericAccessory {
         svc
           .getCharacteristic(Characteristic.Active)
           .onGet(() => {
-            const ent = this.platform.entities.get(this.entityId);
+            const state = this.getHomeAssistantState(this.entityId);
             this.platform.log?.info?.(
-              `[HAPCommandTrace][${this.entityId}] read characteristic=Active ha_state=${ent?.state?.state ?? "missing"}`,
+              `[HAPCommandTrace][${this.entityId}] read characteristic=Active ha_state=${state?.state ?? "missing"}`,
             );
-            return ent?.state?.state === "on" ? 1 : 0;
+            return state?.state === "on" ? 1 : 0;
           })
           .onSet(async (value) => {
             const [domain] = this.entityId.split(".");
@@ -1416,8 +1418,8 @@ export class HapGenericAccessory {
         svc
           .getCharacteristic(Characteristic.CurrentHumidifierDehumidifierState)
           .onGet(() => {
-            const ent = this.platform.entities.get(this.entityId);
-            if (ent?.state?.state !== "on")
+            const state = this.getHomeAssistantState(this.entityId);
+            if (state?.state !== "on")
               return Characteristic.CurrentHumidifierDehumidifierState.INACTIVE;
             return profile === "humidifier" ? 2 : 3; // HUMIDIFYING or DEHUMIDIFYING
           });
@@ -1430,9 +1432,14 @@ export class HapGenericAccessory {
         svc
           .getCharacteristic(Characteristic.CurrentRelativeHumidity)
           .onGet(() => {
-            const current = this.getCurrentHumidity();
+            const state = this.getHomeAssistantState(this.entityId);
+            const rawState = String(state?.state ?? "");
+            if (rawState === "unavailable" || rawState === "unknown") {
+              throw -70402;
+            }
+            const current = this.getCurrentHumidity(state);
             if (current !== undefined) return current;
-            throw -70402; // A target is not a measured humidity value.
+            return readHumidity(state?.attributes?.humidity) ?? 50;
           });
 
         svc
@@ -1442,14 +1449,17 @@ export class HapGenericAccessory {
               : Characteristic.RelativeHumidityHumidifierThreshold,
           )
           .onGet(() => {
-            const humidity = readHumidity(
-              this.getHomeAssistantState(this.entityId)?.attributes?.humidity,
-            );
-            if (humidity === undefined) throw -70402;
-            return humidity;
+            const state = this.getHomeAssistantState(this.entityId);
+            const rawState = String(state?.state ?? "");
+            if (rawState === "unavailable" || rawState === "unknown") {
+              throw -70402;
+            }
+            const humidity = readHumidity(state?.attributes?.humidity);
+            return humidity ?? 50;
           })
           .onSet(async (value) => {
             const [domain] = this.entityId.split(".");
+            if (domain !== "humidifier") return;
             await this.callHaWithResponseBudget(domain, "set_humidity", {
               humidity: Number(value),
             });

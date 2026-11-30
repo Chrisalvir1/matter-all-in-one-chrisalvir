@@ -1,3 +1,11 @@
+## [2.3.24] - 2026-11-30
+
+- **Restauración total de dispositivos IoT y emparejamientos Matter/HAP:** elimina el bloqueo de entidades no-MQTT para dominios IoT y reactiva `initMqtt()` para restaurar todos los accesorios Matter y HAP emparejados en HomeKit.
+- **Detección universal de cámaras HA vs. MQTT exclusivo para IoT:** detecta cámaras de cualquier integración real de Home Assistant (Tuya/Omni, Tapo, Wyze, Reolink, add-ons/HACS de Scrypted o Camera.UI) excluyendo las `camera.*` con plataforma `mqtt` (evitando previews y conflictos en Camera.UI) y manteniendo los conectores directos `initScrypted`/`initCameraUi` retirados.
+- **Comedero de Michi etiquetado como `TUYA` y contador MQTT corregido:** clasifica `omni_tuya_local` / `frienhund` / `acf100` / `comedero` / `michi` bajo la marca `TUYA` en la UI y corrige `mqttCount` en el frontend.
+- **Unificación de Talk (audio bidireccional) en H.264, HEVC y `go2rtc`:** añade `Go2rtcWebRtcSession` (`127.0.0.1:1984/api/webrtc`), detecta backchannel en `/api/streams` y conecta `hasTwoWayAudio` / `createTalkbackSession` de forma uniforme en `CameraController` (H.264) y `SecureVideoController` (`MultiTierRtpDelegate` y `WebRtcSessionManager` en HEVC).
+- **Estabilización de difusores Govee en HomeKit HAP:** lee siempre el estado fresco de HA (`getHomeAssistantState`), soporta porcentajes con `%` en `readHumidity`, evita `-70402` cuando falta `current_humidity` y protege `set_humidity` cuando el difusor se exporta desde `switch.*` o `fan.*`.
+
 ## [2.3.23] - 2026-11-30
 
 - **Retiro completo de Camera.UI, Scrypted y broker MQTT directo:** se deshabilitan sus conexiones al arrancar, sus endpoints responden deshabilitado/410 y la interfaz retira sus accesos y el formulario de credenciales MQTT para evitar conflictos y sesiones de vídeo no deseadas.

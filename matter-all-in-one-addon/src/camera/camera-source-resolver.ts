@@ -261,6 +261,18 @@ export class CameraSourceResolver {
                   .catch(() => false),
               );
             }
+            const streamEntry = streams[key] as
+              { producers?: Array<{ medias?: string[] }> } | undefined;
+            const go2rtcTwoWayAudio =
+              !isOmniPlatform &&
+              Array.isArray(streamEntry?.producers) &&
+              streamEntry.producers.some(
+                (p) =>
+                  Array.isArray(p?.medias) &&
+                  p.medias.some((m) =>
+                    /\baudio\b.*\b(recvonly|sendrecv)\b/i.test(String(m)),
+                  ),
+              );
             return {
               sourceType: "rtsp",
               url: `rtsp://127.0.0.1:8554/${key}`,
@@ -271,6 +283,9 @@ export class CameraSourceResolver {
                 isGo2rtc: true,
                 isConfiguredGo2rtc: true,
                 omniTwoWayAudio: talkback,
+                go2rtcTwoWayAudio,
+                go2rtcStreamKey: key,
+                go2rtcApiBase: "http://127.0.0.1:1984",
                 sourceCameraEntityId: entityId,
               },
             };

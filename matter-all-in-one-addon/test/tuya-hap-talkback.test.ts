@@ -1,5 +1,12 @@
 import { expect, it, vi } from "vitest";
-import { TuyaHapTalkback } from "../src/camera/homekit/tuya-hap-talkback.js";
+import { EventEmitter } from "node:events";
+import {
+  TuyaHapTalkback,
+  createTalkbackSession,
+  hasTwoWayAudio,
+  type TalkbackPeer,
+} from "../src/camera/homekit/tuya-hap-talkback.js";
+import { CameraSourceResolver } from "../src/camera/camera-source-resolver.js";
 
 it("waits for HAP audio before contacting Omni and allows a retry after allocation failure", async () => {
   vi.useFakeTimers();
@@ -28,5 +35,124 @@ it("waits for HAP audio before contacting Omni and allows a retry after allocati
   } finally {
     talkback.close();
     vi.useRealTimers();
+  }
+});
+
+it("recognizes two-way audio for both Omni Tuya and go2rtc backchannel sources", () => {
+  expect(
+    hasTwoWayAudio({
+      sourceType: "rtsp",
+      supportsPassthrough: true,
+      requiresBridge: false,
+      metadata: { omniTwoWayAudio: true },
+    }),
+  ).toBe(true);
+
+  expect(
+    hasTwoWayAudio({
+      sourceType: "rtsp",
+      supportsPassthrough: true,
+      requiresBridge: false,
+      metadata: { go2rtcTwoWayAudio: true, go2rtcStreamKey: "tapo_c120" },
+    }),
+  ).toBe(true);
+
+  expect(
+    hasTwoWayAudio({
+      sourceType: "rtsp",
+      supportsPassthrough: true,
+      requiresBridge: false,
+      metadata: { omniTwoWayAudio: false, go2rtcTwoWayAudio: false },
+    }),
+  ).toBe(false);
+});
+
+it("creates talkback sessions uniformly for Omni Tuya and go2rtc", async () => {
+  const peer = new EventEmitter() as TalkbackPeer;
+  peer.start = vi.fn().mockResolvedValue(undefined);
+  peer.sendAudioRtp = vi.fn().mockReturnValue(true);
+  peer.close = vi.fn().mockResolvedValue(undefined);
+
+  const omniTalkback = createTalkbackSession(
+    {
+      log: { notice: vi.fn() },
+      ha: { requestOmniTuyaCameraWebRtc: vi.fn().mockResolvedValue(peer) },
+    },
+    "camera.comedero_de_michi",
+    {
+      sourceType: "rtsp",
+      supportsPassthrough: true,
+      requiresBridge: false,
+      metadata: {
+        isGo2rtc: true,
+        omniTwoWayAudio: true,
+        sourceCameraEntityId: "camera.comedero_de_michi",
+      },
+    },
+    "127.0.0.1",
+    Buffer.alloc(0),
+  );
+  expect(omniTalkback).toBeInstanceOf(TuyaHapTalkback);
+  omniTalkback?.close();
+
+  const go2rtcTalkback = createTalkbackSession(
+    { log: { notice: vi.fn() } },
+    "camera.tapo_salon",
+    {
+      sourceType: "rtsp",
+      supportsPassthrough: true,
+      requiresBridge: false,
+      metadata: {
+        isGo2rtc: true,
+        go2rtcTwoWayAudio: true,
+        go2rtcStreamKey: "tapo_salon",
+      },
+    },
+    "127.0.0.1",
+    Buffer.alloc(0),
+  );
+  expect(go2rtcTalkback).toBeInstanceOf(TuyaHapTalkback);
+  go2rtcTalkback?.close();
+});
+
+it("detects go2rtc backchannel capability from local /api/streams producers", async () => {
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      tapo_salon: {
+        producers: [
+          {
+            medias: [
+              "video, sendonly, H264",
+              "audio, sendonly, PCMA",
+              "audio, recvonly, PCMU",
+            ],
+          },
+        ],
+      },
+    }),
+  } as Response);
+
+  try {
+    const resolved = await CameraSourceResolver.resolve(
+      {
+        ha: {
+          getHttpBaseUrl: () => "http://127.0.0.1:8123",
+          hassEntities: new Map(),
+        },
+      },
+      "camera.tapo_salon",
+      {
+        entity_id: "camera.tapo_salon",
+        state: "idle",
+        attributes: { friendly_name: "Tapo Salon" },
+      } as any,
+    );
+
+    expect(resolved.url).toBe("rtsp://127.0.0.1:8554/tapo_salon");
+    expect(resolved.metadata?.go2rtcTwoWayAudio).toBe(true);
+    expect(resolved.metadata?.go2rtcStreamKey).toBe("tapo_salon");
+  } finally {
+    fetchMock.mockRestore();
   }
 });

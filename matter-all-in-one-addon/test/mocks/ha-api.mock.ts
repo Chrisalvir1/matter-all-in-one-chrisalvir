@@ -129,7 +129,7 @@ export class MockHomeAssistant extends EventEmitter {
       area_id: null,
       name: null,
       original_name: "Backyard Camera",
-      platform: "mqtt",
+      platform: "mock",
     });
     this.hassEntities.set("sensor.garden_moisture", {
       id: "entity-sensor-1",

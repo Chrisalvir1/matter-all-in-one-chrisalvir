@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { createSocket, type Socket } from "node:dgram";
 import { isIP } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -10,8 +11,23 @@ import {
   TuyaWebRtcSession,
   type TuyaWebRtcBundle,
 } from "../tuya-webrtc-session.js";
+import { Go2rtcWebRtcSession } from "../go2rtc-webrtc-session.js";
+import type { ResolvedStreamSource } from "../camera-types.js";
 
-/** SRTP from Casa -> in-memory SDP/FFmpeg -> PCMU RTP -> Tuya WebRTC. */
+export interface TalkbackPeer extends EventEmitter {
+  start(): Promise<void>;
+  sendAudioRtp(packet: Buffer): boolean;
+  close(): Promise<void>;
+}
+
+export function hasTwoWayAudio(streamSource?: ResolvedStreamSource): boolean {
+  return (
+    streamSource?.metadata?.omniTwoWayAudio === true ||
+    streamSource?.metadata?.go2rtcTwoWayAudio === true
+  );
+}
+
+/** SRTP from Casa -> in-memory SDP/FFmpeg -> PCMU RTP -> WebRTC (Tuya or go2rtc). */
 export class TuyaHapTalkback {
   private static readonly MAX_QUEUED_RTP_PACKETS = 300;
   private static readonly MAX_QUEUED_RTP_AGE_MS = 6000;
@@ -19,7 +35,7 @@ export class TuyaHapTalkback {
   private output?: Socket;
   private loopbackSender = createSocket("udp4");
   private decoder?: ChildProcess;
-  private peer?: TuyaWebRtcSession;
+  private peer?: TalkbackPeer;
   private stopped = false;
   private starting = false;
   private retryAfter = 0;
@@ -37,7 +53,7 @@ export class TuyaHapTalkback {
   constructor(
     private readonly address: string,
     private readonly keySalt: Buffer,
-    private readonly allocate: () => Promise<TuyaWebRtcBundle>,
+    private readonly allocate: () => Promise<TuyaWebRtcBundle | TalkbackPeer>,
     private readonly notice: (message: string) => void,
   ) {}
   async prepare(): Promise<number> {
@@ -111,9 +127,12 @@ export class TuyaHapTalkback {
   }
   private decoderPort?: number;
   private async start(): Promise<void> {
-    const bundle = await this.allocate();
+    const allocated = await this.allocate();
     if (this.stopped) return;
-    const peer = new TuyaWebRtcSession(bundle);
+    const peer: TalkbackPeer =
+      typeof (allocated as TalkbackPeer).sendAudioRtp === "function"
+        ? (allocated as TalkbackPeer)
+        : new TuyaWebRtcSession(allocated as TuyaWebRtcBundle);
     this.peer = peer;
     peer.on("closed", () => this.close());
     peer.on("failure", () => {
@@ -333,4 +352,37 @@ export class TuyaHapTalkback {
     } catch {}
     void this.peer?.close();
   }
+}
+
+export function createTalkbackSession(
+  platform: any,
+  entityId: string,
+  streamSource: ResolvedStreamSource | undefined,
+  targetAddress: string,
+  keySalt: Buffer,
+): TuyaHapTalkback | undefined {
+  if (!hasTwoWayAudio(streamSource)) return undefined;
+  const notice = (message: string) =>
+    platform?.log?.notice?.(`[HomeKitCamera] ${message}`);
+  if (streamSource?.metadata?.omniTwoWayAudio === true) {
+    const sourceId = streamSource.metadata?.sourceCameraEntityId || entityId;
+    return new TuyaHapTalkback(
+      targetAddress,
+      keySalt,
+      () => platform.ha.requestOmniTuyaCameraWebRtc(sourceId),
+      notice,
+    );
+  }
+  const streamKey = streamSource?.metadata?.go2rtcStreamKey;
+  if (streamSource?.metadata?.go2rtcTwoWayAudio === true && streamKey) {
+    const apiBase =
+      streamSource.metadata?.go2rtcApiBase || "http://127.0.0.1:1984";
+    return new TuyaHapTalkback(
+      targetAddress,
+      keySalt,
+      async () => new Go2rtcWebRtcSession(String(streamKey), String(apiBase)),
+      notice,
+    );
+  }
+  return undefined;
 }

@@ -3328,14 +3328,16 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       fsSync.existsSync("/data") ? "/data" : "./persist",
     );
 
-    // Load the PTZ manager for state tracking; Camera.UI, Scrypted, and direct MQTT broker
-    // connections are disabled so the add-on operates strictly from Home Assistant.
+    // Load the PTZ manager before MQTT. MQTT credentials may be discovered
+    // asynchronously from Supervisor, so its publisher is initialized only
+    // after initMqtt has resolved the broker configuration.
     try {
       await this.ptzManager.init();
       await this.reconcileLegacyPtzExports();
     } catch (err) {
       this.log.debug(`[PTZ-Manager] Initialization note: ${err}`);
     }
+    await this.initMqtt();
 
     // ── Resolve Home Assistant URL ─────────────────────────────────────────
     // If the user didn’t set config.host we run the network discovery:
@@ -3401,19 +3403,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   }
 
   public async initMqtt(): Promise<void> {
-    if (this.mqttManager) {
-      try {
-        this.mqttManager.disconnect();
-      } catch {}
-      this.mqttManager = undefined;
-    }
-    this.log.info(
-      "[MQTT] Direct broker connection disabled; using Home Assistant MQTT entity registry.",
-    );
-    return;
-  }
-
-  private async _retiredInitMqtt(): Promise<void> {
     const persistDir = fsSync.existsSync("/data") ? "/data" : "./persist";
     const mqttConfigFile = path.join(persistDir, "mqtt-config.json");
 
@@ -4224,42 +4213,15 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
     const registryEntry = (this.ha as any)?.hassEntities?.get(entityId);
     const haPlatform = String(registryEntry?.platform || "").toLowerCase();
-    const isHaMqtt =
-      haPlatform === "mqtt" ||
-      entityId.startsWith("mqtt.") ||
-      (state.attributes as any)?.origin === "mqtt";
-    const isOmniCamera = this.isOmniTuyaHaCameraEntity(state);
-    const deviceId = registryEntry?.device_id;
-    const isOmniCameraCompanion = Boolean(
-      deviceId &&
-      Array.from(this.ha?.hassStates?.values() || []).some((s) => {
-        if (s.entity_id === entityId || !s.entity_id.startsWith("camera.")) {
-          return false;
-        }
-        const camReg = (this.ha as any)?.hassEntities?.get(s.entity_id);
-        return (
-          camReg?.device_id === deviceId && this.isOmniTuyaHaCameraEntity(s)
-        );
-      }),
-    );
 
-    if (entityId.startsWith("mqtt.") && !registryEntry) {
-      return;
-    }
-
+    // Detect cameras from any real HA integration (Tuya/Omni, Tapo, Wyze,
+    // Scrypted/Camera.UI HA integrations, etc., whether add-on or HACS),
+    // while excluding MQTT-bridged camera entities so MQTT remains strictly
+    // for IoT functions/buttons/sensors rather than live video streams.
     if (domain === "camera") {
-      if (!isHaMqtt && !isOmniCamera) {
+      if (haPlatform === "mqtt" || entityId.startsWith("mqtt.")) {
         return;
       }
-    } else if (
-      this.ha?.hassEntities?.size > 0 &&
-      haPlatform &&
-      haPlatform !== "mock" &&
-      haPlatform !== "test" &&
-      !isHaMqtt &&
-      !isOmniCameraCompanion
-    ) {
-      return;
     }
 
     // Export only domains that have a complete device type and command/state

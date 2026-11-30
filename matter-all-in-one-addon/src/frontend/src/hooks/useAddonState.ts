@@ -354,9 +354,12 @@ export function useAddonState() {
       (e) => e.exported && e.commissioned,
     ).length;
 
-    const mqttCount = allDevices.filter((d) =>
+    const mqttCount = iotDevices.filter((d) =>
       d.entities.some(
-        (e) => e.origin === "mqtt" || e.entityId.startsWith("mqtt."),
+        (e) =>
+          e.platform === "mqtt" ||
+          e.origin === "mqtt" ||
+          e.entityId.startsWith("mqtt."),
       ),
     ).length;
 

@@ -1,7 +1,14 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import dgram, { type Socket } from "node:dgram";
 import crypto from "node:crypto";
-import { SRTPCryptoSuites } from "@homebridge/hap-nodejs";
+import {
+  AudioStreamingCodecType,
+  SRTPCryptoSuites,
+} from "@homebridge/hap-nodejs";
+import {
+  createTalkbackSession,
+  type TuyaHapTalkback,
+} from "../tuya-hap-talkback.js";
 import {
   type MultiTierPrepareStreamRequest,
   type MultiTierPrepareStreamResponse,
@@ -37,6 +44,7 @@ interface ActiveSession {
   audioSalt: Buffer;
   videoSocket?: Socket;
   audioSocket?: Socket;
+  talkback?: TuyaHapTalkback;
 }
 
 export interface MultiTierConfig {
@@ -81,7 +89,33 @@ export class MultiTierRtpDelegate implements MultiTierRTPStreamingDelegate {
 
     await this.stopStream(request.sessionIdentifier);
     const videoPort = await this.allocatePort();
-    const audioPort = await this.allocatePort();
+    const audioKeySalt = Buffer.concat([
+      request.audio.masterKey,
+      request.audio.masterSalt,
+    ]);
+    const talkback = createTalkbackSession(
+      this.platform,
+      this.entityId,
+      this.streamSource,
+      request.targetAddress,
+      audioKeySalt,
+    );
+    const audioPort = talkback
+      ? await talkback.prepare()
+      : await this.allocatePort();
+    talkback?.configure({
+      codec: AudioStreamingCodecType.OPUS,
+      channel: 1,
+      bit_rate: 24,
+      sample_rate: 48 as any,
+      pt: this.config.audioPayloadType || 111,
+      rtcp_interval: 5,
+      packet_time: 20,
+      ssrc: 0,
+      max_bit_rate: 24,
+      comfort_pt: 13,
+      comfortNoiseEnabled: false,
+    });
 
     const videoKey = crypto.randomBytes(16);
     const videoSalt = crypto.randomBytes(14);
@@ -108,6 +142,7 @@ export class MultiTierRtpDelegate implements MultiTierRTPStreamingDelegate {
       videoSalt,
       audioKey,
       audioSalt,
+      talkback,
     };
     this.sessions.set(request.sessionIdentifier, session);
 
@@ -241,7 +276,10 @@ export class MultiTierRtpDelegate implements MultiTierRTPStreamingDelegate {
         session.targetAudioKey,
         session.targetAudioSalt,
       ]).toString("base64");
-      const audioUrl = `srtp://${targetAddress}:${session.controllerAudioPort}?rtcpport=${session.controllerAudioPort}&localrtpport=${session.audioPort}&pkt_size=188`;
+      const localRtpParam = session.talkback
+        ? ""
+        : `&localrtpport=${session.audioPort}`;
+      const audioUrl = `srtp://${targetAddress}:${session.controllerAudioPort}?rtcpport=${session.controllerAudioPort}${localRtpParam}&pkt_size=188`;
 
       if (isOpus) {
         this.platform?.log?.notice?.(
@@ -342,6 +380,8 @@ export class MultiTierRtpDelegate implements MultiTierRTPStreamingDelegate {
     this.platform?.log?.notice?.(
       `[Multi-RTP][${this.entityId}] Stopping stream session ${sessionIdentifier.slice(0, 8)}`,
     );
+
+    session.talkback?.close();
 
     if (session.ffmpegProcess) {
       this.onMedia(sessionIdentifier, false);

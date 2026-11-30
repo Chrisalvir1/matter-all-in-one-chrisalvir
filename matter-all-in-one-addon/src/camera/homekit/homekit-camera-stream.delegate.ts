@@ -1,4 +1,8 @@
-import { TuyaHapTalkback } from "./tuya-hap-talkback.js";
+import {
+  createTalkbackSession,
+  hasTwoWayAudio,
+  type TuyaHapTalkback,
+} from "./tuya-hap-talkback.js";
 import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
@@ -285,8 +289,7 @@ export class HomeKitCameraStreamingDelegate
       { data: Buffer; receivedAt: number } | undefined,
   ) {
     super();
-    this.twoWayAudioSupported =
-      this.streamSource.metadata?.omniTwoWayAudio === true;
+    this.twoWayAudioSupported = hasTwoWayAudio(this.streamSource);
     this.loadPersistedSnapshot();
   }
 
@@ -858,17 +861,16 @@ export class HomeKitCameraStreamingDelegate
         ]);
       }
       if (request.audio && this.twoWayAudioSupported && session.audioKeySalt) {
-        session.talkback = new TuyaHapTalkback(
+        session.talkback = createTalkbackSession(
+          this.platform,
+          this.entityId,
+          this.streamSource,
           request.targetAddress,
           session.audioKeySalt,
-          () =>
-            this.platform.ha.requestOmniTuyaCameraWebRtc(
-              this.streamSource.metadata?.sourceCameraEntityId || this.entityId,
-            ),
-          (message) =>
-            this.platform?.log?.notice?.(`[HomeKitCamera] ${message}`),
         );
-        session.talkbackPort = await session.talkback.prepare();
+        if (session.talkback) {
+          session.talkbackPort = await session.talkback.prepare();
+        }
       }
       this.activeSessions.set(request.sessionID, session);
 

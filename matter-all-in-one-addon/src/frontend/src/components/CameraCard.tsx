@@ -13,6 +13,18 @@ export function extractCameraBrand(item: CameraRecord | DeviceRecord | CameraUiC
   const name = ("name" in item ? item.name : "") || "";
   const model = ("displayModel" in item ? item.displayModel : "model" in item ? item.model : "") || "";
   const mfr = ("displayManufacturer" in item ? item.displayManufacturer : "manufacturer" in item ? item.manufacturer : "") || "";
+  const entitiesPlatform =
+    "entities" in item && Array.isArray(item.entities)
+      ? item.entities.map((e) => e.platform || "").join(" ")
+      : "";
+
+  if (
+    /\b(tuya|smartlife|localtuya|omni_tuya_local|frienhund|acf100|comedero|michi)\b/i.test(
+      `${name} ${model} ${mfr} ${entitiesPlatform}`,
+    )
+  ) {
+    return "TUYA";
+  }
 
   const knownBrands = [
     "EZVIZ",
@@ -369,12 +381,17 @@ export const CameraCard: React.FC<CameraCardProps> = ({
     const streamStrategy = (haDevice as any).streamStrategy as string | undefined;
     const needsGo2rtc = isNestCamera && streamStrategy === "unsupported";
 
+    const brandBadgeLabel =
+      brand && brand !== "OTRAS CÁMARAS" && brand !== "OTRAS" && brand !== "HOME ASSISTANT"
+        ? brand
+        : "HOME ASSISTANT";
+
     return (
       <article className="device-card ha-camera-card" onClick={onConfigure}>
         <div className="card-top">
           <span className="device-icon" style={{ fontSize: "1.2rem" }}>📹</span>
           <div className="card-pills-group" style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-            <span className="badge-ha-tag">HOME ASSISTANT</span>
+            <span className="badge-ha-tag">{brandBadgeLabel}</span>
             {isCommissioned && (
               <span
                 className="tag"

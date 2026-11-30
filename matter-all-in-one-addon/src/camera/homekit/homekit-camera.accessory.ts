@@ -58,6 +58,7 @@ import {
 import { NestCameraAdapter } from "../nest/nest-camera-adapter.js";
 import { resolveHaCameraEntityId } from "../cameraui/ha-camera-entity.js";
 import { FfmpegMotionDetector } from "../motion/ffmpeg-motion-detector.js";
+import { hasTwoWayAudio } from "./tuya-hap-talkback.js";
 
 /** Generate a fresh, HAP-valid setup PIN for an explicit pairing reset. */
 export function generateFreshHomeKitPin(previous?: string): string {
@@ -506,12 +507,14 @@ export class HomeKitCameraAccessory {
         tiers,
         (id, active) => this.updateNativeLiveState(`webrtc:${id}`, active),
       );
+      const twoWayAudio = hasTwoWayAudio(this.streamSource);
       this.controller = new SecureVideoController({
         sensor: { uuid: this.record.uuid, width, height },
         video: { codec: StreamTierVideoCodec.H265, payloadType: 99, tiers },
-        audio: this.capabilities.hasAudio
-          ? { tier: audioTier, payloadType: 111 }
-          : undefined,
+        audio:
+          this.capabilities.hasAudio || twoWayAudio
+            ? { tier: audioTier, payloadType: 111, twoWayAudio }
+            : undefined,
         recording: {
           delegate: classic.recording.delegate,
           options: {
@@ -702,11 +705,11 @@ export class HomeKitCameraAccessory {
         // immediately before spawning FFmpeg in the streaming delegate.
         audio:
           this.capabilities.hasAudio ||
-          this.streamSource.metadata?.isOmniTuyaDirect
+          this.streamSource.metadata?.isOmniTuyaDirect ||
+          hasTwoWayAudio(this.streamSource)
             ? {
                 codecs: audioCodecs,
-                twoWayAudio:
-                  this.streamSource.metadata?.omniTwoWayAudio === true,
+                twoWayAudio: hasTwoWayAudio(this.streamSource),
               }
             : undefined,
       },

@@ -1,6 +1,6 @@
-# Matter All-in-One Chrisalvir — v2.3.23
+# Matter All-in-One Chrisalvir — v2.3.24
 
-> **2.3.23 · 30 de noviembre de 2026.** Retira Camera.UI, Scrypted y el broker MQTT directo; filtra el inventario a entidades MQTT de Home Assistant y cámaras Omni/Tuya (Comedero de Michi); repara Live View clásico, Actualizar y Reiniciar vía Supervisor. [Cambios](matter-all-in-one-addon/CHANGELOG.md) · [Notas](docs/RELEASE_NOTES_2.3.23.md) · [Versiones](docs/RELEASES.md).
+> **2.3.24 · 30 de noviembre de 2026.** Restaura todos los dispositivos IoT y emparejamientos Matter/HAP, detecta cámaras reales de HA excluyendo MQTT de vídeo, etiqueta Comedero de Michi como `TUYA`, unifica Talk en H.264/HEVC/`go2rtc` y estabiliza difusores Govee en HomeKit HAP. [Cambios](matter-all-in-one-addon/CHANGELOG.md) · [Notas](docs/RELEASE_NOTES_2.3.24.md) · [Versiones](docs/RELEASES.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="Matter All In One Logo" width="300" />
@@ -10,7 +10,7 @@
 
 **Un solo proyecto para integrar dispositivos de Home Assistant en Matter y cámaras en Apple Casa.**
 
-**Versión 2.3.23** · **Contrato WebSocket probado con Home Assistant 2026.11.2** · **Matter 1.6.1** · **HomeKit HAP / HKSV**
+**Versión 2.3.24** · **Contrato WebSocket probado con Home Assistant 2026.11.2** · **Matter 1.6.1** · **HomeKit HAP / HKSV**
 
 </div>
 

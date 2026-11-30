@@ -5,7 +5,7 @@ import "./mocks/ha-api.mock.js";
 import { HomeAssistantPlatform } from "../src/platform.js";
 import { mockMatterbridge, mockLog } from "./mocks/matterbridge.mock.js";
 
-describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart", () => {
+describe("HA IoT Restoration, Camera Filtering, Retired Camera.UI/Scrypted, and Supervisor Restart", () => {
   let platform: HomeAssistantPlatform;
 
   beforeEach(() => {
@@ -29,7 +29,7 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
     await platform.onShutdown("test-teardown");
   });
 
-  it("accepts HA MQTT entities and Comedero de Michi, while excluding EZVIZ, Vimtag, Google cameras and unregistered mqtt IDs", async () => {
+  it("preserves all HA IoT devices and HA camera integrations (Tuya/Tapo/Wyze), while excluding MQTT/Camera.UI-bridged cameras", async () => {
     (platform as any).ha = {
       connected: true,
       close: vi.fn(),
@@ -47,16 +47,16 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
           },
         ],
         [
+          "dev-tapo-1",
+          { id: "dev-tapo-1", name: "Tapo C120", manufacturer: "TP-Link" },
+        ],
+        [
           "dev-ezviz-1",
           { id: "dev-ezviz-1", name: "EZVIZ Patio", manufacturer: "EZVIZ" },
         ],
         [
-          "dev-vimtag-1",
-          { id: "dev-vimtag-1", name: "Vimtag Sala", manufacturer: "Vimtag" },
-        ],
-        [
-          "dev-google-1",
-          { id: "dev-google-1", name: "Google Nest", manufacturer: "Google" },
+          "dev-nooie-1",
+          { id: "dev-nooie-1", name: "Nooie IPC100D", manufacturer: "Nooie" },
         ],
       ]),
       hassEntities: new Map([
@@ -73,7 +73,7 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
           {
             entity_id: "camera.comedero_de_michi",
             device_id: "dev-michi-1",
-            platform: "tuya",
+            platform: "omni_tuya_local",
           },
         ],
         [
@@ -81,7 +81,15 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
           {
             entity_id: "switch.comedero_de_michi_feed",
             device_id: "dev-michi-1",
-            platform: "tuya",
+            platform: "omni_tuya_local",
+          },
+        ],
+        [
+          "camera.tapo_c120",
+          {
+            entity_id: "camera.tapo_c120",
+            device_id: "dev-tapo-1",
+            platform: "tplink",
           },
         ],
         [
@@ -89,31 +97,23 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
           {
             entity_id: "camera.ezviz_patio",
             device_id: "dev-ezviz-1",
-            platform: "ezviz",
+            platform: "mqtt",
           },
         ],
         [
-          "camera.vimtag_sala",
+          "camera.nooie_ipc100d",
           {
-            entity_id: "camera.vimtag_sala",
-            device_id: "dev-vimtag-1",
-            platform: "vimtag",
+            entity_id: "camera.nooie_ipc100d",
+            device_id: "dev-nooie-1",
+            platform: "mqtt",
           },
         ],
         [
-          "camera.google_nest",
+          "switch.govee_diffuser",
           {
-            entity_id: "camera.google_nest",
-            device_id: "dev-google-1",
-            platform: "nest",
-          },
-        ],
-        [
-          "switch.hue_sala",
-          {
-            entity_id: "switch.hue_sala",
-            device_id: "dev-hue-1",
-            platform: "hue",
+            entity_id: "switch.govee_diffuser",
+            device_id: "dev-govee-1",
+            platform: "govee_light_local",
           },
         ],
       ]),
@@ -124,14 +124,6 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
             entity_id: "switch.mqtt_enchufe",
             state: "on",
             attributes: { friendly_name: "Enchufe MQTT" },
-          },
-        ],
-        [
-          "mqtt.unregistered_sensor",
-          {
-            entity_id: "mqtt.unregistered_sensor",
-            state: "10",
-            attributes: { friendly_name: "Sin registro" },
           },
         ],
         [
@@ -151,6 +143,14 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
           },
         ],
         [
+          "camera.tapo_c120",
+          {
+            entity_id: "camera.tapo_c120",
+            state: "idle",
+            attributes: { friendly_name: "Tapo C120" },
+          },
+        ],
+        [
           "camera.ezviz_patio",
           {
             entity_id: "camera.ezviz_patio",
@@ -159,27 +159,19 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
           },
         ],
         [
-          "camera.vimtag_sala",
+          "camera.nooie_ipc100d",
           {
-            entity_id: "camera.vimtag_sala",
+            entity_id: "camera.nooie_ipc100d",
             state: "idle",
-            attributes: { friendly_name: "Vimtag Sala" },
+            attributes: { friendly_name: "Nooie IPC100D" },
           },
         ],
         [
-          "camera.google_nest",
+          "switch.govee_diffuser",
           {
-            entity_id: "camera.google_nest",
-            state: "idle",
-            attributes: { friendly_name: "Google Nest" },
-          },
-        ],
-        [
-          "switch.hue_sala",
-          {
-            entity_id: "switch.hue_sala",
+            entity_id: "switch.govee_diffuser",
             state: "on",
-            attributes: { friendly_name: "Hue Sala" },
+            attributes: { friendly_name: "Difusor Govee" },
           },
         ],
       ]),
@@ -191,25 +183,24 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
     }
 
     expect(platform.entities.has("switch.mqtt_enchufe")).toBe(true);
+    expect(platform.entities.has("switch.govee_diffuser")).toBe(true);
     expect(platform.entities.has("camera.comedero_de_michi")).toBe(true);
+    expect(platform.entities.has("camera.tapo_c120")).toBe(true);
     expect(platform.entities.has("switch.comedero_de_michi_feed")).toBe(true);
 
-    expect(platform.entities.has("mqtt.unregistered_sensor")).toBe(false);
     expect(platform.entities.has("camera.ezviz_patio")).toBe(false);
-    expect(platform.entities.has("camera.vimtag_sala")).toBe(false);
-    expect(platform.entities.has("camera.google_nest")).toBe(false);
-    expect(platform.entities.has("switch.hue_sala")).toBe(false);
+    expect(platform.entities.has("camera.nooie_ipc100d")).toBe(false);
 
     const mqttMeta = (platform as any).getHaRegistryInfo("switch.mqtt_enchufe");
     expect(mqttMeta.platform).toBe("mqtt");
     expect(mqttMeta.origin).toBe("mqtt");
   });
 
-  it("disables Scrypted, Camera.UI, and direct MQTT broker initialization", async () => {
+  it("disables Scrypted and Camera.UI initialization", async () => {
     await platform.initScrypted();
     await platform.initCameraUi();
-    await platform.initMqtt();
-    expect(platform.mqttManager).toBeUndefined();
+    expect((platform as any).scryptedInitialized).toBe(true);
+    expect((platform as any).cameraUiInitialized).toBe(true);
   });
 
   it("calls Supervisor POST /addons/self/restart and surfaces Supervisor HTTP errors", async () => {
@@ -234,7 +225,6 @@ describe("HA MQTT Inventory, Retired Camera.UI/Scrypted, and Supervisor Restart"
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    // Note: use Node's real http/fetch? fetch is stubbed globally, so call http via node:http
     const http = await import("node:http");
     const postRestart = () =>
       new Promise<{ status: number; body: any }>((resolve, reject) => {
