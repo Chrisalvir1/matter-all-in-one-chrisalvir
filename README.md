@@ -1,6 +1,6 @@
-# Matter All-in-One Chrisalvir — v2.3.25
+# Matter All-in-One Chrisalvir — v2.3.26
 
-> **2.3.25 · 30 de noviembre de 2026.** Corrige el alta Matter de dispositivos dinámicos (`Govee BLE`, `REFLECTOR TRASERO`), repara la carga de stream de Comedero de Michi y cámaras `go2rtc` autodescubiertas, y sincroniza el contador de `MATTER ACTIVO`. [Cambios](matter-all-in-one-addon/CHANGELOG.md) · [Notas](docs/RELEASE_NOTES_2.3.25.md) · [Versiones](docs/RELEASES.md).
+> **2.3.26 · 30 de noviembre de 2026.** Corrige el truncado a 32 bytes UTF-8 en `productName` y `serialNumber` Matter para modelos Tuya con caracteres multibyte (`Govee BLE`, `REFLECTOR TRASERO`). [Cambios](matter-all-in-one-addon/CHANGELOG.md) · [Notas](docs/RELEASE_NOTES_2.3.26.md) · [Versiones](docs/RELEASES.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="Matter All In One Logo" width="300" />
@@ -10,7 +10,7 @@
 
 **Un solo proyecto para integrar dispositivos de Home Assistant en Matter y cámaras en Apple Casa.**
 
-**Versión 2.3.25** · **Contrato WebSocket probado con Home Assistant 2026.11.2** · **Matter 1.6.1** · **HomeKit HAP / HKSV**
+**Versión 2.3.26** · **Contrato WebSocket probado con Home Assistant 2026.11.2** · **Matter 1.6.1** · **HomeKit HAP / HKSV**
 
 </div>
 

@@ -1,3 +1,7 @@
+## [2.3.26] - 2026-11-30
+
+- **Modelos y seriales Matter con caracteres multibyte (`Govee BLE`, `REFLECTOR TRASERO`):** corrige `toMatter32` y `toMatterSerial` en `matter-device-identity.ts` para truncar por **bytes UTF-8** (máximo 32 bytes) en lugar de caracteres UTF-16, evitando que modelos Tuya con caracteres chinos como `ET01-锐炜T112B-8720美规旧UI-1.1.` excedan el límite de 32 bytes de `productName` y fallen con `Matter server node was not created`.
+
 ## [2.3.25] - 2026-11-30
 
 - **Activación Matter de nodos dinámicos (`Govee BLE`, `REFLECTOR TRASERO`, switches/luces):** corrige `activateEntity` en `platform.ts` para iniciar `serverNode.start()` antes de validar `endpoint.lifecycle.isReady`, evitando el error `refusing to publish a destroyed or unready endpoint`, y añade rollback con `unregisterDeviceBounded` si falla el arranque del nodo.

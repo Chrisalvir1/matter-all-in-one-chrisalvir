@@ -1863,4 +1863,32 @@ describe("Late accessory restoration does not restart discovery", () => {
     expect(serverNode.start).toHaveBeenCalledOnce();
     expect(p.matterbridgeDevices.get("switch.spot_govee_ble")).toBe(endpoint);
   });
+
+  it("truncates multi-byte UTF-8 Matter productName to at most 32 bytes", async () => {
+    const { getHaDeviceModel } =
+      await import("../src/utils/matter-device-identity.js");
+    const platform = {
+      ha: {
+        hassEntities: new Map([
+          ["switch.spot_govee_ble", { device_id: "dev-tuya-cjk" }],
+        ]),
+        hassDevices: new Map([
+          [
+            "dev-tuya-cjk",
+            {
+              manufacturer: "Tuya",
+              model: "ET01-锐炜T112B-8720美规旧UI-1.1.",
+            },
+          ],
+        ]),
+      },
+    };
+    const model = getHaDeviceModel(
+      platform,
+      "switch.spot_govee_ble",
+      "OnOff Plug-in Unit",
+    );
+    expect(Buffer.byteLength(model, "utf8")).toBeLessThanOrEqual(32);
+    expect(model.length).toBeGreaterThan(0);
+  });
 });

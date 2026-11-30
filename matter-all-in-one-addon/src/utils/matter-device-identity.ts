@@ -8,14 +8,27 @@ function nonEmptyString(value: unknown): string | undefined {
     : undefined;
 }
 
-/** Matter Basic Information serialNumber is limited to 32 characters. */
-function toMatterSerial(value: string): string {
-  return value.slice(0, 32);
+function truncateUtf8Bytes(value: string, maxBytes: number): string {
+  if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
+  let result = "";
+  let bytes = 0;
+  for (const ch of value) {
+    const chBytes = Buffer.byteLength(ch, "utf8");
+    if (bytes + chBytes > maxBytes) break;
+    result += ch;
+    bytes += chBytes;
+  }
+  return result;
 }
 
-/** Matter Basic Information productName is limited to 32 characters. */
+/** Matter Basic Information serialNumber is limited to 32 UTF-8 bytes. */
+function toMatterSerial(value: string): string {
+  return truncateUtf8Bytes(value, 32);
+}
+
+/** Matter Basic Information productName is limited to 32 UTF-8 bytes. */
 function toMatter32(value: string): string {
-  return value.slice(0, 32).trim();
+  return truncateUtf8Bytes(value, 32).trim();
 }
 
 /**
