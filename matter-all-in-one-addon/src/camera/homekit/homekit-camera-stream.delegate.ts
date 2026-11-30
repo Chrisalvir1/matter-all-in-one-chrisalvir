@@ -1347,8 +1347,9 @@ export class HomeKitCameraStreamingDelegate
       sourceIsHevc ||
       (this.streamSource.metadata?.isConfiguredGo2rtc &&
         (forceTranscode ||
-          this.streamSource.metadata.configuredRelayVideoCodec?.toLowerCase() !==
-            "h264"))
+          (this.streamSource.metadata.configuredRelayVideoCodec &&
+            this.streamSource.metadata.configuredRelayVideoCodec.toLowerCase() !==
+              "h264")))
     ) {
       settle(
         new Error(

@@ -1,3 +1,9 @@
+## [2.3.25] - 2026-11-30
+
+- **Activación Matter de nodos dinámicos (`Govee BLE`, `REFLECTOR TRASERO`, switches/luces):** corrige `activateEntity` en `platform.ts` para iniciar `serverNode.start()` antes de validar `endpoint.lifecycle.isReady`, evitando el error `refusing to publish a destroyed or unready endpoint`, y añade rollback con `unregisterDeviceBounded` si falla el arranque del nodo.
+- **Stream y carga de Comedero de Michi y cámaras `go2rtc`:** da prioridad a `omni_tuya_local` (`requestOmniTuyaCameraStream` + `isOmniTuyaDirect`) frente al autodescubrimiento de `go2rtc` para que Comedero de Michi renueve su RTSP de sesión única, y corrige el guard en `homekit-camera-stream.delegate.ts` que rechazaba streams `go2rtc` autodescubiertos cuando `configuredRelayVideoCodec` no estaba definido.
+- **Contador `MATTER ACTIVO` sincronizado:** `unpairedTotal` en `useAddonState.ts` ahora coincide exactamente con los dispositivos pendientes visibles en la pestaña **Matter Activo**.
+
 ## [2.3.24] - 2026-11-30
 
 - **Restauración total de dispositivos IoT y emparejamientos Matter/HAP:** elimina el bloqueo de entidades no-MQTT para dominios IoT y reactiva `initMqtt()` para restaurar todos los accesorios Matter y HAP emparejados en HomeKit.

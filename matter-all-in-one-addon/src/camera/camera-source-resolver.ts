@@ -235,6 +235,38 @@ export class CameraSourceResolver {
       return configuredRelay;
     }
 
+    // Omni Tuya streams are signed, short-lived RTSP credentials. Ask Omni
+    // for a fresh URL before checking auto-discovered local go2rtc streams so
+    // the HAP streaming delegate owns its single-session RTSP URL and renewal.
+    if (isOmniPlatform && platform?.ha?.requestOmniTuyaCameraStream) {
+      try {
+        const [streamUrl, talkback] = await Promise.all([
+          platform.ha.requestOmniTuyaCameraStream(entityId),
+          platform.ha.supportsOmniTuyaCameraTalkback?.(entityId),
+        ]);
+        if (
+          typeof streamUrl === "string" &&
+          (streamUrl.startsWith("rtsp://") || streamUrl.startsWith("rtsps://"))
+        ) {
+          return {
+            sourceType: "rtsp",
+            url: streamUrl,
+            snapshotUrl,
+            supportsPassthrough: true,
+            requiresBridge: false,
+            metadata: {
+              isOmniTuyaDirect: true,
+              omniTwoWayAudio: talkback === true,
+              sourceCameraEntityId: entityId,
+            },
+          };
+        }
+      } catch {
+        // Fall through to local go2rtc / Home Assistant camera/stream. Never
+        // log the signed Tuya URL or exception contents.
+      }
+    }
+
     // Check Home Assistant's installed local go2rtc API (port 1984 -> RTSP 8554)
     if (entityId.startsWith("camera.")) {
       try {
@@ -281,7 +313,6 @@ export class CameraSourceResolver {
               requiresBridge: false,
               metadata: {
                 isGo2rtc: true,
-                isConfiguredGo2rtc: true,
                 omniTwoWayAudio: talkback,
                 go2rtcTwoWayAudio,
                 go2rtcStreamKey: key,
@@ -292,39 +323,7 @@ export class CameraSourceResolver {
           }
         }
       } catch {
-        // go2rtc not reachable locally; continue to Omni/HA resolution
-      }
-    }
-
-    // Omni Tuya streams are signed, short-lived RTSP credentials. Ask Omni
-    // for a fresh URL when resolving the source, and mark it so the HAP
-    // streaming delegate requests another URL for every HomeKit session.
-    if (isOmniPlatform && platform?.ha?.requestOmniTuyaCameraStream) {
-      try {
-        const [streamUrl, talkback] = await Promise.all([
-          platform.ha.requestOmniTuyaCameraStream(entityId),
-          platform.ha.supportsOmniTuyaCameraTalkback?.(entityId),
-        ]);
-        if (
-          typeof streamUrl === "string" &&
-          (streamUrl.startsWith("rtsp://") || streamUrl.startsWith("rtsps://"))
-        ) {
-          return {
-            sourceType: "rtsp",
-            url: streamUrl,
-            snapshotUrl,
-            supportsPassthrough: true,
-            requiresBridge: false,
-            metadata: {
-              isOmniTuyaDirect: true,
-              omniTwoWayAudio: talkback === true,
-              sourceCameraEntityId: entityId,
-            },
-          };
-        }
-      } catch {
-        // Fall through to Home Assistant's camera/stream endpoint. Never log
-        // the signed Tuya URL or exception contents.
+        // go2rtc not reachable locally; continue to HA resolution
       }
     }
 

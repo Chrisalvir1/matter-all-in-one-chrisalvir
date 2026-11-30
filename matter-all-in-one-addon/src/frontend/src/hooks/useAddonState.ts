@@ -390,6 +390,9 @@ export function useAddonState() {
     const pairedTotal = pairedMatterTotal + pairedHapTotal;
 
     // Unpaired total represents accessories actively exported for Matter/HomeKit but waiting to be commissioned
+    const iotPending = iotDevices.filter((d) =>
+      d.entities.some((e) => e.exported && !e.commissioned),
+    ).length;
     const haCamsPending = realHaCameraDevices.filter((d) =>
       d.entities.some(
         (e) =>
@@ -410,7 +413,7 @@ export function useAddonState() {
       (c) => c.homeKitEnabled && !c.isPaired,
     ).length;
     const unpairedTotal =
-      pendingNodes + scryptedPending + camerauiPending + haCamsPending;
+      iotPending + scryptedPending + camerauiPending + haCamsPending;
 
     // Unactivated devices: discovered devices and cameras that are neither exported nor commissioned
     const unactivatedIotDevices = allDevices.filter(

@@ -1806,4 +1806,61 @@ describe("Late accessory restoration does not restart discovery", () => {
     expect(p.restoreExportedDevices).toHaveBeenCalledOnce();
     expect(p.discoverAndSync).not.toHaveBeenCalled();
   });
+
+  it("starts dynamic server-mode endpoints that become ready during serverNode.start()", async () => {
+    const lifecycle = { isGone: false, isReady: false, isOnline: false };
+    const serverNode = {
+      lifecycle: { isOnline: false },
+      start: vi.fn().mockImplementation(async () => {
+        serverNode.lifecycle.isOnline = true;
+        lifecycle.isReady = true;
+      }),
+      setStateOf: vi.fn().mockResolvedValue(undefined),
+    };
+    const endpoint = {
+      uniqueId: "uid-spot-govee",
+      deviceName: "Govee BLE Switch 1",
+      mode: "server",
+      lifecycle,
+      serverNode,
+    };
+    const entity = {
+      entityId: "switch.spot_govee_ble",
+      state: {
+        entity_id: "switch.spot_govee_ble",
+        state: "off",
+        attributes: {},
+      },
+      createEndpoint: vi.fn().mockResolvedValue(endpoint),
+      syncInitialState: vi.fn().mockResolvedValue(undefined),
+      setReachability: vi.fn().mockResolvedValue(undefined),
+    };
+    const p: any = {
+      entities: new Map([["switch.spot_govee_ble", entity]]),
+      matterbridgeDevices: new Map(),
+      ha: { connected: true },
+      log: {
+        info: vi.fn(),
+        notice: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+        debug: vi.fn(),
+      },
+      getCompositeCandidate: () => undefined,
+      installMatterCommandResponsePolicy: vi.fn(),
+      getDeviceByUniqueId: () => undefined,
+      getDeviceByName: () => undefined,
+      prepareEndpointForRegistration: vi.fn().mockResolvedValue(undefined),
+      registerDevice: vi.fn().mockResolvedValue(undefined),
+      unregisterDeviceBounded: vi.fn().mockResolvedValue(undefined),
+    };
+
+    await (HomeAssistantPlatform.prototype as any).activateEntity.call(
+      p,
+      "switch.spot_govee_ble",
+    );
+
+    expect(serverNode.start).toHaveBeenCalledOnce();
+    expect(p.matterbridgeDevices.get("switch.spot_govee_ble")).toBe(endpoint);
+  });
 });

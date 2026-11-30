@@ -4786,6 +4786,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       return;
     }
 
+    let registeredEndpoint: any;
     try {
       const endpoint = await entity.createEndpoint();
       this.installMatterCommandResponsePolicy(endpoint, entityId);
@@ -4829,12 +4830,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
       await this.prepareEndpointForRegistration(endpoint, entityId);
       await this.registerDevice(endpoint);
-      if (
-        (endpoint.lifecycle as any)?.isGone ||
-        endpoint.lifecycle?.isReady === false
-      ) {
+      registeredEndpoint = endpoint;
+      if ((endpoint.lifecycle as any)?.isGone) {
         throw new Error(
-          `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed or unready endpoint.`,
+          `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed endpoint.`,
         );
       }
       // Matterbridge creates the ServerNode during registerDevice(), but nodes
@@ -4862,6 +4861,18 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       if (!serverNode.lifecycle?.isOnline) {
         await serverNode.start();
       }
+      if (
+        (endpoint.lifecycle as any)?.isGone ||
+        endpoint.lifecycle?.isReady === false
+      ) {
+        await this.unregisterDeviceBounded(
+          endpoint,
+          `unready endpoint for ${entityId}`,
+        ).catch(() => undefined);
+        throw new Error(
+          `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed or unready endpoint.`,
+        );
+      }
       if (serverNode && typeof (serverNode as any).setStateOf === "function") {
         try {
           const { BasicInformationServer } =
@@ -4884,6 +4895,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       }
       this.log.notice(`Exported bridged endpoint ${idn}${entityId}${rs}`);
     } catch (err) {
+      if (registeredEndpoint) {
+        this.matterbridgeDevices.delete(entityId);
+        await this.unregisterDeviceBounded(
+          registeredEndpoint,
+          `rollback failed activation for ${entityId}`,
+        ).catch(() => undefined);
+      }
       this.log.error(`Failed to activate entity ${entityId}: ${err}`);
       this.recordEntityDiagnostic(
         entityId,
