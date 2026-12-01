@@ -1181,6 +1181,13 @@ export interface HassWebSocketRequestUnsubscribeEvents {
 export type HomeAssistantPrimitive =
   string | number | bigint | boolean | object | null | undefined;
 
+export interface HassRegistryDiff {
+  changedEntityIds: string[];
+  removedEntityIds: string[];
+  changedDeviceIds: string[];
+  areaOrLabelChanged: boolean;
+}
+
 interface HomeAssistantEventEmitter {
   connected: [ha_version: string];
   disconnected: [error: string];
@@ -1194,7 +1201,7 @@ interface HomeAssistantEventEmitter {
   entities: [entities: HassEntity[]];
   areas: [areas: HassArea[]];
   labels: [labels: HassLabel[]];
-  registry_changed: [];
+  registry_changed: [diff?: HassRegistryDiff];
   subscribed: [];
   event: [
     deviceId: string | null,
@@ -1595,16 +1602,32 @@ export class HomeAssistant extends EventEmitter {
     });
   }
 
-  private hasRegistryChanged<T>(
+  private computeRegistryDiff<T>(
     current: Map<string, T>,
     incoming: T[],
     getId: (value: T) => string,
-  ): boolean {
-    if (current.size !== incoming.length) return true;
-    return incoming.some((value) => {
-      const previous = current.get(getId(value));
-      return previous === undefined || !isDeepStrictEqual(previous, value);
-    });
+  ): { changedIds: string[]; removedIds: string[]; changed: boolean } {
+    const changedIds: string[] = [];
+    const incomingIds = new Set<string>();
+    for (const value of incoming) {
+      const id = getId(value);
+      incomingIds.add(id);
+      const previous = current.get(id);
+      if (previous === undefined || !isDeepStrictEqual(previous, value)) {
+        changedIds.push(id);
+      }
+    }
+    const removedIds: string[] = [];
+    for (const existingId of current.keys()) {
+      if (!incomingIds.has(existingId)) {
+        removedIds.push(existingId);
+      }
+    }
+    return {
+      changedIds,
+      removedIds,
+      changed: changedIds.length > 0 || removedIds.length > 0,
+    };
   }
 
   private async onFetchTimeout() {
@@ -1614,6 +1637,12 @@ export class HomeAssistant extends EventEmitter {
     );
     let registryChanged = false;
     let entityRegistryChanged = false;
+    const diff: HassRegistryDiff = {
+      changedEntityIds: [],
+      removedEntityIds: [],
+      changedDeviceIds: [],
+      areaOrLabelChanged: false,
+    };
     for (const fetchId of [...this.fetchQueue]) {
       // entity_registry_updated used to enqueue get_states every time HA sent
       // that event, even when the registry snapshot was identical. Large HA
@@ -1637,32 +1666,33 @@ export class HomeAssistant extends EventEmitter {
         } else if (fetchId === "config/device_registry/list") {
           const devices = data as HassDevice[];
           this.log.debug(`Received ${devices.length} devices.`);
-          if (
-            this.hasRegistryChanged(
-              this.hassDevices,
-              devices,
-              (device) => device.id,
-            )
-          ) {
+          const devDiff = this.computeRegistryDiff(
+            this.hassDevices,
+            devices,
+            (device) => device.id,
+          );
+          if (devDiff.changed) {
             this.hassDevices = new Map(
               devices.map((device) => [device.id, device]),
             );
+            diff.changedDeviceIds.push(...devDiff.changedIds, ...devDiff.removedIds);
             registryChanged = true;
           }
           this.emit("devices", devices);
         } else if (fetchId === "config/entity_registry/list") {
           const entities = data as HassEntity[];
           this.log.debug(`Received ${entities.length} entities.`);
-          if (
-            this.hasRegistryChanged(
-              this.hassEntities,
-              entities,
-              (entity) => entity.entity_id,
-            )
-          ) {
+          const entDiff = this.computeRegistryDiff(
+            this.hassEntities,
+            entities,
+            (entity) => entity.entity_id,
+          );
+          if (entDiff.changed) {
             this.hassEntities = new Map(
               entities.map((entity) => [entity.entity_id, entity]),
             );
+            diff.changedEntityIds.push(...entDiff.changedIds);
+            diff.removedEntityIds.push(...entDiff.removedIds);
             registryChanged = true;
             entityRegistryChanged = true;
           }
@@ -1677,30 +1707,30 @@ export class HomeAssistant extends EventEmitter {
         } else if (fetchId === "config/area_registry/list") {
           const areas = data as HassArea[];
           this.log.debug(`Received ${areas.length} areas.`);
-          if (
-            this.hasRegistryChanged(
-              this.hassAreas,
-              areas,
-              (area) => area.area_id,
-            )
-          ) {
+          const areaDiff = this.computeRegistryDiff(
+            this.hassAreas,
+            areas,
+            (area) => area.area_id,
+          );
+          if (areaDiff.changed) {
             this.hassAreas = new Map(areas.map((area) => [area.area_id, area]));
+            diff.areaOrLabelChanged = true;
             registryChanged = true;
           }
           this.emit("areas", areas);
         } else if (fetchId === "config/label_registry/list") {
           const labels = data as HassLabel[];
           this.log.debug(`Received ${labels.length} labels.`);
-          if (
-            this.hasRegistryChanged(
-              this.hassLabels,
-              labels,
-              (label) => label.label_id,
-            )
-          ) {
+          const labelDiff = this.computeRegistryDiff(
+            this.hassLabels,
+            labels,
+            (label) => label.label_id,
+          );
+          if (labelDiff.changed) {
             this.hassLabels = new Map(
               labels.map((label) => [label.label_id, label]),
             );
+            diff.areaOrLabelChanged = true;
             registryChanged = true;
           }
           this.emit("labels", labels);
@@ -1710,7 +1740,7 @@ export class HomeAssistant extends EventEmitter {
       }
       this.fetchQueue.delete(fetchId);
     }
-    if (registryChanged) this.emit("registry_changed");
+    if (registryChanged) this.emit("registry_changed", diff);
   }
 
   /**

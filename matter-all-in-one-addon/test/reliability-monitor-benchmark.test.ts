@@ -2,7 +2,7 @@ import { it } from "vitest";
 import "./mocks/matterbridge.mock.js";
 import { HomeAssistantPlatform } from "../src/platform.js";
 import { mockMatterbridge, mockLog } from "./mocks/matterbridge.mock.js";
-it("measures the periodic Matter connection monitor for a large inventory", () => {
+it("measures the periodic Matter connection monitor for a large inventory", async () => {
   const p: any = new HomeAssistantPlatform(
     mockMatterbridge as any,
     mockLog as any,
@@ -37,7 +37,7 @@ it("measures the periodic Matter connection monitor for a large inventory", () =
   const samples = [];
   for (let i = 0; i < 3; i++) {
     const start = performance.now();
-    p.monitorMatterConnections();
+    await p.monitorMatterConnections();
     samples.push(Math.round(performance.now() - start));
   }
   process.stdout.write(
