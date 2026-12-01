@@ -1675,7 +1675,10 @@ export class HomeAssistant extends EventEmitter {
             this.hassDevices = new Map(
               devices.map((device) => [device.id, device]),
             );
-            diff.changedDeviceIds.push(...devDiff.changedIds, ...devDiff.removedIds);
+            diff.changedDeviceIds.push(
+              ...devDiff.changedIds,
+              ...devDiff.removedIds,
+            );
             registryChanged = true;
           }
           this.emit("devices", devices);

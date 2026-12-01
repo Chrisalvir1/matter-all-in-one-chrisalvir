@@ -1,3 +1,8 @@
+## [2.3.27] - 2026-12-01
+
+- **Monitor de conexiones Matter no bloqueante (`platform.ts`):** `monitorMatterConnections()` ahora se ejecuta de forma asíncrona cada 32 s cediendo al event loop (`setImmediate`) cada 15 entidades exportadas, eliminando los bloqueos periódicos de `500–970 ms` cada 4 s.
+- **Sincronización incremental ante `registry_changed` (`homeAssistant.ts`, `platform.ts`):** `onFetchTimeout()` emite un diff exacto (`HassRegistryDiff`) y `handleRegistryChanged()` actualiza únicamente las entidades modificadas o eliminadas sin re-descubrir todo el inventario de Home Assistant ni bloquear el event loop.
+
 ## [2.3.26] - 2026-11-30
 
 - **Modelos y seriales Matter con caracteres multibyte (`Govee BLE`, `REFLECTOR TRASERO`):** corrige `toMatter32` y `toMatterSerial` en `matter-device-identity.ts` para truncar por **bytes UTF-8** (máximo 32 bytes) en lugar de caracteres UTF-16, evitando que modelos Tuya con caracteres chinos como `ET01-锐炜T112B-8720美规旧UI-1.1.` excedan el límite de 32 bytes de `productName` y fallen con `Matter server node was not created`.
