@@ -1,4 +1,4 @@
-# Matter All-in-One Chrisalvir — v2.3.26
+# Matter All-in-One Chrisalvir — v2.3.27
 
 > **2.3.26 · 30 de noviembre de 2026.** Corrige el truncado a 32 bytes UTF-8 en `productName` y `serialNumber` Matter para modelos Tuya con caracteres multibyte (`Govee BLE`, `REFLECTOR TRASERO`). [Cambios](matter-all-in-one-addon/CHANGELOG.md) · [Notas](docs/RELEASE_NOTES_2.3.26.md) · [Versiones](docs/RELEASES.md).
 

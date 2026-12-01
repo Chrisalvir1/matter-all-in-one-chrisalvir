@@ -28,7 +28,7 @@ const FALLBACK_JPEG_BUFFER = Buffer.from(
   "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAYGBwYHCAgICAgICQkJCgoKCQkJCQoKCgoKCgwMDAoKCgoKCgoMDAwMDQ4NDQ0MDQ4ODw8PEhIRERUVFRkZH//EAEwAAQEAAAAAAAAAAAAAAAAAAAAHAQEBAAAAAAAAAAAAAAAAAAAAARABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAPABQAMBIgACEQADEQD/2gAIAwEAAhEDEQA/AI2AoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//9k=",
   "base64",
 );
-import { HomeAssistant } from "./homeAssistant.js";
+import { HomeAssistant, type HassRegistryDiff } from "./homeAssistant.js";
 import { HassState, isUnavailable } from "./utils/ha-state.js";
 import {
   discoverHassUrl,
@@ -1923,10 +1923,16 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
   }
 
-  /** Poll live server state even when the custom UI is closed. */
-  private monitorMatterConnections() {
+  private monitoringConnectionsInFlight = false;
+  private matterConnectionMonitorTicks = 0;
+
+  /** Poll live server state even when the custom UI is closed, yielding to keep the event loop responsive. */
+  private async monitorMatterConnections(): Promise<void> {
+    if (this.monitoringConnectionsInFlight) return;
+    this.monitoringConnectionsInFlight = true;
     this.buildInventoryIndex();
     try {
+      let processed = 0;
       for (const [entityId] of this.entities) {
         if (!this.isEntityExported(entityId)) continue;
         try {
@@ -1953,10 +1959,15 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             `[Matter] Unable to inspect pairing state for ${entityId}: ${String(error)}`,
           );
         }
+        processed++;
+        if (processed % 15 === 0) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
       }
     } finally {
       this.inventoryMembers = undefined;
       this.inventoryRegistry = undefined;
+      this.monitoringConnectionsInFlight = false;
     }
   }
 
@@ -2011,7 +2022,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         );
       }
       this.ensureHaConnected();
-      this.monitorMatterConnections();
+      this.matterConnectionMonitorTicks++;
+      if (this.matterConnectionMonitorTicks % 8 === 1) {
+        void this.monitorMatterConnections();
+      }
     }, 4_000);
   }
 
@@ -3219,8 +3233,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       }
     });
 
-    this.ha.on("registry_changed", () => {
-      void this.discoverAndSync();
+    this.ha.on("registry_changed", (diff) => {
+      void this.handleRegistryChanged(diff);
     });
   }
 
@@ -3967,6 +3981,61 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   }
 
   /**
+   * Handle incremental Home Assistant registry updates without blocking the
+   * event loop on a full 2,000+ entity discovery cycle unless needed.
+   */
+  private async handleRegistryChanged(diff?: HassRegistryDiff): Promise<void> {
+    if (
+      !diff ||
+      this.entities.size === 0 ||
+      this.syncInFlight ||
+      diff.areaOrLabelChanged ||
+      diff.changedDeviceIds.length > 20 ||
+      diff.changedEntityIds.length + diff.removedEntityIds.length > 50
+    ) {
+      await this.discoverAndSync();
+      return;
+    }
+
+    const targetEntityIds = new Set<string>(diff.changedEntityIds);
+    if (diff.changedDeviceIds.length > 0) {
+      const changedDeviceSet = new Set(diff.changedDeviceIds);
+      for (const [entityId, entry] of this.ha?.hassEntities ?? []) {
+        if (entry.device_id && changedDeviceSet.has(entry.device_id)) {
+          targetEntityIds.add(entityId);
+        }
+      }
+    }
+
+    for (const entityId of targetEntityIds) {
+      const hassState = this.ha?.hassStates?.get(entityId);
+      if (!hassState) continue;
+      this.catalogedHaEntityIds.add(entityId);
+      await this.registerHAEntity(hassState);
+    }
+
+    for (const entityId of diff.removedEntityIds) {
+      const entity = this.entities.get(entityId);
+      if (!entity) continue;
+      if (
+        this.isEntityExported(entityId) ||
+        this.hapAccessories.has(entityId) ||
+        (entity instanceof CameraEntity && entity.homekitAccessory?.isPublished)
+      ) {
+        entity.state = { ...entity.state, state: "unavailable" };
+        this.observeHomeAssistantAvailability(entityId, entity.state);
+      } else {
+        this.entities.delete(entityId);
+        this.catalogedHaEntityIds.delete(entityId);
+      }
+    }
+
+    this.log.debug(
+      `[RegistrySync] Incremental update applied (updated=${targetEntityIds.size}, removed=${diff.removedEntityIds.length}).`,
+    );
+  }
+
+  /**
    * Discover entities from Home Assistant and sync them to Matter.
    */
   private async discoverAndSync(): Promise<boolean> {
@@ -4101,9 +4170,14 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
 
       this.catalogedHaEntityIds.clear();
+      let registeredCount = 0;
       for (const hassState of states) {
         this.catalogedHaEntityIds.add(hassState.entity_id);
         await this.registerHAEntity(hassState);
+        registeredCount++;
+        if (registeredCount % 50 === 0) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
       }
 
       const currentEntityIds = new Set(states.map((state) => state.entity_id));

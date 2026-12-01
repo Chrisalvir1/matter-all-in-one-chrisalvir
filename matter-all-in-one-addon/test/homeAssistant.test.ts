@@ -194,4 +194,30 @@ describe("HomeAssistant connection recovery", () => {
       ha.requestOmniTuyaCameraStream("camera.comedero_michi"),
     ).resolves.toBeNull();
   });
+
+  it("emits incremental HassRegistryDiff on registry_changed", async () => {
+    const ha = new HomeAssistant("ws://homeassistant:8123", "test-token", 0, 0);
+    ha.hassEntities.set("light.a", { entity_id: "light.a", device_id: "dev1", name: "A" } as any);
+    ha.hassEntities.set("light.old", { entity_id: "light.old", device_id: "dev2", name: "Old" } as any);
+
+    (ha as any).fetchQueue = new Set(["config/entity_registry/list"]);
+    (ha as any).fetch = async () => [
+      { entity_id: "light.a", device_id: "dev1", name: "A" },
+      { entity_id: "light.new", device_id: "dev3", name: "New" },
+    ];
+
+    let capturedDiff: any;
+    ha.on("registry_changed", (diff) => {
+      capturedDiff = diff;
+    });
+
+    await (ha as any).onFetchTimeout();
+
+    expect(capturedDiff).toEqual({
+      changedEntityIds: ["light.new"],
+      removedEntityIds: ["light.old"],
+      changedDeviceIds: [],
+      areaOrLabelChanged: false,
+    });
+  });
 });
