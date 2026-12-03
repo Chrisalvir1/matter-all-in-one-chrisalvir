@@ -10,7 +10,7 @@ const expectedNode = pkg.engines.node.match(/^>=(\d+\.\d+\.\d+) <27$/)?.[1];
 assert.equal(pkg.packageManager, `npm@${execFileSync("npm", ["--version"], { encoding: "utf8" }).trim()}`, "Unexpected npm runtime");
 assert.ok(expectedNode, "Expected a pinned Node 26 minimum");
 assert.equal(process.version, `v${expectedNode}`, "Runtime must match the validated Node release");
-for (const name of ["matterbridge", "@homebridge/hap-nodejs", "werift", "@scrypted/client"]) {
+for (const name of ["matterbridge", "@homebridge/hap-nodejs", "werift"]) {
   await import(name);
   let dir = path.dirname(fileURLToPath(import.meta.resolve(name)));
   let manifest;

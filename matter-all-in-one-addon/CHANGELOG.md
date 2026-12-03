@@ -1,3 +1,7 @@
+## [2.3.29] - 2026-12-03
+
+- **Fix CI runtime check (`scripts/verify-runtime.mjs`):** elimina `@scrypted/client` de la verificación de módulos en el contenedor Docker tras su retiro en `v2.3.28`.
+
 ## [2.3.28] - 2026-12-03
 
 - **Adaptación de HomeKit 4K `0.8.1` (`WebRtcSessionManager` + SFrame):**
