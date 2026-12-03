@@ -143,6 +143,42 @@ describe("Tuya WebRTC signaling", () => {
     await expect(session.start()).resolves.toBeUndefined();
     await session.close();
   });
+  it("ignores a late connection and RTP while MQTT disconnect is pending", async () => {
+    const client = broker();
+    const session = new TuyaWebRtcSession(bundle);
+    const state = vi.fn();
+    session.on("state", state);
+    await session.start();
+    let finishDisconnect!: () => void;
+    client.publishAsync.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishDisconnect = resolve;
+        }),
+    );
+    const closed = session.close();
+    f.pc.connectionState = "connected";
+    f.pc.connectionStateChange.emit("connected");
+    expect(session.sendAudioRtp(Buffer.alloc(12))).toBe(false);
+    expect(state).not.toHaveBeenCalled();
+    finishDisconnect();
+    await closed;
+    expect(client.end).toHaveBeenCalledOnce();
+  });
+
+  it("reports the signaling stage without including broker errors", async () => {
+    const client = broker();
+    client.subscribeAsync.mockRejectedValueOnce(new Error("mqtt secret"));
+    const session = new TuyaWebRtcSession(bundle);
+    const failure = vi.fn();
+    session.on("failure", failure);
+    await expect(session.start()).rejects.toThrow(
+      "Tuya WebRTC negotiation failed",
+    );
+    expect(failure).toHaveBeenCalledExactlyOnceWith("mqtt-subscribe");
+    expect(client.end).toHaveBeenCalledOnce();
+  });
+
   it("bounds close when the Tuya broker is already disconnected", async () => {
     const client = broker();
     const session = new TuyaWebRtcSession(bundle);

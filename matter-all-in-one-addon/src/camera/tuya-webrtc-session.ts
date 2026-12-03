@@ -36,7 +36,6 @@ export class TuyaWebRtcSession extends EventEmitter {
   private track?: MediaStreamTrack;
   private readonly sessionId = randomBytes(16).toString("hex");
   private stopped = false;
-  private closing = false;
   private negotiationTimeout?: NodeJS.Timeout;
   private offerSent = false;
   private remoteReady = false;
@@ -57,7 +56,7 @@ export class TuyaWebRtcSession extends EventEmitter {
     type: string,
     msg: Record<string, unknown>,
   ): Promise<void> {
-    if (!this.client || this.stopped) return;
+    if (!this.client || (this.stopped && type !== "disconnect")) return;
     await this.client.publishAsync(
       this.topic(),
       JSON.stringify({
@@ -93,6 +92,7 @@ export class TuyaWebRtcSession extends EventEmitter {
       throw new Error("Tuya speaker is already in use");
     TuyaWebRtcSession.speakers.add(this.bundle.deviceId);
     this.ownsSpeaker = true;
+    let stage = "mqtt-connect";
     try {
       this.client = await connectAsync(broker, {
         username: this.bundle.mqtt.username,
@@ -106,9 +106,11 @@ export class TuyaWebRtcSession extends EventEmitter {
         return;
       }
       this.client.on("error", () => {
-        this.emit("failure", "Tuya signaling failed");
+        if (this.stopped) return;
+        this.emit("failure", "mqtt-connection");
         void this.close();
       });
+      stage = "peer-setup";
       this.pc = new RTCPeerConnection({
         dtls: { protocolVersions: ["1.2"] },
         iceServers: this.bundle.iceServers
@@ -152,26 +154,39 @@ export class TuyaWebRtcSession extends EventEmitter {
         ),
       );
       pc.onIceCandidate.subscribe((candidate) => {
-        if (!candidate) return;
+        if (this.stopped || !candidate) return;
         const text = candidate.candidate.startsWith("a=")
           ? candidate.candidate
           : `a=${candidate.candidate}`;
         if (this.offerSent)
           void this.signal("candidate", { candidate: text }).catch(() => {
+            if (this.stopped) return;
+            this.emit("failure", "mqtt-candidate-publish");
             void this.close();
           });
         else this.localCandidates.push(text);
       });
       this.negotiationTimeout = setTimeout(() => {
-        this.emit("failure", "Tuya WebRTC negotiation timed out");
+        if (this.stopped) return;
+        this.emit(
+          "failure",
+          this.remoteReady
+            ? "peer-connect-timeout"
+            : this.offerSent
+              ? "sdp-answer-timeout"
+              : `${stage}-timeout`,
+        );
         void this.close();
       }, 20000);
       pc.connectionStateChange.subscribe((state) => {
+        if (this.stopped) return;
         if (state === "connected") clearTimeout(this.negotiationTimeout);
+        if (state === "failed") this.emit("failure", "peer-connection-failed");
         this.emit("state", state);
         if (state === "failed" || state === "closed") void this.close();
       });
       this.client.on("message", (_topic, bytes) => {
+        if (this.stopped) return;
         try {
           const data = JSON.parse(bytes.toString()).data;
           const header = data?.header;
@@ -185,35 +200,47 @@ export class TuyaWebRtcSession extends EventEmitter {
           });
           if (!header || header.sessionid !== this.sessionId) return;
           void this.receive(header.type, data.msg || {}).catch(() => {
-            this.emit("failure", "Invalid Tuya signaling response");
+            if (this.stopped) return;
+            this.emit(
+              "failure",
+              header.type === "answer" ? "sdp-answer" : "ice-candidate",
+            );
             void this.close();
           });
         } catch {
           /* Ignore unrelated broker traffic. */
         }
       });
+      stage = "mqtt-subscribe";
       const granted = await this.client.subscribeAsync(
         this.bundle.mqtt.source_topic.ipc,
         { qos: 1 },
       );
+      if (this.stopped) return;
       if (granted.some((grant) => Number(grant.qos) === 128))
         throw new Error("Tuya signaling subscription rejected");
       this.emit("diagnostic", { stage: "subscribed", grants: granted.length });
+      stage = "sdp-offer";
       const offer = await pc.createOffer();
+      if (this.stopped) return;
       await pc.setLocalDescription(offer);
       if (this.stopped) return;
+      stage = "mqtt-offer-publish";
       await this.signal("offer", {
         sdp: pc.localDescription!.sdp,
         auth: this.bundle.auth,
         stream_type: 1,
       });
+      if (this.stopped) return;
       this.offerSent = true;
       this.emit("diagnostic", {
         stage: "offer-acknowledged",
         topicResolved: !this.topic().includes("{"),
       });
+      stage = "mqtt-candidate-publish";
       for (const candidate of this.localCandidates.splice(0))
         await this.signal("candidate", { candidate });
+      if (this.stopped) return;
       this.expiry = setTimeout(
         () => {
           void this.close();
@@ -223,6 +250,8 @@ export class TuyaWebRtcSession extends EventEmitter {
       );
       this.expiry.unref();
     } catch {
+      if (this.stopped) return;
+      this.emit("failure", stage);
       await this.close();
       throw new Error("Tuya WebRTC negotiation failed");
     }
@@ -231,6 +260,7 @@ export class TuyaWebRtcSession extends EventEmitter {
     if (!this.pc || this.stopped) return;
     if (type === "answer" && typeof msg.sdp === "string") {
       await this.pc.setRemoteDescription({ type: "answer", sdp: msg.sdp });
+      if (this.stopped) return;
       this.remoteReady = true;
       for (const candidate of this.remoteCandidates.splice(0))
         await this.pc.addIceCandidate({
@@ -261,9 +291,10 @@ export class TuyaWebRtcSession extends EventEmitter {
     return false;
   }
   async close(): Promise<void> {
-    if (this.stopped || this.closing) return;
-    this.closing = true;
+    if (this.stopped) return;
+    this.stopped = true;
     clearTimeout(this.negotiationTimeout);
+    clearTimeout(this.expiry);
     if (this.offerSent && this.client?.connected) {
       let timeout: NodeJS.Timeout | undefined;
       await Promise.race([
@@ -275,14 +306,12 @@ export class TuyaWebRtcSession extends EventEmitter {
       ]);
       if (timeout) clearTimeout(timeout);
     }
-    this.stopped = true;
+    this.track?.stop();
+    await this.pc?.close().catch(() => {});
+    this.client?.end(true);
     if (this.ownsSpeaker)
       TuyaWebRtcSession.speakers.delete(this.bundle.deviceId);
     this.ownsSpeaker = false;
-    clearTimeout(this.expiry);
-    this.track?.stop();
-    await this.pc?.close();
-    this.client?.end(true);
     this.localCandidates = [];
     this.remoteCandidates = [];
     this.emit("closed");

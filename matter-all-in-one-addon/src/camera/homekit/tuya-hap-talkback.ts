@@ -102,7 +102,12 @@ export class TuyaHapTalkback {
     if (!this.starting) {
       this.starting = true;
       void this.start().catch(() => {
-        this.notice("Tuya return audio could not start");
+        if (this.stopped) return;
+        this.notice(
+          this.peer
+            ? "Talk startup failed: local-media"
+            : "Talk startup failed: allocation",
+        );
         if (this.peer) {
           this.close();
         } else {
@@ -135,13 +140,23 @@ export class TuyaHapTalkback {
         : new TuyaWebRtcSession(allocated as TuyaWebRtcBundle);
     this.peer = peer;
     peer.on("closed", () => this.close());
-    peer.on("failure", () => {
-      this.notice("Tuya return audio connection failed");
+    peer.on("failure", (stage) => {
+      if (this.stopped) return;
+      const backend = peer instanceof TuyaWebRtcSession ? "Tuya" : "go2rtc";
+      this.notice(
+        peer instanceof TuyaWebRtcSession
+          ? `Talk ${backend} failed at ${stage}`
+          : `Talk ${backend} connection failed`,
+      );
       this.close();
     });
     peer.on("state", (state) => {
-      if (state === "connected") {
-        this.notice("Tuya return audio connected");
+      if (!this.stopped && state === "connected") {
+        this.notice(
+          peer instanceof TuyaWebRtcSession
+            ? "Talk Tuya connected"
+            : "Talk go2rtc connected",
+        );
         this.flushOutboundQueue();
       }
     });
@@ -363,7 +378,7 @@ export function createTalkbackSession(
 ): TuyaHapTalkback | undefined {
   if (!hasTwoWayAudio(streamSource)) return undefined;
   const notice = (message: string) =>
-    platform?.log?.notice?.(`[HomeKitCamera] ${message}`);
+    platform?.log?.notice?.(`[HomeKitCamera][${entityId}] ${message}`);
   if (streamSource?.metadata?.omniTwoWayAudio === true) {
     const sourceId = streamSource.metadata?.sourceCameraEntityId || entityId;
     return new TuyaHapTalkback(
