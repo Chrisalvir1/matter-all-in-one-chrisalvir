@@ -99,24 +99,7 @@ export class TuyaHapTalkback {
       return;
     this.receivedPackets++;
     if (Date.now() < this.retryAfter) return;
-    if (!this.starting) {
-      this.starting = true;
-      void this.start().catch(() => {
-        if (this.stopped) return;
-        this.notice(
-          this.peer
-            ? "Talk startup failed: local-media"
-            : "Talk startup failed: allocation",
-        );
-        if (this.peer) {
-          this.close();
-        } else {
-          this.starting = false;
-          this.retryAfter = Date.now() + 2000;
-          this.inboundQueue = [];
-        }
-      });
-    }
+    this.ensureStarted();
     if (this.decoderPort) {
       this.sendToDecoder(bytes);
     } else {
@@ -127,9 +110,31 @@ export class TuyaHapTalkback {
       this.trimQueue(this.inboundQueue, "inbound");
     }
   }
-  configure(audio: StartStreamRequest["audio"]): void {
+  configure(audio: StartStreamRequest["audio"], prepareSpeaker = false): void {
     this.audio = audio;
+    if (prepareSpeaker) this.ensureStarted();
   }
+
+  private ensureStarted(): void {
+    if (this.stopped || this.starting) return;
+    this.starting = true;
+    void this.start().catch(() => {
+      if (this.stopped) return;
+      this.notice(
+        this.peer
+          ? "Talk startup failed: local-media"
+          : "Talk startup failed: allocation",
+      );
+      if (this.peer) {
+        this.close();
+      } else {
+        this.starting = false;
+        this.retryAfter = Date.now() + 2000;
+        this.inboundQueue = [];
+      }
+    });
+  }
+
   private decoderPort?: number;
   private async start(): Promise<void> {
     const allocated = await this.allocate();
@@ -164,10 +169,7 @@ export class TuyaHapTalkback {
     this.output = output;
     output.on("error", () => this.close());
     await new Promise<void>((resolve) => output.bind(0, "127.0.0.1", resolve));
-    if (this.stopped) {
-      output.close();
-      return;
-    }
+    if (this.stopped) return;
     output.on("message", (bytes) => {
       if (this.stopped) return;
       this.decoderOutputPackets++;

@@ -1,3 +1,7 @@
+## [2.3.32] - 2026-12-03
+
+- En cámaras Omni Tuya con audio bidireccional, prepara la conexión del altavoz al abrir el vídeo en directo de Apple Casa. El puente transmite audio cuando recibe el micrófono de Casa y libera la conexión al cerrar el directo.
+
 ## [2.3.31] - 2026-12-03
 
 - Mantiene abierta la negociación del altavoz Tuya cuando WebRTC rechaza un candidato ICE. Usa el índice de la pista de audio y deja que la conexión pruebe los candidatos restantes.

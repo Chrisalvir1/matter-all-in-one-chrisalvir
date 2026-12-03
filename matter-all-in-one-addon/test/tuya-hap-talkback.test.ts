@@ -38,6 +38,35 @@ it("waits for HAP audio before contacting Omni and allows a retry after allocati
   }
 });
 
+it("starts Omni speaker setup when HomeKit starts live video", async () => {
+  let finishAllocation!: (peer: TalkbackPeer) => void;
+  const allocate = vi.fn(
+    () =>
+      new Promise<TalkbackPeer>((resolve) => {
+        finishAllocation = resolve;
+      }),
+  );
+  const talkback = new TuyaHapTalkback(
+    "127.0.0.1",
+    Buffer.alloc(0),
+    allocate,
+    vi.fn(),
+  );
+  const peer = new EventEmitter() as TalkbackPeer;
+  peer.start = vi.fn();
+  talkback.configure({ pt: 110 } as any, true);
+  expect(allocate).toHaveBeenCalledOnce();
+  const packet = Buffer.alloc(14);
+  packet[0] = 0x80;
+  packet[1] = 110;
+  talkback.pushRtp(packet);
+  expect(allocate).toHaveBeenCalledOnce();
+  talkback.close();
+  finishAllocation(peer);
+  await Promise.resolve();
+  expect(peer.start).not.toHaveBeenCalled();
+});
+
 it("recognizes two-way audio for both Omni Tuya and go2rtc backchannel sources", () => {
   expect(
     hasTwoWayAudio({

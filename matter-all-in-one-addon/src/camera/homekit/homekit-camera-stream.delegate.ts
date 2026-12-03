@@ -1033,7 +1033,10 @@ export class HomeKitCameraStreamingDelegate
     request: StartStreamRequest,
     callback: StreamRequestCallback,
   ): Promise<void> {
-    session.talkback?.configure(request.audio);
+    session.talkback?.configure(
+      request.audio,
+      this.streamSource.metadata?.omniTwoWayAudio === true,
+    );
     const video = request.video;
     const isC120 = this.isTapoC120();
     const measuredFps = this.capabilities.measuredVideo?.fps;
