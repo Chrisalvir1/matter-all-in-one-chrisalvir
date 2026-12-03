@@ -8003,6 +8003,92 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           return;
         }
 
+        // POST /api/custom/camera-speak/:entityId — Play TTS/audio/tone to camera speaker
+        if (
+          req.method === "POST" &&
+          pathname.startsWith("/api/custom/camera-speak/")
+        ) {
+          const entityId = decodeURIComponent(
+            pathname.substring("/api/custom/camera-speak/".length),
+          );
+          let parsed: Record<string, any> = {};
+          try {
+            const body = await this.readRequestBody(req);
+            parsed = JSON.parse(body || "{}");
+          } catch {}
+          try {
+            const camEntity = this.entities.get(entityId) as any;
+            const streamSource =
+              camEntity?.homekitAccessory?.streamSource ??
+              camEntity?.streamSource;
+            const sourceId =
+              streamSource?.metadata?.sourceCameraEntityId || entityId;
+            const { TuyaWebRtcSession } =
+              await import("./camera/tuya-webrtc-session.js");
+            const { Go2rtcWebRtcSession } =
+              await import("./camera/go2rtc-webrtc-session.js");
+            const { speakToTalkbackPeer } =
+              await import("./camera/camera-speaker-tts.js");
+
+            let peer: any;
+            if (
+              streamSource?.metadata?.go2rtcTwoWayAudio === true &&
+              streamSource?.metadata?.go2rtcStreamKey
+            ) {
+              peer = new Go2rtcWebRtcSession(
+                String(streamSource.metadata.go2rtcStreamKey),
+                String(
+                  streamSource.metadata.go2rtcApiBase ||
+                    "http://127.0.0.1:1984",
+                ),
+              );
+            } else if (this.ha?.requestOmniTuyaCameraWebRtc) {
+              const bundle =
+                await this.ha.requestOmniTuyaCameraWebRtc(sourceId);
+              peer = new TuyaWebRtcSession(bundle);
+            } else {
+              throw new Error(
+                "Camera does not have an active two-way audio speaker",
+              );
+            }
+
+            const diagnostics: any[] = [];
+            peer.on?.("diagnostic", (d: any) => diagnostics.push(d));
+
+            const audioUrl =
+              typeof parsed.url === "string" && parsed.url.trim()
+                ? parsed.url.trim()
+                : typeof parsed.text === "string" && parsed.text.trim()
+                  ? `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(String(parsed.lang || "es"))}&q=${encodeURIComponent(parsed.text.trim().slice(0, 200))}`
+                  : undefined;
+
+            const result = await speakToTalkbackPeer(peer, {
+              url: audioUrl,
+              toneHz:
+                typeof parsed.toneHz === "number" ? parsed.toneHz : undefined,
+              durationMs:
+                typeof parsed.durationMs === "number"
+                  ? parsed.durationMs
+                  : undefined,
+            });
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(JSON.stringify({ success: true, ...result, diagnostics }));
+          } catch (err) {
+            res.writeHead(400, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: err instanceof Error ? err.message : String(err),
+              }),
+            );
+          }
+          return;
+        }
+
         // POST /api/custom/refresh-accessory/:entityId
         if (
           req.method === "POST" &&

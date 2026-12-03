@@ -259,6 +259,8 @@ export class TuyaWebRtcSession extends EventEmitter {
   private async receive(type: string, msg: any): Promise<void> {
     if (!this.pc || this.stopped) return;
     if (type === "answer" && typeof msg.sdp === "string") {
+      const audioLines = summarizeAudioSdp(msg.sdp);
+      this.emit("diagnostic", { stage: "audio-answer", ...audioLines });
       await this.pc.setRemoteDescription({ type: "answer", sdp: msg.sdp });
       if (this.stopped) return;
       this.remoteReady = true;
@@ -302,6 +304,25 @@ export class TuyaWebRtcSession extends EventEmitter {
     this.stopped = true;
     clearTimeout(this.negotiationTimeout);
     clearTimeout(this.expiry);
+    if (this.pc) {
+      try {
+        const stats = await this.pc.getStats();
+        let packetsSent = 0;
+        let bytesSent = 0;
+        for (const report of stats.values()) {
+          const r = report as any;
+          if (r?.type === "outbound-rtp" && r?.kind === "audio") {
+            packetsSent += Number(r.packetsSent || 0);
+            bytesSent += Number(r.bytesSent || 0);
+          }
+        }
+        this.emit("diagnostic", {
+          stage: "outbound-stats",
+          packetsSent,
+          bytesSent,
+        });
+      } catch {}
+    }
     if (this.offerSent && this.client?.connected) {
       let timeout: NodeJS.Timeout | undefined;
       await Promise.race([
@@ -323,4 +344,28 @@ export class TuyaWebRtcSession extends EventEmitter {
     this.remoteCandidates = [];
     this.emit("closed");
   }
+}
+
+function summarizeAudioSdp(sdp: string): {
+  direction: string;
+  codecs: string[];
+} {
+  const lines = sdp.split(/\r?\n/);
+  const audioIdx = lines.findIndex((l) => l.startsWith("m=audio"));
+  if (audioIdx < 0) return { direction: "missing", codecs: [] };
+  const nextMedia = lines.findIndex(
+    (l, i) => i > audioIdx && l.startsWith("m="),
+  );
+  const section = lines.slice(
+    audioIdx,
+    nextMedia < 0 ? lines.length : nextMedia,
+  );
+  const direction =
+    section
+      .find((l) => /^a=(sendrecv|sendonly|recvonly|inactive)$/.test(l))
+      ?.slice(2) ?? "unspecified";
+  const codecs = section
+    .filter((l) => l.startsWith("a=rtpmap:"))
+    .map((l) => l.slice("a=rtpmap:".length));
+  return { direction, codecs };
 }

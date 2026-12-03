@@ -185,3 +185,27 @@ it("detects go2rtc backchannel capability from local /api/streams producers", as
     fetchMock.mockRestore();
   }
 });
+
+it("generates exact 20ms 160-sample PCMU RTP tone packets and streams to a TalkbackPeer", async () => {
+  const { buildPcmuToneRtpPacket, speakToTalkbackPeer } =
+    await import("../src/camera/camera-speaker-tts.js");
+  const pkt = buildPcmuToneRtpPacket(0, 0, 0x12345678, 0, 440);
+  expect(pkt.length).toBe(172);
+  expect(pkt[0]).toBe(0x80);
+  expect(pkt[1] & 0x7f).toBe(0);
+
+  const peer = new EventEmitter() as TalkbackPeer;
+  peer.start = vi.fn().mockImplementation(async () => {
+    peer.emit("state", "connected");
+  });
+  peer.sendAudioRtp = vi.fn().mockReturnValue(true);
+  peer.close = vi.fn().mockResolvedValue(undefined);
+
+  const result = await speakToTalkbackPeer(peer, {
+    toneHz: 440,
+    durationMs: 200,
+  });
+  expect(result.mode).toBe("tone");
+  expect(result.packetsSent).toBe(10);
+  expect(peer.sendAudioRtp).toHaveBeenCalledTimes(10);
+});

@@ -1,3 +1,9 @@
+## [2.3.33] - 2026-12-03
+
+- **Talkback Tuya (PCMU exacto a 20 ms + diagnóstico SDP/RTP):** ajusta la salida de FFmpeg a `pkt_size=172` (12 B de cabecera RTP + 160 muestras PCMU = 20 ms exactos), añade conteo de paquetes con audio real (`activeAudioPackets`), resumen no secreto de la respuesta SDP (`audio-answer`) y estadísticas `outbound-rtp` (`outbound-stats`) en `tuya-webrtc-session.ts`.
+- **Altavoz para pruebas y automatizaciones TTS (`POST /api/custom/camera-speak/:entityId`):** añade soporte para enviar un tono PCMU de prueba en memoria (`{ toneHz, durationMs }`) o reproducir audio/TTS (`{ url }` o `{ text, lang }`) directamente hacia el altavoz WebRTC de la cámara desde Home Assistant.
+- **Sensibilidad de detección de movimiento (`homekit-camera.accessory.ts`):** desactiva `reportAllFrameChanges` y configura `changeThresholdPercent: 6`, `pixelDifferenceThreshold: 18` y `cooldownMs: 8000` en `FfmpegMotionDetector` para reducir falsos disparos manteniendo la grabación HKSV.
+
 ## [2.3.32] - 2026-12-03
 
 - En cámaras Omni Tuya con audio bidireccional, prepara la conexión del altavoz al abrir el vídeo en directo de Apple Casa. El puente transmite audio cuando recibe el micrófono de Casa y libera la conexión al cerrar el directo.

@@ -47,6 +47,7 @@ export class TuyaHapTalkback {
   private inboundDropped = 0;
   private outboundDropped = 0;
   private decoderOutputPackets = 0;
+  private activeAudioPackets = 0;
   private decoderExitCode?: number | null;
   receivedPackets = 0;
   forwardedPackets = 0;
@@ -173,6 +174,9 @@ export class TuyaHapTalkback {
     output.on("message", (bytes) => {
       if (this.stopped) return;
       this.decoderOutputPackets++;
+      if (hasAudibleMuLawSamples(bytes)) {
+        this.activeAudioPackets++;
+      }
       if (
         !this.outboundQueue.length &&
         !this.outboundFlushTimer &&
@@ -257,7 +261,7 @@ export class TuyaHapTalkback {
         "0",
         "-f",
         "rtp",
-        `rtp://127.0.0.1:${outAddress.port}?pkt_size=200`,
+        `rtp://127.0.0.1:${outAddress.port}?pkt_size=172`,
       ],
       { stdio: ["pipe", "ignore", "pipe"] },
     );
@@ -350,7 +354,7 @@ export class TuyaHapTalkback {
     if (this.stopped) return;
     this.stopped = true;
     this.notice(
-      `Tuya return audio summary received=${this.receivedPackets} decoded=${this.decoderOutputPackets} forwarded=${this.forwardedPackets} dropped=${this.inboundDropped + this.outboundDropped}${this.decoderExitCode === undefined ? "" : ` decoderExit=${this.decoderExitCode}`}`,
+      `Tuya return audio summary received=${this.receivedPackets} decoded=${this.decoderOutputPackets} active=${this.activeAudioPackets} forwarded=${this.forwardedPackets} dropped=${this.inboundDropped + this.outboundDropped}${this.decoderExitCode === undefined ? "" : ` decoderExit=${this.decoderExitCode}`}`,
     );
     this.inboundQueue = [];
     this.outboundQueue = [];
@@ -369,6 +373,18 @@ export class TuyaHapTalkback {
     } catch {}
     void this.peer?.close();
   }
+}
+
+function hasAudibleMuLawSamples(packet: Buffer): boolean {
+  if (packet.length <= 12) return false;
+  const cc = packet[0] & 0x0f;
+  const headerLen = 12 + cc * 4;
+  if (packet.length <= headerLen) return false;
+  for (let i = headerLen; i < packet.length; i++) {
+    const sample = packet[i];
+    if (sample !== 0xff && sample !== 0x7f) return true;
+  }
+  return false;
 }
 
 export function createTalkbackSession(

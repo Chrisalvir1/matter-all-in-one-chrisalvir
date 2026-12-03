@@ -1,6 +1,6 @@
-# Matter All-in-One Chrisalvir — v2.3.32
+# Matter All-in-One Chrisalvir — v2.3.33
 
-> **2.3.32 · 3 de diciembre de 2026.** Corrige `scripts/verify-runtime.mjs` en CI/Docker tras el retiro de `@scrypted/client`, manteniendo HomeKit 4K `0.8.1`, `werift 0.29.3` y `0` vulnerabilidades en producción. [Cambios](matter-all-in-one-addon/CHANGELOG.md) · [Notas](docs/RELEASE_NOTES_2.3.28.md) · [Versiones](docs/RELEASES.md).
+> **2.3.33 · 3 de diciembre de 2026.** Ajusta Talkback Tuya a PCMU de 20 ms exactos (`pkt_size=172`) con diagnóstico SDP/`outbound-rtp`, añade `POST /api/custom/camera-speak/:entityId` para pruebas de tono y TTS en automatizaciones, y reduce falsos disparos de movimiento en cámaras Omni. [Cambios](matter-all-in-one-addon/CHANGELOG.md) · [Notas](docs/RELEASE_NOTES_2.3.28.md) · [Versiones](docs/RELEASES.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="Matter All In One Logo" width="300" />
@@ -10,7 +10,7 @@
 
 **Un solo proyecto para integrar dispositivos de Home Assistant en Matter y cámaras en Apple Casa.**
 
-**Versión 2.3.32** · **Contrato WebSocket probado con Home Assistant 2026.11.2** · **Matter 1.6.1** · **HomeKit HAP / HKSV**
+**Versión 2.3.33** · **Contrato WebSocket probado con Home Assistant 2026.11.2** · **Matter 1.6.1** · **HomeKit HAP / HKSV**
 
 </div>
 
