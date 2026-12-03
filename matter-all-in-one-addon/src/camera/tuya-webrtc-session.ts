@@ -110,6 +110,7 @@ export class TuyaWebRtcSession extends EventEmitter {
         void this.close();
       });
       this.pc = new RTCPeerConnection({
+        dtls: { protocolVersions: ["1.2"] },
         iceServers: this.bundle.iceServers
           .filter((s) =>
             (typeof s.urls === "string" ? [s.urls] : s.urls).some((u) =>

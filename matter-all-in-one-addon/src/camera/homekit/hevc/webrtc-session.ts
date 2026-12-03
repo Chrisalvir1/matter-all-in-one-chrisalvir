@@ -4,6 +4,7 @@ import {
   MediaStreamTrack,
   RTCPeerConnection,
   RTCRtpCodecParameters,
+  RtpHeader,
   RtpPacket,
 } from "werift";
 import {
@@ -17,7 +18,11 @@ import {
   type SecureVideoVideoTier,
 } from "./types.js";
 import { SecureVideoSFrame } from "./sframe.js";
-import { HevcAccessUnitAssembler, SFrameRtpPacketizer } from "./sframe-rtp.js";
+import {
+  HevcAccessUnitAssembler,
+  SFrameRtpDepacketizer,
+  SFrameRtpPacketizer,
+} from "./sframe-rtp.js";
 import { resolveFfmpegPath } from "../ffmpeg-helper.js";
 import { sanitizeDiagnosticText } from "../live-view-telemetry.js";
 import { AudioStreamingCodecType } from "@homebridge/hap-nodejs";
@@ -63,6 +68,10 @@ interface ActiveWebRtcSession {
   startedAt: number;
   rtcpPackets: number;
   talkback?: TuyaHapTalkback;
+  videoTransceiver?: any;
+  audioTransceiver?: any;
+  microphoneDepacketizer?: SFrameRtpDepacketizer;
+  subscribedTracks?: WeakSet<object>;
 }
 
 export class WebRtcSessionManager implements WebRTCStreamingDelegate {
@@ -92,6 +101,7 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
     const twoWayAudio = hasTwoWayAudio(this.streamSource);
     const hasAudio = this.capabilities.hasAudio || twoWayAudio;
     const pc = new RTCPeerConnection({
+      dtls: { protocolVersions: ["1.2"] },
       codecs: {
         video: [hevcCodec],
         audio: hasAudio
@@ -112,9 +122,10 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
     const atrack = hasAudio
       ? new MediaStreamTrack({ kind: "audio" })
       : undefined;
-    const videoSender = pc.addTransceiver(vtrack, {
+    const videoTransceiver = pc.addTransceiver(vtrack, {
       direction: "sendonly",
-    }).sender;
+    });
+    const videoSender = videoTransceiver.sender;
     const audioTransceiver = atrack
       ? pc.addTransceiver(atrack, {
           direction: twoWayAudio ? "sendrecv" : "sendonly",
@@ -156,15 +167,11 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
       comfort_pt: 13,
       comfortNoiseEnabled: false,
     });
-    if (talkback && audioTransceiver?.receiver?.track) {
-      audioTransceiver.receiver.track.onReceiveRtp.subscribe((packet) => {
-        if (!session.closed) {
-          talkback.pushRtp(packet.serialize());
-        }
-      });
-    }
-
     const sframe = new SecureVideoSFrame(true);
+    const microphoneDepacketizer = talkback
+      ? new SFrameRtpDepacketizer()
+      : undefined;
+    const subscribedTracks = new WeakSet<object>();
     const session: ActiveWebRtcSession = {
       sessionIdentifier: request.sessionIdentifier,
       pc,
@@ -178,7 +185,56 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
       startedAt: Date.now(),
       rtcpPackets: 0,
       talkback,
+      videoTransceiver,
+      audioTransceiver,
+      microphoneDepacketizer,
+      subscribedTracks,
     };
+
+    const subscribeMicrophoneTrack = (track: any) => {
+      if (
+        !track ||
+        !talkback ||
+        !microphoneDepacketizer ||
+        subscribedTracks.has(track)
+      ) {
+        return;
+      }
+      subscribedTracks.add(track);
+      track.onReceiveRtp?.subscribe((packet: RtpPacket) => {
+        if (session.closed) return;
+        try {
+          const frame = microphoneDepacketizer.push(packet);
+          if (!frame) return;
+          const decrypted = session.sframe.unprotectAudioFrame(
+            packet.header.ssrc,
+            frame,
+          );
+          if (!decrypted) return;
+          const plainRtp = new RtpPacket(
+            new RtpHeader({
+              ...packet.header,
+              payloadType: AUDIO_PAYLOAD_TYPE,
+            }),
+            decrypted,
+          ).serialize();
+          talkback.pushRtp(plainRtp);
+        } catch (err) {
+          this.platform?.log?.debug?.(
+            `[WebRTC][${this.entityId}] Microphone SFrame packet dropped: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      });
+    };
+
+    if (talkback) {
+      subscribeMicrophoneTrack(audioTransceiver?.receiver?.track);
+      pc.onTrack.subscribe((track: any) => {
+        if (track?.kind === "audio") {
+          subscribeMicrophoneTrack(track);
+        }
+      });
+    }
     const observeRtcp = () => {
       if (session.closed || !session.mediaStarted) return;
       session.rtcpPackets++;
@@ -240,6 +296,7 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
       type: "answer",
       sdp: request.sdpAnswer,
     } as any);
+    this.ensureBackchannelReceiving(session);
     session.answered = true;
     this.platform?.log?.debug?.(
       `[WebRTC][${this.entityId}] Applied remote SDP answer for session ${request.sessionIdentifier.slice(0, 8)}`,
@@ -273,10 +330,41 @@ export class WebRtcSessionManager implements WebRTCStreamingDelegate {
     } as any);
     const answer = await session.pc.createAnswer();
     await session.pc.setLocalDescription(answer);
+    this.ensureBackchannelReceiving(session);
     return {
       sdpAnswer:
         (session.pc.localDescription as any)?.sdp ?? (answer as any).sdp,
     };
+  }
+
+  private ensureBackchannelReceiving(session: ActiveWebRtcSession): void {
+    if (!session.talkback || !session.audioTransceiver) return;
+    if (session.audioTransceiver.currentDirection === "sendonly") {
+      session.audioTransceiver.setCurrentDirection?.("sendrecv");
+    }
+    const audioReceiver = session.audioTransceiver.receiver;
+    const videoReceiver = session.videoTransceiver?.receiver;
+    const audioCodecs = audioReceiver?.codecs;
+    const opusCodec =
+      audioCodecs?.[AUDIO_PAYLOAD_TYPE] ??
+      Object.values(audioCodecs ?? {}).find(
+        (c: any) =>
+          c &&
+          !String(c.name || "")
+            .toLowerCase()
+            .includes("rtx"),
+      );
+    if (audioCodecs && opusCodec) {
+      const videoPts = new Set<number>([
+        VIDEO_PAYLOAD_TYPE,
+        ...Object.keys(videoReceiver?.codecs ?? {}).map(Number),
+      ]);
+      for (let pt = 96; pt <= 127; pt++) {
+        if (!videoPts.has(pt) && !audioCodecs[pt]) {
+          audioCodecs[pt] = opusCodec;
+        }
+      }
+    }
   }
 
   public async handleUpdateSession(

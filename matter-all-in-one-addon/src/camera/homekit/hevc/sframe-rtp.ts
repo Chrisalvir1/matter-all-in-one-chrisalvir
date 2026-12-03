@@ -193,3 +193,46 @@ export class SFrameRtpPacketizer {
     return packets;
   }
 }
+
+export class SFrameRtpDepacketizer {
+  private chunks: Buffer[] = [];
+  private timestamp?: number;
+  private active = false;
+
+  public push(packet: RtpPacket): Buffer | undefined {
+    const payload = packet.payload;
+    if (payload.length < 2) {
+      this.reset();
+      return undefined;
+    }
+    const descriptor = payload[0];
+    const isStart = (descriptor & DESCRIPTOR_START) !== 0;
+    const isEnd = (descriptor & DESCRIPTOR_END) !== 0;
+    const data = payload.subarray(1);
+
+    if (isStart) {
+      this.chunks = [data];
+      this.timestamp = packet.header.timestamp;
+      this.active = true;
+    } else if (this.active && this.timestamp === packet.header.timestamp) {
+      this.chunks.push(data);
+    } else {
+      this.reset();
+      return undefined;
+    }
+
+    if (!isEnd) {
+      return undefined;
+    }
+
+    const assembled = Buffer.concat(this.chunks);
+    this.reset();
+    return assembled.length > 0 ? assembled : undefined;
+  }
+
+  private reset(): void {
+    this.chunks = [];
+    this.timestamp = undefined;
+    this.active = false;
+  }
+}

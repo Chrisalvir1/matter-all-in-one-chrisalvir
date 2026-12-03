@@ -304,6 +304,7 @@ export class CameraWebRtcAdapter {
     const hasAudio = Boolean(this.capabilities.hasAudio);
 
     const pc = new RTCPeerConnection({
+      dtls: { protocolVersions: ["1.2"] },
       iceServers: [],
       codecs: {
         video: [

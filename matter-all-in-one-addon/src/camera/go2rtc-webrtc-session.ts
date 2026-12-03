@@ -29,6 +29,7 @@ export class Go2rtcWebRtcSession extends EventEmitter {
     }
 
     const pc = new RTCPeerConnection({
+      dtls: { protocolVersions: ["1.2"] },
       codecs: {
         audio: [
           new RTCRtpCodecParameters({

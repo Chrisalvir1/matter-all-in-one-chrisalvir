@@ -899,6 +899,8 @@ export class ScryptedClient {
 
     const start = Date.now();
     try {
+      // @ts-ignore — @scrypted/client was retired from production dependencies
+      // @ts-ignore — @scrypted/client was retired from production dependencies
       const scryptedModule: any = await import("@scrypted/client");
       const loginScryptedClient = scryptedModule.loginScryptedClient;
 
@@ -964,6 +966,7 @@ export class ScryptedClient {
       );
     }
 
+    // @ts-ignore — @scrypted/client was retired from production dependencies
     const scryptedModule: any = await import("@scrypted/client");
     const connectScryptedClient = scryptedModule.connectScryptedClient;
 

@@ -80,7 +80,7 @@ export interface HassDevice {
   serial_number: string | null;                           // Serial number of the device
   sw_version: string | null;                              // Software version
   via_device_id: DeviceId | null;                         // Device ID of the parent device (if applicable)
-}
+};
 
 /**
  * Interface representing a Home Assistant entity.
@@ -108,7 +108,7 @@ export interface HassEntity {
   platform: string;                                           // Platform or integration the entity belongs to (e.g., "shelly")
   translation_key: string | null;                             // Translation key for the entity (used for localization)
   unique_id: string;                                          // Unique ID of the entity
-}
+};
 
 /**
  * Interface representing a Home Assistant label.

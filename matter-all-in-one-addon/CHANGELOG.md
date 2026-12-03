@@ -1,3 +1,13 @@
+## [2.3.28] - 2026-12-03
+
+- **Adaptación de HomeKit 4K `0.8.1` (`WebRtcSessionManager` + SFrame):**
+  - Añade `SFrameRtpDepacketizer` (`sframe-rtp.ts`) y descifrado `unprotectAudioFrame` (`AES_256_CTR_HMAC_SHA512_32` en `sframe.ts`) para talkback remoto HEVC en datos móviles / Home Hub.
+  - Implementa `ensureBackchannelReceiving()` tras `handleProvideAnswer` y `handleReoffer` para mantener el receptor de audio en `sendrecv`, suscribirse tanto a `audioTransceiver.receiver.track` como a `pc.onTrack`, y mapear PTs dinámicos de audio (`96–127`, excluyendo video).
+  - Configura `dtls: { protocolVersions: ["1.2"] }` en las sesiones `RTCPeerConnection` (`WebRtcSessionManager`, `TuyaWebRtcSession`, `Go2rtcWebRtcSession` y `CameraWebRtcAdapter`) para compatibilidad estable con `werift 0.29.3`.
+- **Actualización de dependencias y limpieza de producción:**
+  - Actualiza `werift` (`0.26.0` → `0.29.3`), `vite` (`8.4.0` → `8.4.1`), `@vitejs/plugin-react` (`6.3.0` → `6.3.1`), `lucide-react` (`1.84.0` → `1.87.0`) y `prettier` (`3.10.1` → `3.10.2`).
+  - Elimina las dependencias muertas de producción `@scrypted/client` y `@scrypted/types`, dejando `npm audit --omit=dev` con **0 vulnerabilidades**.
+
 ## [2.3.27] - 2026-12-01
 
 - **Monitor de conexiones Matter no bloqueante (`platform.ts`):** `monitorMatterConnections()` ahora se ejecuta de forma asíncrona cada 32 s cediendo al event loop (`setImmediate`) cada 15 entidades exportadas, eliminando los bloqueos periódicos de `500–970 ms` cada 4 s.

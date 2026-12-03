@@ -4,6 +4,7 @@ import {
   createHmac,
   hkdfSync,
   randomBytes,
+  timingSafeEqual,
 } from "node:crypto";
 import type { SFrameKeyData } from "./types.js";
 
@@ -215,6 +216,46 @@ export function seal(
   return Buffer.concat([header, ct, tag]);
 }
 
+export function open(
+  keys: DerivedKeys,
+  suite: SFrameCipherSuite,
+  frame: Buffer,
+): Buffer {
+  const params = SUITES[suite];
+  const { header, ctr, offset } = decodeHeader(frame);
+  if (frame.length < offset + params.nt) {
+    throw new Error("Truncated SFrame payload");
+  }
+  const iv = nonce(keys.salt, ctr);
+  const ct = frame.subarray(offset, frame.length - params.nt);
+  const tag = frame.subarray(frame.length - params.nt);
+
+  if (params.aead === "gcm") {
+    const decipher = createDecipheriv(
+      keys.key.length === 32 ? "aes-256-gcm" : "aes-128-gcm",
+      keys.key,
+      iv,
+    );
+    decipher.setAAD(header);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ct), decipher.final()]);
+  }
+
+  const encKey = keys.key.subarray(0, params.nka);
+  const authKey = keys.key.subarray(params.nka);
+  const expectedTag = computeCtrTag(authKey, header, ct, iv, params);
+  if (expectedTag.length !== tag.length || !timingSafeEqual(expectedTag, tag)) {
+    throw new Error("Invalid SFrame authentication tag");
+  }
+  const counter = Buffer.concat([iv, Buffer.alloc(4)]);
+  const decipher = createDecipheriv(
+    encKey.length === 32 ? "aes-256-ctr" : "aes-128-ctr",
+    encKey,
+    counter,
+  );
+  return Buffer.concat([decipher.update(ct), decipher.final()]);
+}
+
 function computeCtrTag(
   authKey: Buffer,
   aad: Buffer,
@@ -268,6 +309,7 @@ export function decodeHeader(buffer: Buffer): {
 export class SecureVideoSFrame {
   public readonly senderKey?: SFrameKeyData;
   private readonly receiveKeys = new Map<bigint, Buffer>();
+  private readonly receiveAudioStreams = new Map<string, DerivedKeys>();
 
   constructor(private enabled: boolean) {
     if (enabled) {
@@ -288,14 +330,43 @@ export class SecureVideoSFrame {
 
   public addReceiveKeys(keys: SFrameKeyData[]): void {
     for (const { kid, key } of keys) {
-      this.receiveKeys.set(kid, key);
+      this.receiveKeys.set(kid, Buffer.from(key));
     }
   }
 
   public removeReceiveKeys(kids: bigint[]): void {
     for (const kid of kids) {
+      this.receiveKeys.get(kid)?.fill(0);
       this.receiveKeys.delete(kid);
+      for (const key of this.receiveAudioStreams.keys()) {
+        if (key.startsWith(`${kid}:`)) {
+          this.receiveAudioStreams.delete(key);
+        }
+      }
     }
+  }
+
+  public unprotectAudioFrame(ssrc: number, frame: Buffer): Buffer | undefined {
+    if (!this.enabled) {
+      return frame;
+    }
+    const { kid } = decodeHeader(frame);
+    const cacheKey = `${kid}:${ssrc >>> 0}`;
+    let derived = this.receiveAudioStreams.get(cacheKey);
+    if (!derived) {
+      const baseKey = this.receiveKeys.get(kid);
+      if (!baseKey) {
+        return undefined;
+      }
+      const streamKey = deriveStreamBaseKey(baseKey, ssrc);
+      try {
+        derived = deriveKeys(streamKey, kid, AUDIO_SUITE);
+      } finally {
+        streamKey.fill(0);
+      }
+      this.receiveAudioStreams.set(cacheKey, derived);
+    }
+    return open(derived, AUDIO_SUITE, frame);
   }
 
   private stream(ssrc: number, suite: SFrameCipherSuite): SFrameStream {

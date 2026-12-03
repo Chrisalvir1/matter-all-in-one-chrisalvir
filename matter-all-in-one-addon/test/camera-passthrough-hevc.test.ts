@@ -459,6 +459,36 @@ describe("Apple Home / HAP Passthrough and HEVC Exclusivity", () => {
     expect(protectedFrame.length).toBeGreaterThan(plaintext.length);
   });
 
+  it("SFrame audio depacketize + unprotectAudioFrame decrypts remote HomeKit microphone audio", async () => {
+    const { SFrameRtpDepacketizer, SFrameRtpPacketizer } =
+      await import("../src/camera/homekit/hevc/sframe-rtp.js");
+    const sender = new SecureVideoSFrame(true);
+    const receiver = new SecureVideoSFrame(true);
+    receiver.addReceiveKeys([sender.senderKey!]);
+
+    const ssrc = 0x12345678;
+    const audioStream = sender.audioStream(ssrc);
+    const plaintext = Buffer.from("OPUS-MICROPHONE-FRAME-DATA-20MS");
+    const encrypted = audioStream.protectFrame(plaintext);
+
+    const packetizer = new SFrameRtpPacketizer({
+      ssrc,
+      payloadType: 97,
+      maxPayload: 20,
+    });
+    const packets = packetizer.packetize(encrypted, 48000, true);
+    expect(packets.length).toBeGreaterThan(1);
+
+    const depacketizer = new SFrameRtpDepacketizer();
+    let reassembled: Buffer | undefined;
+    for (const pkt of packets) {
+      reassembled = depacketizer.push(pkt);
+    }
+    expect(reassembled).toBeDefined();
+    const decrypted = receiver.unprotectAudioFrame(ssrc, reassembled!);
+    expect(decrypted).toEqual(plaintext);
+  });
+
   it("prepends prft (Producer Reference Time) atom for tvOS 27 fMP4 compliance", () => {
     // tfhd box
     const tfhd = Buffer.alloc(16);
