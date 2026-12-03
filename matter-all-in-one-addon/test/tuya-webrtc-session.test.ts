@@ -127,6 +127,51 @@ describe("Tuya WebRTC signaling", () => {
       JSON.parse(client.publishAsync.mock.calls.at(-1)[1]).data.header.type,
     ).toBe("disconnect");
   });
+  it("keeps negotiating when one remote ICE candidate is rejected", async () => {
+    const client = broker();
+    const session = new TuyaWebRtcSession(bundle);
+    const failure = vi.fn();
+    session.on("failure", failure);
+    await session.start();
+    try {
+      const offer = JSON.parse(client.publishAsync.mock.calls[0][1]);
+      function message(type: string, msg: object) {
+        client.emit(
+          "message",
+          "topic",
+          Buffer.from(
+            JSON.stringify({
+              data: { header: { ...offer.data.header, type }, msg },
+            }),
+          ),
+        );
+      }
+      const rejected = "candidate:1 1 udp 1 192.0.2.1 5000 typ host";
+      const accepted = "candidate:2 1 udp 1 192.0.2.2 5001 typ host";
+      f.pc.addIceCandidate.mockRejectedValueOnce(new Error("OperationError"));
+      message("candidate", { candidate: "a=" + rejected });
+      message("answer", { sdp: "answer" });
+      await vi.waitFor(() =>
+        expect(f.pc.addIceCandidate).toHaveBeenCalledWith({
+          candidate: rejected,
+          sdpMLineIndex: 0,
+        }),
+      );
+      message("candidate", { candidate: "a=end-of-candidates" });
+      message("candidate", { candidate: accepted });
+      await vi.waitFor(() =>
+        expect(f.pc.addIceCandidate).toHaveBeenCalledWith({
+          candidate: accepted,
+          sdpMLineIndex: 0,
+        }),
+      );
+      expect(f.pc.addIceCandidate).toHaveBeenCalledTimes(2);
+      expect(failure).not.toHaveBeenCalled();
+      expect(client.end).not.toHaveBeenCalled();
+    } finally {
+      await session.close();
+    }
+  });
   it("refuses to promise return audio without the actual capability", async () => {
     const session = new TuyaWebRtcSession({
       ...bundle,

@@ -1,3 +1,7 @@
+## [2.3.31] - 2026-12-03
+
+- Mantiene abierta la negociación del altavoz Tuya cuando WebRTC rechaza un candidato ICE. Usa el índice de la pista de audio y deja que la conexión pruebe los candidatos restantes.
+
 ## [2.3.30] - 2026-12-03
 
 - Corrige el cierre y la recuperación de las sesiones de audio bidireccional Tuya usadas desde Apple Casa. Los registros indican en qué etapa falla la conexión sin exponer credenciales.

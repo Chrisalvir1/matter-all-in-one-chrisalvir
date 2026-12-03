@@ -263,22 +263,29 @@ export class TuyaWebRtcSession extends EventEmitter {
       if (this.stopped) return;
       this.remoteReady = true;
       for (const candidate of this.remoteCandidates.splice(0))
-        await this.pc.addIceCandidate({
-          candidate,
-          sdpMid: "0",
-          sdpMLineIndex: 0,
-        });
+        await this.addRemoteCandidate(candidate);
     } else if (type === "candidate" && typeof msg.candidate === "string") {
-      const candidate = msg.candidate.replace(/^a=/, "");
-      if (this.remoteReady)
-        await this.pc.addIceCandidate({
-          candidate,
-          sdpMid: "0",
-          sdpMLineIndex: 0,
-        });
+      const candidate = msg.candidate.trim().replace(/^a=/, "");
+      if (!candidate.startsWith("candidate:")) return;
+      if (this.remoteReady) await this.addRemoteCandidate(candidate);
       else this.remoteCandidates.push(candidate);
     } else if (type === "disconnect") await this.close();
   }
+
+  private async addRemoteCandidate(candidate: string): Promise<void> {
+    if (!this.pc || this.stopped) return;
+    try {
+      // Tuya supplies a candidate line without a MID. The first m-line is
+      // the audio transceiver we offered. Let werift resolve its actual MID.
+      await this.pc.addIceCandidate({ candidate, sdpMLineIndex: 0 });
+    } catch {
+      // A rejected trickle candidate does not invalidate the SDP or the
+      // remaining ICE routes. The negotiation timeout handles exhaustion.
+      if (!this.stopped)
+        this.emit("diagnostic", { stage: "ice-candidate-rejected" });
+    }
+  }
+
   sendAudioRtp(packet: Buffer): boolean {
     if (
       !this.stopped &&
