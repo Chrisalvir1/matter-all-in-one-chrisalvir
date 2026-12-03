@@ -1,3 +1,7 @@
+## [2.3.30] - 2026-12-03
+
+- Corrige el cierre y la recuperación de las sesiones de audio bidireccional Tuya usadas desde Apple Casa. Los registros indican en qué etapa falla la conexión sin exponer credenciales.
+
 ## [2.3.29] - 2026-12-03
 
 - **Fix CI runtime check (`scripts/verify-runtime.mjs`):** elimina `@scrypted/client` de la verificación de módulos en el contenedor Docker tras su retiro en `v2.3.28`.
