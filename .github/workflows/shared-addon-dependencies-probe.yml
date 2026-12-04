@@ -50,7 +50,7 @@ jobs:
           npm test
           npm audit --audit-level=high
           npm ls matterbridge werift ws --all
-          node -e 'const l=require("./package-lock.json");for(const n of ["werift","ws"]){const k=Object.keys(l.packages).filter(k=>k.endsWith("/"+n));if(k.length!==1||k[0]!=="node_modules/"+n)throw Error("Duplicate "+n+": "+k);console.log("SINGLE_LOCK_ENTRY",n,l.packages[k[0]].version)}'
+          node -e 'const l=require("./package-lock.json");for(const n of ["werift","ws"]){const k=Object.keys(l.packages).filter(k=>k==="node_modules/"+n||k.endsWith("/node_modules/"+n));if(k.length!==1||k[0]!=="node_modules/"+n)throw Error("Duplicate "+n+": "+k);console.log("SINGLE_LOCK_ENTRY",n,l.packages[k[0]].version)}'
           # Use a runtime-specific manifest so installing this package into an external
           # Matterbridge host still uses its peer, not a second Matterbridge installation.
           node --input-type=commonjs <<'JS'
