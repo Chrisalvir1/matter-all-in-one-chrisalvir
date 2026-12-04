@@ -1,0 +1,86 @@
+name: Matterbridge 3.11.6 and dependency layout audit
+on:
+  push:
+    branches: [experiment/matterbridge-3.11.6]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: matter-all-in-one-addon
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Verify exact stable release on npm
+        run: |
+          set -euo pipefail
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          test "$(npm view matterbridge@3.11.6 version)" = 3.11.6
+          npm view @matterbridge/core@3.11.6 dependencies --json
+          npm view matterbridge dist-tags --json
+      - name: Install and validate upstream-compatible upgrade
+        run: |
+          set -euo pipefail
+          npm pkg set 'peerDependencies.matterbridge=>=3.11.6' 'devDependencies.matterbridge=3.11.6'
+          npm install --package-lock-only --legacy-peer-deps --no-fund --no-audit
+          sed -i 's/matterbridge@3\.11\.5/matterbridge@3.11.6/g' Dockerfile
+          npm ci --legacy-peer-deps --no-fund --no-audit
+          npm run check:toolchain
+          npm run typecheck
+          npm run lint
+          npm run build
+          npm test
+          npm audit --omit=dev
+          npm audit --audit-level=high
+          npm ls matterbridge @matterbridge/core @matter/main werift ws --all
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            echo MATTER_UPGRADE_DIFF_BEGIN
+            git diff --no-color -- package.json package-lock.json Dockerfile
+            echo MATTER_UPGRADE_DIFF_END
+          fi
+          docker build --tag matter-upgrade:ci .
+          docker run --rm --network none --entrypoint node matter-upgrade:ci scripts/verify-runtime.mjs
+          docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg matter-upgrade:ci -version
+          docker run --rm --network none --entrypoint ffprobe matter-upgrade:ci -version
+          docker image inspect matter-upgrade:ci --format 'BASELINE_IMAGE_BYTES={{.Size}}'
+          docker run --rm --network none --entrypoint sh matter-upgrade:ci -c 'du -sk /app/node_modules /usr/local/lib/node_modules/matterbridge; npm ls -g werift --all; npm ls werift --all'
+      - name: Test optional single dependency tree with exact scoped Werift override
+        run: |
+          set -euo pipefail
+          node --input-type=commonjs <<'JS'
+          const fs=require('node:fs');
+          const p=JSON.parse(fs.readFileSync('package.json'));
+          p.dependencies.matterbridge='3.11.6';
+          delete p.devDependencies.matterbridge;
+          delete p.peerDependencies.matterbridge;
+          p.overrides['@matterbridge/core']={werift:'0.29.3'};
+          fs.writeFileSync('package.json',JSON.stringify(p,null,2)+String.fromCharCode(10));
+          JS
+          npm install --package-lock-only --legacy-peer-deps --no-fund --no-audit
+          npm ci --legacy-peer-deps --no-fund --no-audit
+          npm run typecheck
+          npm run build
+          npm test
+          npm audit --audit-level=high
+          npm ls matterbridge werift --all
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { createRequire } from 'node:module';
+          import { realpathSync } from 'node:fs';
+          const req=createRequire(import.meta.url);
+          const core=createRequire(req.resolve('@matterbridge/core'));
+          assert.equal(realpathSync(req.resolve('werift')),realpathSync(core.resolve('werift')));
+          console.log('WERIFT_SINGLE_RESOLUTION_OK');
+          JS
+          echo 'Candidate layout only; production peer dependency and runtime layout are unchanged.'
