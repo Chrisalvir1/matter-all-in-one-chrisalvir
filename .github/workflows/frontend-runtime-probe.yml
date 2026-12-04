@@ -1,0 +1,67 @@
+name: MIAO frontend-only build dependencies
+on:
+  push:
+    branches: [experiment/miao-frontend-runtime]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: matter-all-in-one-addon
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - name: Move only compiled frontend libraries to devDependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          node --input-type=commonjs <<'JS'
+          const fs=require("node:fs");
+          const assert=require("node:assert/strict");
+          const p=require("./package.json");
+          for (const n of ["react","react-dom","lucide-react"]) {
+            assert.ok(p.dependencies[n]);
+            p.devDependencies[n]=p.dependencies[n];
+            delete p.dependencies[n];
+          }
+          fs.writeFileSync("package.json",JSON.stringify(p,null,2)+String.fromCharCode(10));
+          JS
+          npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-fund --no-audit
+          node scripts/sync-runtime-lock.mjs
+          npm ci --legacy-peer-deps --no-fund --no-audit
+          npm run check:toolchain
+          npm run typecheck
+          npm run lint
+          npm run build
+          npm test
+          npm audit --omit=dev
+          docker build -t miao-frontend-slim:ci .
+          docker image inspect miao-frontend-slim:ci --format 'FRONTEND_SLIM_IMAGE_BYTES={{.Size}}'
+          docker run --rm --network none --entrypoint node miao-frontend-slim:ci scripts/verify-runtime.mjs
+          docker run --rm --network none --entrypoint sh miao-frontend-slim:ci -ec '
+            for n in react react-dom lucide-react; do
+              test ! -e "/app/node_modules/$n"
+            done
+            test -d /app/dist
+            find /app/dist -name index.html -print
+            node --input-type=module -e "await import(\"./dist/index.js\"); console.log(\"ADDON_ENTRY_IMPORT_OK\")"
+            /usr/local/bin/ffmpeg -version
+            ffprobe -version
+          '
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            echo FRONTEND_DIFF_BEGIN
+            git diff --no-color -- package.json package-lock.json runtime-package.json runtime-package-lock.json
+            echo FRONTEND_DIFF_END
+          fi
