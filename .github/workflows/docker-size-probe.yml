@@ -1,0 +1,86 @@
+name: MIAO Docker size and media isolation
+on:
+  push:
+    branches: [experiment/miao-docker-size]
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: matter-all-in-one-addon
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Baseline image and storage inventory
+        run: |
+          set -euo pipefail
+          docker build --tag miao-base:ci .
+          docker image inspect miao-base:ci --format 'BASE_IMAGE_BYTES={{.Size}}'
+          docker history --no-trunc miao-base:ci
+          docker run --rm --network none --entrypoint sh miao-base:ci -c 'du -sk /app/* /root/.npm /usr/local/lib/node_modules/* /usr/lib /usr/local/bin/* 2>/dev/null | sort -nr | head -40; command -v ffmpeg; command -v ffprobe; ls -l /usr/bin/ffmpeg /usr/bin/ffprobe /usr/local/bin/ffmpeg /usr/local/bin/ffprobe || true; apk info -s ffmpeg; /usr/local/bin/ffmpeg -version; ffprobe -version'
+      - name: Remove npm cache from final layers only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('Dockerfile')
+          s=p.read_text()
+          # Keep the pinned executable and all dependencies. Direct caches to a disposable path and remove within the same layer.
+          old='RUN npm install --global npm@12.2.3 --no-fund --no-audit'
+          assert s.count(old)==2
+          s=s.replace(old,old+' --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache')
+          old='RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit'
+          assert s.count(old)==1
+          s=s.replace(old,old+' --cache /tmp/miao-npm-cache')
+          old='throw new Error(\'Matter behavior exports missing\')"'
+          assert s.count(old)==1
+          s=s.replace(old,old+' '+chr(92)+'\n  && rm -rf /tmp/miao-npm-cache')
+          p.write_text(s)
+          PY
+          docker build --tag miao-cache:ci .
+          docker run --rm --network none --entrypoint node miao-cache:ci scripts/verify-runtime.mjs
+          docker image inspect miao-cache:ci --format 'CACHE_IMAGE_BYTES={{.Size}}'
+          docker run --rm --network none --entrypoint sh miao-cache:ci -c 'test ! -d /tmp/miao-npm-cache; du -sk /app/node_modules; ffprobe -version; /usr/local/bin/ffmpeg -version'
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            echo CACHE_DIFF_BEGIN
+            git diff --no-color -- Dockerfile
+            echo CACHE_DIFF_END
+          fi
+      - name: Probe removal of redundant Alpine FFmpeg installation (experimental)
+        run: |
+          set -euo pipefail
+          sed -i 's/apk add --no-cache curl jq ffmpeg;/apk add --no-cache curl jq;/' Dockerfile
+          docker build --tag miao-media:ci .
+          docker run --rm --network none --entrypoint node miao-media:ci scripts/verify-runtime.mjs
+          # Both media programs must still be available. Preserve capabilities and actual tiny encode/decode.
+          for image in miao-cache:ci miao-media:ci; do
+            docker run --rm --network none --entrypoint sh "$image" -ec '
+              command -v ffprobe
+              /usr/local/bin/ffmpeg -version
+              ffprobe -version
+              /usr/local/bin/ffmpeg -hide_banner -encoders 2>&1 | grep -E "libx264|libx265|aac|libopus"
+              /usr/local/bin/ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=64x64:rate=5 -t 1 -c:v libx264 -threads 1 /tmp/h264.mp4
+              /usr/local/bin/ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=64x64:rate=5 -t 1 -c:v libx265 -threads 1 -x265-params pools=1:frame-threads=1 -tag:v hvc1 /tmp/hevc.mp4
+              /usr/local/bin/ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 1 -c:a aac /tmp/aac.m4a
+              /usr/local/bin/ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 1 -c:a libopus /tmp/opus.ogg
+              for f in /tmp/h264.mp4 /tmp/hevc.mp4 /tmp/aac.m4a /tmp/opus.ogg; do
+                ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$f"
+                /usr/local/bin/ffmpeg -v error -i "$f" -f null -
+              done
+              /usr/local/bin/ffmpeg -hide_banner -protocols 2>&1 | grep -w srtp
+            '
+          done
+          docker image inspect miao-media:ci --format 'MEDIA_IMAGE_BYTES={{.Size}}'
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            echo MEDIA_DIFF_BEGIN
+            git diff --no-color -- Dockerfile
+            echo MEDIA_DIFF_END
+          fi
