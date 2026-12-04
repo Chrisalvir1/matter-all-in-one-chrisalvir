@@ -1,0 +1,66 @@
+name: Matter Node 26.14.0 compatibility (isolated)
+on:
+  push:
+    branches: [experiment/matter-node-26.14-es2026]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - name: Resolve and verify official multi-architecture image
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=node:26.14.0-alpine3.24
+          docker buildx imagetools inspect "$image" | tee "$RUNNER_TEMP/image-inspect.txt"
+          digest="$(awk '/^Digest:/{print $2;exit}' "$RUNNER_TEMP/image-inspect.txt")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker buildx imagetools inspect "$image@$digest" --raw > "$RUNNER_TEMP/image-index.json"
+          node -e 'const x=require(process.argv[1]); for(const arch of ["amd64","arm64"]) if(!x.manifests.some(m=>m.platform?.os==="linux"&&m.platform?.architecture===arch)) throw Error("Missing "+arch)' "$RUNNER_TEMP/image-index.json"
+          echo "VERIFIED_NODE_DIGEST=$digest"
+          export NEW_NODE_DIGEST="$digest"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          paths = ['.node-version','.nvmrc','matter-all-in-one-addon/.node-version','matter-all-in-one-addon/.nvmrc','matter-all-in-one-addon/package.json','matter-all-in-one-addon/package-lock.json','matter-all-in-one-addon/Dockerfile','matter-all-in-one-addon/build.yaml','.github/workflows/build.yml','.github/workflows/publish.yml','.github/workflows/publish-addon-image.yml']
+          for name in paths:
+              p=Path(name)
+              s=p.read_text()
+              s=s.replace('26.13.1','26.14.0').replace('sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5',os.environ['NEW_NODE_DIGEST'])
+              p.write_text(s)
+          PY
+      - name: Validate synchronized Node, ES2026, TypeScript, and container
+        run: |
+          set -euo pipefail
+          cd matter-all-in-one-addon
+          npm install --global npm@12.2.3 --no-fund --no-audit
+          npm ci --legacy-peer-deps --no-fund --no-audit
+          npm run check:toolchain
+          npm run typecheck
+          npm run lint
+          npm run build
+          npm run test
+          npm audit --omit=dev
+          docker build --tag matter-es2026-node:ci .
+          docker run --rm --network none --entrypoint node matter-es2026-node:ci scripts/verify-runtime.mjs
+          docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg matter-es2026-node:ci -version
+          docker run --rm --network none --entrypoint ffprobe matter-es2026-node:ci -version
+          cd ..
+          git diff --stat
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            echo MATTER_NODE_DIFF_BEGIN
+            git diff --no-color -- .node-version .nvmrc matter-all-in-one-addon/.node-version matter-all-in-one-addon/.nvmrc matter-all-in-one-addon/package.json matter-all-in-one-addon/package-lock.json matter-all-in-one-addon/Dockerfile matter-all-in-one-addon/build.yaml .github/workflows/build.yml .github/workflows/publish.yml .github/workflows/publish-addon-image.yml
+            echo MATTER_NODE_DIFF_END
+          fi
