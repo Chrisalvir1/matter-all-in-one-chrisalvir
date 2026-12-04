@@ -1,0 +1,17 @@
+{
+  "name": "miao-native-engine-laboratory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26.14.0 <27"
+  },
+  "dependencies": {
+    "@matter/main": "0.18.1",
+    "@matter/general": "0.18.1",
+    "@matter/nodejs": "0.18.1"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  }
+}
