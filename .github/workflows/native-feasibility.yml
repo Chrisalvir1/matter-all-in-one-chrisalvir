@@ -1,0 +1,100 @@
+name: MIAO Native isolated feasibility
+on:
+  push:
+    branches: [experiment/miao-native-foundation]
+  pull_request:
+    branches: [main]
+    paths: ['matter-all-in-one-addon/experiments/native/**', '.github/workflows/native-feasibility.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - name: Test identity inventory against synthetic fixtures
+        run: node --test matter-all-in-one-addon/experiments/native/identity-inventory.test.mjs
+      - name: Test direct Matter.js without Matterbridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          test "$(npm view @matter/main@0.18.1 version)" = 0.18.1
+          npm view @matter/main dist-tags --json
+          LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
+          trap 'rm -rf "$LAB"' EXIT
+          cp matter-all-in-one-addon/experiments/native/native-probe.mjs "$LAB/"
+          cd "$LAB"
+          printf '%s\n' '{"name":"miao-native-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1"}}' > package.json
+          npm install --ignore-scripts --no-fund
+          npm ci --ignore-scripts --no-fund
+          npm audit --audit-level=high
+          node -e 'const p=require("./package-lock.json").packages; if(Object.keys(p).some(k=>/node_modules\/(matterbridge|@matterbridge\/)/.test(k)))throw Error("Matterbridge in lab tree"); console.log("NATIVE_ONLY_PACKAGE_COUNT",Object.keys(p).length-1)'
+          mkdir "$LAB/storage"
+          export MATTER_PATH_ROOT="$LAB/storage" MATTER_STORAGE_PATH="$LAB/storage" MATTER_STORAGE_CLEAR=false
+          node native-probe.mjs | tee first.log
+          grep -q NATIVE_FIRST_ENDPOINT_IDS_OK first.log
+          node native-probe.mjs | tee second.log
+          grep -q NATIVE_RESTART_ENDPOINT_IDS_OK second.log
+  synthetic-commissioning:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Commission and reconnect a synthetic bridge inside an isolated Docker network
+        shell: bash
+        run: |
+          set -euo pipefail
+          LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
+          NET="miao-native-ci-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
+          cp matter-all-in-one-addon/experiments/native/native-commissioning.mjs "$LAB/"
+          printf '%s\n' '{"name":"miao-native-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'RUN npm install --ignore-scripts --no-fund --no-audit' 'COPY native-commissioning.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
+          docker build -t miao-native-commission:ci "$LAB"
+          docker network create --internal --ipv6 "$NET"
+          docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 miao-native-commission:ci sh -ec 'node native-commissioning.mjs && node native-commissioning.mjs' | tee "$LAB/results.log"
+          grep -q '^SYNTHETIC_COMMISSIONING_OK$' "$LAB/results.log"
+          grep -q '^SYNTHETIC_FABRIC_RESTART_OK$' "$LAB/results.log"
+  wrapper-migration:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Replace a commissioned Matterbridge endpoint with a native Matter.js endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
+          NET="miao-native-wrapper-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
+          cp matter-all-in-one-addon/experiments/native/wrapper-migration.mjs "$LAB/"
+          printf '%s\n' '{"name":"miao-wrapper-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1","matterbridge":"3.11.6"},"overrides":{"ws":"8.23.1","werift":"0.29.3"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'RUN npm install --ignore-scripts --no-fund --no-audit' 'COPY wrapper-migration.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
+          docker build -t miao-wrapper-migrate:ci "$LAB"
+          docker network create --internal --ipv6 "$NET"
+          docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 miao-wrapper-migrate:ci sh -ec 'node wrapper-migration.mjs legacy && rm -rf node_modules/matterbridge node_modules/@matterbridge && node wrapper-migration.mjs native' | tee "$LAB/results.log"
+          grep -q '^SYNTHETIC_LEGACY_COMMISSIONING_OK$' "$LAB/results.log"
+          grep -q '^SYNTHETIC_WRAPPER_MIGRATION_OK$' "$LAB/results.log"
