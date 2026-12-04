@@ -166,6 +166,18 @@ export class TuyaHapTalkback {
         this.flushOutboundQueue();
       }
     });
+    peer.on("diagnostic", (diag: Record<string, unknown>) => {
+      if (!diag) return;
+      if (diag.stage === "audio-answer" && !this.stopped) {
+        this.notice(
+          `Talk Tuya answer direction=${String(diag.direction ?? "unknown")} codecs=${Array.isArray(diag.codecs) ? diag.codecs.join(",") : "none"}`,
+        );
+      } else if (diag.stage === "outbound-stats") {
+        this.notice(
+          `Talk Tuya outbound packetsSent=${String(diag.packetsSent ?? 0)} bytesSent=${String(diag.bytesSent ?? 0)}`,
+        );
+      }
+    });
     const output = createSocket("udp4");
     this.output = output;
     output.on("error", () => this.close());
@@ -332,9 +344,16 @@ export class TuyaHapTalkback {
       timestamp === undefined || this.lastOutboundTimestamp === undefined
         ? 0
         : (timestamp - this.lastOutboundTimestamp) >>> 0;
-    const delayMs = timestampDelta
-      ? Math.max(10, Math.min(60, Math.round((timestampDelta / 8000) * 1000)))
-      : 0;
+    // Drain backlog faster than real-time so live packets switch to direct sendAudioRtp().
+    const delayMs =
+      this.outboundQueue.length > 4
+        ? 5
+        : timestampDelta
+          ? Math.max(
+              5,
+              Math.min(20, Math.round((timestampDelta / 8000) * 1000)),
+            )
+          : 0;
     const send = () => {
       this.outboundFlushTimer = undefined;
       if (this.stopped) return;

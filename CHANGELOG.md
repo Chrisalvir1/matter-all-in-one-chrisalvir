@@ -1,3 +1,8 @@
+## [2.3.34] - 2026-12-03
+
+- **Talkback Tuya (`tuya-hap-talkback.ts`):** corrige el cuello de botella en `flushOutboundQueue()` que descartaba paquetes en vivo cuando WebRTC terminaba de conectar, drenando la cola acumulada a `5 ms` para volver al envío RTP directo.
+- **Diagnóstico visible de negociación y envío:** registra en logs `Talk Tuya answer direction=... codecs=...` y `Talk Tuya outbound packetsSent=... bytesSent=...` al recibir la respuesta SDP y cerrar la sesión WebRTC.
+
 ## [2.3.33] - 2026-12-03
 
 - **Talkback Tuya (PCMU exacto a 20 ms + diagnóstico SDP/RTP):** ajusta la salida de FFmpeg a `pkt_size=172` (12 B de cabecera RTP + 160 muestras PCMU = 20 ms exactos), añade conteo de paquetes con audio real (`activeAudioPackets`), resumen no secreto de la respuesta SDP (`audio-answer`) y estadísticas `outbound-rtp` (`outbound-stats`) en `tuya-webrtc-session.ts`.
