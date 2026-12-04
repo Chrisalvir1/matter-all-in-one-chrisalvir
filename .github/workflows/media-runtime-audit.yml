@@ -1,0 +1,67 @@
+name: MIAO runtime footprint and media capability audit
+on:
+  push:
+    branches: [experiment/miao-media-runtime]
+permissions:
+  contents: read
+jobs:
+  audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: matter-all-in-one-addon
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Inspect largest runtime packages and FFmpeg capability differences
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t miao-footprint:ci .
+          docker run --rm --network none --entrypoint sh miao-footprint:ci -ec '
+            echo "PACKAGE_SIZE_KIB"
+            du -sk /app/node_modules/* /app/node_modules/@*/* | sort -nr | head -35
+            echo "MEDIA_BUILD_CONFIGS"
+            /usr/bin/ffmpeg -hide_banner -buildconf
+            /usr/local/bin/ffmpeg -hide_banner -buildconf
+            for executable in /usr/bin/ffmpeg /usr/local/bin/ffmpeg; do
+              echo "CAPABILITIES $executable"
+              "$executable" -hide_banner -encoders 2>&1 | grep -E "libx264|libx265|aac|libopus"
+              "$executable" -hide_banner -protocols 2>&1 | grep -E "srtp|rtp|udp|tcp|tls"
+              "$executable" -hide_banner -muxers 2>&1 | grep -E "mp4|rtp|adts"
+              "$executable" -hide_banner -h encoder=libfdk_aac 2>&1 | head -25
+            done
+            echo "REACT_RUNTIME_REFERENCES"
+            grep -rlE "from [\047\042](react|react-dom|lucide-react)" /app/dist --include="*.js" | head -20 || true
+          '
+      - name: Test Alpine-only media candidate without deploying
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint sh miao-footprint:ci -ec '
+            # Never remove the existing executable in production. Compare both in this disposable container.
+            for exe in /usr/local/bin/ffmpeg /usr/bin/ffmpeg; do
+              echo "MEDIA_TEST $exe"
+              "$exe" -hide_banner -loglevel error -f lavfi -i testsrc2=size=64x64:rate=5 -t 1 -c:v libx264 -threads 1 /tmp/avc.mp4
+              "$exe" -hide_banner -loglevel error -f lavfi -i testsrc2=size=64x64:rate=5 -t 1 -c:v libx265 -threads 1 -x265-params pools=1:frame-threads=1 -tag:v hvc1 /tmp/hevc.mp4
+              "$exe" -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 1 -c:a aac /tmp/aac.m4a
+              "$exe" -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=48000 -t 1 -c:a libopus /tmp/opus.ogg
+              for f in /tmp/avc.mp4 /tmp/hevc.mp4 /tmp/aac.m4a /tmp/opus.ogg; do
+                ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$f"
+                "$exe" -v error -i "$f" -f null -
+              done
+              rm -f /tmp/avc.mp4 /tmp/hevc.mp4 /tmp/aac.m4a /tmp/opus.ogg
+            done
+            for exe in /usr/local/bin/ffmpeg /usr/bin/ffmpeg; do
+              echo "AAC_ELD_TEST $exe"
+              "$exe" -hide_banner -loglevel error -f lavfi -i sine=frequency=440:sample_rate=24000 -t 1 -c:a libfdk_aac -profile:a aac_eld /tmp/eld.m4a
+              ffprobe -v error -show_entries stream=codec_name,profile,sample_rate -of json /tmp/eld.m4a
+              rm -f /tmp/eld.m4a
+            done
+          '
