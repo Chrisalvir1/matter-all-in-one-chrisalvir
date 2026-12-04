@@ -1,7 +1,6 @@
 {
   "compilerOptions": {
     "target": "ES2026",
-    "lib": ["ES2026"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "esModuleInterop": true,

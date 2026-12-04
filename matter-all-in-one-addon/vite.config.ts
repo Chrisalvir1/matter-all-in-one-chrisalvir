@@ -14,6 +14,8 @@ export default defineConfig({
     outDir: path.resolve(__dirname, "dist/frontend"),
     emptyOutDir: true,
     target: "es2026",
+    // Preserve the prior CSS target independently from JavaScript.
+    cssTarget: "esnext",
     rollupOptions: {
       input: path.resolve(__dirname, "src/frontend/index.html"),
     },
