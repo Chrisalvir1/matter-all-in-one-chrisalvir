@@ -1,0 +1,48 @@
+name: MIAO Native isolated feasibility
+on:
+  push:
+    branches: [experiment/miao-native-foundation]
+  pull_request:
+    branches: [main]
+    paths: ['matter-all-in-one-addon/experiments/native/**', '.github/workflows/native-feasibility.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - name: Test identity inventory against synthetic fixtures
+        run: node --test matter-all-in-one-addon/experiments/native/identity-inventory.test.mjs
+      - name: Test direct Matter.js without Matterbridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          test "$(npm view @matter/main@0.18.1 version)" = 0.18.1
+          npm view @matter/main dist-tags --json
+          LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
+          trap 'rm -rf "$LAB"' EXIT
+          cp matter-all-in-one-addon/experiments/native/native-probe.mjs "$LAB/"
+          cd "$LAB"
+          printf '%s\n' '{"name":"miao-native-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1"}}' > package.json
+          npm install --ignore-scripts --no-fund
+          npm ci --ignore-scripts --no-fund
+          npm audit --audit-level=high
+          node -e 'const p=require("./package-lock.json").packages; if(Object.keys(p).some(k=>/node_modules\/(matterbridge|@matterbridge\/)/.test(k)))throw Error("Matterbridge in lab tree"); console.log("NATIVE_ONLY_PACKAGE_COUNT",Object.keys(p).length-1)'
+          mkdir "$LAB/storage"
+          export MATTER_PATH_ROOT="$LAB/storage" MATTER_STORAGE_PATH="$LAB/storage" MATTER_STORAGE_CLEAR=false
+          node native-probe.mjs | tee first.log
+          grep -q NATIVE_FIRST_ENDPOINT_IDS_OK first.log
+          node native-probe.mjs | tee second.log
+          grep -q NATIVE_RESTART_ENDPOINT_IDS_OK second.log
