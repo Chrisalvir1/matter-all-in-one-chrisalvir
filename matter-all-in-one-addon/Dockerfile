@@ -1,7 +1,7 @@
 ARG BUILD_FROM=node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 FROM ${BUILD_FROM} AS builder
 
-RUN npm install --global npm@12.2.3 --no-fund --no-audit
+RUN npm install --global npm@12.2.3 --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
 
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -34,15 +34,16 @@ RUN set -eu; apk add --no-cache curl jq ffmpeg; ARCH=$(uname -m); \
      tar xzf /tmp/ffmpeg-homebridge.tar.gz -C / --no-same-owner; \
      rm /tmp/ffmpeg-homebridge.tar.gz; chmod 0755 /usr/local/bin/ffmpeg
 
-RUN npm install --global npm@12.2.3 --no-fund --no-audit
+RUN npm install --global npm@12.2.3 --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
 
 WORKDIR /app
 ENV PATH=/app/node_modules/.bin:$PATH
 COPY runtime-package.json ./package.json
 COPY runtime-package-lock.json ./package-lock.json
 COPY vendor/ ./vendor/
-RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit \
-  && node --input-type=module -e "const { DescriptorServer } = await import('matterbridge/matter/behaviors'); if (!DescriptorServer || !('BasicInformationServer' in await import('matterbridge/matter/behaviors'))) throw new Error('Matter behavior exports missing')"
+RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit --cache /tmp/miao-npm-cache \
+  && node --input-type=module -e "const { DescriptorServer } = await import('matterbridge/matter/behaviors'); if (!DescriptorServer || !('BasicInformationServer' in await import('matterbridge/matter/behaviors'))) throw new Error('Matter behavior exports missing')" \
+  && rm -rf /tmp/miao-npm-cache
 RUN jq 'del(.devDependencies, .peerDependencies)' package.json > package.json.tmp \
   && mv package.json.tmp package.json
 
