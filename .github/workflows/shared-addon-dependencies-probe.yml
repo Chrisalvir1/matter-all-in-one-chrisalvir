@@ -1,0 +1,94 @@
+name: Shared addon dependency runtime
+on:
+  push:
+    branches: [experiment/shared-addon-dependencies]
+permissions:
+  contents: read
+jobs:
+  shared-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: matter-all-in-one-addon
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Test shared runtime without changing published plugin contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          test "$(npm view matterbridge@3.11.6 version)" = 3.11.6
+          # Retain the existing plugin dev/peer contract and choose the addon's own Werift pin.
+          node --input-type=commonjs <<'JS'
+          const fs=require('node:fs');
+          const p=JSON.parse(fs.readFileSync('package.json'));
+          p.devDependencies.matterbridge='3.11.6';
+          p.peerDependencies.matterbridge='>=3.11.6';
+          p.overrides['@matterbridge/core']={werift:'0.29.3'};
+          fs.writeFileSync('package.json',JSON.stringify(p,null,2)+String.fromCharCode(10));
+          JS
+          npm install --package-lock-only --legacy-peer-deps --no-fund --no-audit
+          npm ci --legacy-peer-deps --no-fund --no-audit
+          npm run typecheck
+          npm run lint
+          npm run build
+          npm test
+          npm audit --audit-level=high
+          npm ls matterbridge werift ws --all
+          # Use a runtime-specific manifest so installing this package into an external
+          # Matterbridge host still uses its peer, not a second Matterbridge installation.
+          node --input-type=commonjs <<'JS'
+          const fs=require('node:fs');
+          const p=JSON.parse(fs.readFileSync('package.json'));
+          p.dependencies.matterbridge=p.devDependencies.matterbridge;
+          delete p.devDependencies;
+          delete p.peerDependencies;
+          fs.writeFileSync('runtime-package.json',JSON.stringify(p,null,2)+String.fromCharCode(10));
+          JS
+          mkdir -p .runtime-lock
+          cp runtime-package.json .runtime-lock/package.json
+          cp package-lock.json .runtime-lock/package-lock.json
+          ln -s ../vendor .runtime-lock/vendor
+          (cd .runtime-lock && npm install --package-lock-only --legacy-peer-deps --no-fund --no-audit && npm audit --omit=dev)
+          cp .runtime-lock/package-lock.json runtime-package-lock.json
+          rm -rf .runtime-lock
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('Dockerfile')
+          s=p.read_text()
+          old='     rm /tmp/ffmpeg-homebridge.tar.gz; chmod 0755 /usr/local/bin/ffmpeg; '+chr(92)+'\n     npm install -g matterbridge@3.11.5 --omit=dev --no-fund --no-audit'
+          assert old in s
+          s=s.replace(old,'     rm /tmp/ffmpeg-homebridge.tar.gz; chmod 0755 /usr/local/bin/ffmpeg')
+          old='WORKDIR /app\nCOPY package.json package-lock.json ./\nCOPY vendor/ ./vendor/\nRUN npm ci --omit=dev --omit=peer --legacy-peer-deps --no-fund --no-audit '+chr(92)+'\n  && { test -e /app/node_modules/matterbridge || ln -s /usr/local/lib/node_modules/matterbridge /app/node_modules/matterbridge; } '+chr(92)
+          assert old in s
+          s=s.replace(old,'WORKDIR /app\nENV PATH=/app/node_modules/.bin:$PATH\nCOPY runtime-package.json ./package.json\nCOPY runtime-package-lock.json ./package-lock.json\nCOPY vendor/ ./vendor/\nRUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit '+chr(92))
+          p.write_text(s)
+          PY
+          docker build --tag matter-shared:ci .
+          docker run --rm --network none --entrypoint node matter-shared:ci scripts/verify-runtime.mjs
+          docker run --rm --network none --entrypoint sh matter-shared:ci -c 'test "$(command -v matterbridge)" = /app/node_modules/.bin/matterbridge; test ! -d /usr/local/lib/node_modules/matterbridge; du -sk /app/node_modules; npm ls matterbridge werift ws --all'
+          docker run --rm --network none --entrypoint node matter-shared:ci --input-type=module -e 'import assert from "node:assert/strict"; import {createRequire} from "node:module"; import {realpathSync} from "node:fs"; const r=createRequire("/app/package.json"); const core=createRequire(r.resolve("@matterbridge/core")); for(const n of ["werift","ws"]){assert.equal(realpathSync(r.resolve(n)),realpathSync(core.resolve(n)));console.log("SHARED_RESOLUTION_OK",n,realpathSync(r.resolve(n)))}'
+          docker image inspect matter-shared:ci --format 'SHARED_IMAGE_BYTES={{.Size}}'
+          docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg matter-shared:ci -version
+          docker run --rm --network none --entrypoint ffprobe matter-shared:ci -version
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            echo SHARED_DIFF_BEGIN
+            git diff --no-color -- package.json package-lock.json Dockerfile
+            echo SHARED_DIFF_END
+            echo SHARED_RUNTIME_MANIFEST_BEGIN
+            cat runtime-package.json
+            echo SHARED_RUNTIME_MANIFEST_END
+            echo SHARED_RUNTIME_LOCK_BEGIN
+            cat runtime-package-lock.json
+            echo SHARED_RUNTIME_LOCK_END
+          fi
