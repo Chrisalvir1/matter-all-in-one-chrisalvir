@@ -55,12 +55,17 @@ export class TuyaWebRtcSession extends EventEmitter {
   private async signal(
     type: string,
     msg: Record<string, unknown>,
+    protocol = 302,
   ): Promise<void> {
-    if (!this.client || (this.stopped && type !== "disconnect")) return;
+    if (
+      !this.client ||
+      (this.stopped && type !== "disconnect" && type !== "speaker")
+    )
+      return;
     await this.client.publishAsync(
       this.topic(),
       JSON.stringify({
-        protocol: 302,
+        protocol,
         pv: "2.2",
         t: Math.floor(Date.now() / 1000),
         data: {
@@ -180,7 +185,11 @@ export class TuyaWebRtcSession extends EventEmitter {
       }, 20000);
       pc.connectionStateChange.subscribe((state) => {
         if (this.stopped) return;
-        if (state === "connected") clearTimeout(this.negotiationTimeout);
+        if (state === "connected") {
+          clearTimeout(this.negotiationTimeout);
+          // Tuya IPCs with call_mode/intercom use protocol 312 speaker=1 to unmute the speaker.
+          void this.signal("speaker", { cmdValue: 1 }, 312).catch(() => {});
+        }
         if (state === "failed") this.emit("failure", "peer-connection-failed");
         this.emit("state", state);
         if (state === "failed" || state === "closed") void this.close();
@@ -192,12 +201,21 @@ export class TuyaWebRtcSession extends EventEmitter {
           const header = data?.header;
           this.emit("diagnostic", {
             stage: "received",
-            type: ["answer", "candidate", "disconnect"].includes(header?.type)
+            type: ["answer", "candidate", "disconnect", "speaker"].includes(
+              header?.type,
+            )
               ? header.type
               : "other",
             sessionMatch: header?.sessionid === this.sessionId,
             senderMatch: header?.from === this.bundle.deviceId,
           });
+          if (header?.type === "speaker") {
+            this.emit("diagnostic", {
+              stage: "speaker-ack",
+              resCode: data?.msg?.resCode ?? null,
+            });
+            return;
+          }
           if (!header || header.sessionid !== this.sessionId) return;
           void this.receive(header.type, data.msg || {}).catch(() => {
             if (this.stopped) return;
@@ -309,24 +327,34 @@ export class TuyaWebRtcSession extends EventEmitter {
         const stats = await this.pc.getStats();
         let packetsSent = 0;
         let bytesSent = 0;
+        let inboundAudioPackets = 0;
+        let inboundVideoPackets = 0;
         for (const report of stats.values()) {
           const r = report as any;
           if (r?.type === "outbound-rtp" && r?.kind === "audio") {
             packetsSent += Number(r.packetsSent || 0);
             bytesSent += Number(r.bytesSent || 0);
+          } else if (r?.type === "inbound-rtp" && r?.kind === "audio") {
+            inboundAudioPackets += Number(r.packetsReceived || 0);
+          } else if (r?.type === "inbound-rtp" && r?.kind === "video") {
+            inboundVideoPackets += Number(r.packetsReceived || 0);
           }
         }
         this.emit("diagnostic", {
           stage: "outbound-stats",
           packetsSent,
           bytesSent,
+          inboundAudioPackets,
+          inboundVideoPackets,
         });
       } catch {}
     }
     if (this.offerSent && this.client?.connected) {
       let timeout: NodeJS.Timeout | undefined;
       await Promise.race([
-        this.signal("disconnect", {}).catch(() => {}),
+        this.signal("speaker", { cmdValue: 0 }, 312)
+          .catch(() => {})
+          .then(() => this.signal("disconnect", {})),
         new Promise<void>((resolve) => {
           timeout = setTimeout(resolve, 1500);
           timeout.unref();

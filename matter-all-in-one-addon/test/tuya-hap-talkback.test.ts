@@ -203,7 +203,7 @@ it("generates exact 20ms 160-sample PCMU RTP tone packets and streams to a Talkb
 
   const result = await speakToTalkbackPeer(peer, {
     toneHz: 440,
-    durationMs: 200,
+    durationMs: 300,
   });
   expect(result.mode).toBe("tone");
   expect(result.packetsSent).toBe(10);

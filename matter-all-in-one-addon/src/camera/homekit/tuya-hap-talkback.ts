@@ -172,9 +172,13 @@ export class TuyaHapTalkback {
         this.notice(
           `Talk Tuya answer direction=${String(diag.direction ?? "unknown")} codecs=${Array.isArray(diag.codecs) ? diag.codecs.join(",") : "none"}`,
         );
+      } else if (diag.stage === "speaker-ack" && !this.stopped) {
+        this.notice(
+          `Talk Tuya speaker ack resCode=${String(diag.resCode ?? "none")}`,
+        );
       } else if (diag.stage === "outbound-stats") {
         this.notice(
-          `Talk Tuya outbound packetsSent=${String(diag.packetsSent ?? 0)} bytesSent=${String(diag.bytesSent ?? 0)}`,
+          `Talk Tuya outbound packetsSent=${String(diag.packetsSent ?? 0)} bytesSent=${String(diag.bytesSent ?? 0)} inboundAudio=${String(diag.inboundAudioPackets ?? 0)} inboundVideo=${String(diag.inboundVideoPackets ?? 0)}`,
         );
       }
     });
@@ -263,6 +267,8 @@ export class TuyaHapTalkback {
         "-i",
         "pipe:0",
         "-vn",
+        "-af",
+        "asetnsamples=n=240:p=0",
         "-c:a",
         "pcm_mulaw",
         "-ar",
@@ -273,7 +279,7 @@ export class TuyaHapTalkback {
         "0",
         "-f",
         "rtp",
-        `rtp://127.0.0.1:${outAddress.port}?pkt_size=172`,
+        `rtp://127.0.0.1:${outAddress.port}?pkt_size=252`,
       ],
       { stdio: ["pipe", "ignore", "pipe"] },
     );

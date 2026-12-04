@@ -38,7 +38,7 @@ export function buildPcmuToneRtpPacket(
 ): Buffer {
   const packet = Buffer.alloc(12 + samplesPerPacket);
   packet[0] = 0x80;
-  packet[1] = sequenceNumber === 0 ? 0x80 : 0x00;
+  packet[1] = 0x80;
   packet.writeUInt16BE(sequenceNumber & 0xffff, 2);
   packet.writeUInt32BE(timestamp >>> 0, 4);
   packet.writeUInt32BE(ssrc >>> 0, 8);
@@ -79,21 +79,25 @@ export async function speakToTalkbackPeer(
   if (options.toneHz && options.toneHz > 0) {
     const durationMs = Math.max(
       200,
-      Math.min(5000, options.durationMs ?? 1500),
+      Math.min(10000, options.durationMs ?? 3500),
     );
-    const totalPackets = Math.ceil(durationMs / 20);
+    const samplesPerPacket = 240;
+    const packetMs = 30;
+    const totalPackets = Math.ceil(durationMs / packetMs);
     const ssrc = 0x54594131;
     let packetsSent = 0;
     for (let seq = 0; seq < totalPackets; seq++) {
       const pkt = buildPcmuToneRtpPacket(
         seq,
-        seq * 160,
+        seq * samplesPerPacket,
         ssrc,
-        seq * 160,
+        seq * samplesPerPacket,
         options.toneHz,
+        8000,
+        samplesPerPacket,
       );
       if (peer.sendAudioRtp(pkt)) packetsSent++;
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, packetMs));
     }
     await peer.close();
     return { packetsSent, mode: "tone" };

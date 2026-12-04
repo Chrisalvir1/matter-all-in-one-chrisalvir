@@ -1,3 +1,7 @@
+## [2.3.35] - 2026-12-03
+
+- **Tuya WebRTC Speaker (`protocol 312`) + tramas PCMU de `240` bytes (`30 ms`):** adaptado de `go2rtc/pkg/tuya` (`tuya-webrtc-session.ts`, `tuya-hap-talkback.ts`, `camera-speaker-tts.ts`). Envía `{ protocol: 312, type: "speaker", cmdValue: 1 }` al conectar WebRTC (`cmdValue: 0` al cerrar), fuerza tramas exactas de `240` muestras (`30 ms`, `-af asetnsamples=n=240:p=0`, `pkt_size=252`) con `Marker=1` para evitar el retardo de 4 s en cámaras Tuya, amplía el tono de prueba a `3500 ms` por defecto y añade telemetría `speaker-ack` e `inboundAudio`/`inboundVideo`.
+
 ## [2.3.34] - 2026-12-03
 
 - **Talkback Tuya (`tuya-hap-talkback.ts`):** corrige el cuello de botella en `flushOutboundQueue()` que descartaba paquetes en vivo cuando WebRTC terminaba de conectar, drenando la cola acumulada a `5 ms` para volver al envío RTP directo.
