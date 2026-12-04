@@ -21,4 +21,4 @@ Matter All-in-One es la autoridad de versiones de sus dependencias directas comp
 5. No alterar /data, fabric, identificadores, emparejamientos, configuraciones ni las rutas de persistencia. No publicar ni desplegar un candidato con fallos. Las pruebas con hardware real complementan CI.
 6. Si una futura versión requiere una API incompatible con las dependencias aprobadas, bloquear la migración y documentar la incompatibilidad; no degradar ni ocultar fallos.
 
-La política de árbol único es un requisito de aceptación del candidato, no una afirmación de que el runtime de la rama principal ya haya migrado.
+El candidato usa manifest y lockfile de runtime separados para preservar el contrato peer del paquete npm. Regenerar con `node scripts/sync-runtime-lock.mjs` (desde el addon) después de actualizar el lock principal. `npm run check:toolchain` rechaza divergencias, duplicaciones de Werift/ws y versiones no fijadas; el chequeo de runtime verifica las rutas reales. Los overrides solo gobiernan el árbol raíz del addon; un host externo conserva la autoridad sobre su propia instalación.

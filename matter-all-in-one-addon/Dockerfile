@@ -32,16 +32,16 @@ RUN set -eu; apk add --no-cache curl jq ffmpeg; ARCH=$(uname -m); \
      curl -fL --retry 3 "https://github.com/homebridge/ffmpeg-for-homebridge/releases/download/v2.2.2/${FFMPEG_ASSET}" -o /tmp/ffmpeg-homebridge.tar.gz; \
      echo "${FFMPEG_SHA256}  /tmp/ffmpeg-homebridge.tar.gz" | sha256sum -c -; \
      tar xzf /tmp/ffmpeg-homebridge.tar.gz -C / --no-same-owner; \
-     rm /tmp/ffmpeg-homebridge.tar.gz; chmod 0755 /usr/local/bin/ffmpeg; \
-     npm install -g matterbridge@3.11.6 --omit=dev --no-fund --no-audit
+     rm /tmp/ffmpeg-homebridge.tar.gz; chmod 0755 /usr/local/bin/ffmpeg
 
 RUN npm install --global npm@12.2.3 --no-fund --no-audit
 
 WORKDIR /app
-COPY package.json package-lock.json ./
+ENV PATH=/app/node_modules/.bin:$PATH
+COPY runtime-package.json ./package.json
+COPY runtime-package-lock.json ./package-lock.json
 COPY vendor/ ./vendor/
-RUN npm ci --omit=dev --omit=peer --legacy-peer-deps --no-fund --no-audit \
-  && { test -e /app/node_modules/matterbridge || ln -s /usr/local/lib/node_modules/matterbridge /app/node_modules/matterbridge; } \
+RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit \
   && node --input-type=module -e "const { DescriptorServer } = await import('matterbridge/matter/behaviors'); if (!DescriptorServer || !('BasicInformationServer' in await import('matterbridge/matter/behaviors'))) throw new Error('Matter behavior exports missing')"
 RUN jq 'del(.devDependencies, .peerDependencies)' package.json > package.json.tmp \
   && mv package.json.tmp package.json

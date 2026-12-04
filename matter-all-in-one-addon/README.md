@@ -6,7 +6,7 @@
 
 **Contrato WebSocket verificado con Home Assistant Core 2026.11.2.** La comprobación de esta versión con accesorios físicos y Apple Casa/iOS 27 queda pendiente.
 
-Puente **Matter 1.6.1** basado en **Matterbridge 3.11.5** con publicación independiente **HomeKit HAP/HKSV** para cámaras compatibles de Home Assistant e inventario MQTT de Home Assistant.
+Puente **Matter 1.6.1** basado en **Matterbridge 3.11.6** con publicación independiente **HomeKit HAP/HKSV** para cámaras compatibles de Home Assistant e inventario MQTT de Home Assistant.
 
 ## Novedades v2.3.19
 
@@ -139,3 +139,7 @@ a la misma entrada. El add-on sondea cada alias y solo anuncia los perfiles
 HEVC más pequeños y compatibles con el audio del principal. La selección
 del alias adicional se aplica en el directo RTP de Secure Video. WebRTC
 y grabación siguen usando el alias principal.
+
+### Dependencias compartidas
+
+La [política de dependencias](DEPENDENCY_POLICY.md) establece que el addon controla Werift y ws. El contenedor instala un solo árbol mediante los manifests de runtime; el paquete npm conserva Matterbridge como peer. Después de actualizar dependencias, regenerar el lock principal con npm fijado, ejecutar `node scripts/sync-runtime-lock.mjs` y `npm run check:toolchain` antes de construir.

@@ -1,0 +1,86 @@
+{
+  "name": "matter-all-in-one-addon",
+  "version": "2.3.35",
+  "description": "Matterbridge all-in-one addon with local storage, web UI and Home Assistant Ingress support with complete Scrypted, BLE, Smart Dimmers, Vacuum, AC, Climate, Lock and Multi-Platform ecosystem compatibility",
+  "author": "chrisalvir",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir",
+  "bugs": "https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/issues",
+  "homepage": "https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=26.14.0 <27"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bundleDependencies": [
+    "@homebridge/hap-nodejs"
+  ],
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@homebridge/hap-nodejs": "file:vendor/homebridge-hap-nodejs-2.3.0-homekit4k.2.tgz",
+    "lucide-react": "^1.87.0",
+    "mqtt": "^5.17.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "undici": "^8.14.0",
+    "werift": "0.29.3",
+    "ws": "8.23.1",
+    "matterbridge": "3.11.6"
+  },
+  "scripts": {
+    "clean": "node scripts/clean-dist.mjs",
+    "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.build.json && tsc -p src/frontend/tsconfig.json && vite build",
+    "build:backend": "tsc -p tsconfig.build.json",
+    "build:frontend": "tsc -p src/frontend/tsconfig.json && vite build",
+    "generate-ptz-matter": "node scripts/generate-ptz-matter.mjs",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit && tsc -p src/frontend/tsconfig.json",
+    "lint": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "prepublishOnly": "npm run build",
+    "check:toolchain": "node scripts/verify-toolchain.mjs",
+    "check:runtime": "node scripts/verify-runtime.mjs"
+  },
+  "keywords": [
+    "matter",
+    "matter-1.6",
+    "matter-1.6.1",
+    "homekit",
+    "home-assistant",
+    "matterbridge",
+    "iot",
+    "smart-home"
+  ],
+  "matterbridge": {
+    "name": "matter-all-in-one-chrisalvir",
+    "version": "2.3.35",
+    "author": "chrisalvir",
+    "description": "Standards-based Matter 1.6.1 bridge for Home Assistant"
+  },
+  "overrides": {
+    "brace-expansion": "5.0.13",
+    "ip-address": "10.7.6",
+    "follow-redirects": "1.16.3",
+    "minimatch": "^11.0.10",
+    "ws": "$ws",
+    "multer": "^2.5.0",
+    "rimraf": {
+      "glob": "^14.0.6"
+    },
+    "werift": "$werift"
+  },
+  "packageManager": "npm@12.2.3",
+  "allowScripts": {
+    "fsevents": false,
+    "esbuild": true
+  }
+}
