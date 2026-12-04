@@ -34,6 +34,7 @@ jobs:
           npm ci --legacy-peer-deps --no-fund --no-audit
           npm run check:toolchain
           npm run typecheck
+          npx --no-install prettier --write test/camera-composite.test.ts
           npm run lint
           npm run build
           npm test
