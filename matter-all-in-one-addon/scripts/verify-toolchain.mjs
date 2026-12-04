@@ -23,7 +23,32 @@ for (const name of ["build.yml", "publish.yml", "publish-addon-image.yml"]) {
  for (const m of text.matchAll(/node-version:\s*['"]?([0-9][^\s'"\]]*)/g)) assert.equal(m[1], version, name);
 }
 const docker = read("matter-all-in-one-addon/Dockerfile");
-assert.ok(docker.includes(`matterbridge@${pkg.devDependencies.matterbridge}`));
+const runtime = JSON.parse(read("matter-all-in-one-addon/runtime-package.json"));
+const expectedRuntime = { ...pkg, dependencies: { ...pkg.dependencies, matterbridge: pkg.devDependencies.matterbridge } };
+delete expectedRuntime.devDependencies;
+delete expectedRuntime.peerDependencies;
+assert.deepEqual(runtime, expectedRuntime, "Runtime manifest drift: run node scripts/sync-runtime-lock.mjs");
+const devLock = JSON.parse(read("matter-all-in-one-addon/package-lock.json"));
+const runtimeLock = JSON.parse(read("matter-all-in-one-addon/runtime-package-lock.json"));
+assert.deepEqual(runtimeLock.packages[""].dependencies, runtime.dependencies, "Runtime lockfile drift");
+assert.equal(runtimeLock.packages[""].version, runtime.version);
+assert.equal(runtimeLock.packages["node_modules/matterbridge"].version, pkg.devDependencies.matterbridge);
+for (const name of ["werift", "ws"]) {
+  assert.match(pkg.dependencies[name], /^\d+\.\d+\.\d+$/, `${name} must be an exact approved addon version`);
+  assert.equal(pkg.overrides[name], "$" + name, `${name} must follow the addon pin`);
+  for (const lock of [devLock, runtimeLock]) {
+    const key = "node_modules/" + name;
+    const matches = Object.keys(lock.packages).filter(k => k === key || k.endsWith("/" + key));
+    assert.deepEqual(matches, [key], `Duplicate ${name} in dependency tree`);
+    assert.equal(lock.packages[key].version, pkg.dependencies[name]);
+  }
+  assert.equal(devLock.packages["node_modules/" + name].integrity, runtimeLock.packages["node_modules/" + name].integrity);
+}
+assert.ok(docker.includes("COPY runtime-package.json ./package.json"));
+assert.ok(docker.includes("COPY runtime-package-lock.json ./package-lock.json"));
+assert.ok(docker.includes("ENV PATH=/app/node_modules/.bin:$PATH"));
+assert.ok(!/npm install[^\n]*-g[^\n]*matterbridge/.test(docker), "Do not install a second global Matterbridge");
+
 const npmVersion = pkg.packageManager.split("@")[1];
 assert.equal((docker.match(new RegExp(`npm@${npmVersion.replaceAll(".", "\\.")}`, "g")) ?? []).length, 2, "Builder and runtime must upgrade npm");
 const base = read("matter-all-in-one-addon/build.yaml");
