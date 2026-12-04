@@ -24,10 +24,7 @@
   ],
   "dependencies": {
     "@homebridge/hap-nodejs": "file:vendor/homebridge-hap-nodejs-2.3.0-homekit4k.2.tgz",
-    "lucide-react": "^1.87.0",
     "mqtt": "^5.17.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
     "undici": "^8.14.0",
     "werift": "0.29.3",
     "ws": "8.23.1"
@@ -48,7 +45,10 @@
     "qrcode": "^1.5.4",
     "typescript": "7.1.1-rc",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "lucide-react": "^1.87.0"
   },
   "scripts": {
     "clean": "node scripts/clean-dist.mjs",
