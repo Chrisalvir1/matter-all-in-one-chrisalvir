@@ -46,3 +46,29 @@ jobs:
           grep -q NATIVE_FIRST_ENDPOINT_IDS_OK first.log
           node native-probe.mjs | tee second.log
           grep -q NATIVE_RESTART_ENDPOINT_IDS_OK second.log
+  synthetic-commissioning:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Commission and reconnect a synthetic bridge inside an isolated Docker network
+        shell: bash
+        run: |
+          set -euo pipefail
+          LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
+          NET="miao-native-ci-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
+          cp matter-all-in-one-addon/experiments/native/native-commissioning.mjs "$LAB/"
+          printf '%s\n' '{"name":"miao-native-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'RUN npm install --ignore-scripts --no-fund --no-audit' 'COPY native-commissioning.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
+          docker build -t miao-native-commission:ci "$LAB"
+          docker network create --internal --ipv6 "$NET"
+          docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 miao-native-commission:ci sh -ec 'node native-commissioning.mjs && node native-commissioning.mjs' | tee "$LAB/results.log"
+          grep -q '^SYNTHETIC_COMMISSIONING_OK$' "$LAB/results.log"
+          grep -q '^SYNTHETIC_FABRIC_RESTART_OK$' "$LAB/results.log"
