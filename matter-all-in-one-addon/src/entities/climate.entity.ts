@@ -8,8 +8,8 @@ import { toCelsius, fromCelsius } from "../utils/measurements.js";
  */
 
 import { MatterbridgeEndpoint, DeviceTypeDefinition } from "matterbridge";
-import { Thermostat } from "matterbridge/matter/clusters";
-import { ClusterId } from "matterbridge/matter/types";
+import { Thermostat } from "@matter/types/clusters";
+import { ClusterId } from "@matter/types";
 import { BaseEntity } from "./base.entity.js";
 import type { HassState } from "../utils/ha-state.js";
 import { safeUpdateAttribute } from "../utils/matter-attributes.js";

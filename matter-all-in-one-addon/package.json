@@ -30,7 +30,10 @@
     "react-dom": "^19.3.1",
     "undici": "^8.14.0",
     "werift": "0.29.3",
-    "ws": "8.23.1"
+    "ws": "8.23.1",
+    "@matter/main": "0.18.1",
+    "@matter/node": "0.18.1",
+    "@matter/types": "0.18.1"
   },
   "peerDependencies": {
     "matterbridge": ">=3.11.6"

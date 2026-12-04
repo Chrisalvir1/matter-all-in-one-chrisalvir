@@ -8,7 +8,7 @@ import {
   LevelControl,
   ColorControl,
   FanControl,
-} from "matterbridge/matter/clusters";
+} from "@matter/types/clusters";
 import {
   MatterDeviceTypes,
   getLightDeviceType,

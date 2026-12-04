@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import "./mocks/matterbridge.mock.js";
-import { ColorControl, LevelControl } from "matterbridge/matter/clusters";
+import { ColorControl, LevelControl } from "@matter/types/clusters";
 import { BaseEntity } from "../src/entities/base.entity.js";
 import { MatterDeviceTypes } from "../src/device-registry.js";
 

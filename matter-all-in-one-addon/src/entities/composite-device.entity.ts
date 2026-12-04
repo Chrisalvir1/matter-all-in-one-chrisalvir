@@ -22,8 +22,8 @@ import {
   TemperatureMeasurement,
   OnOff,
   DoorLock,
-} from "matterbridge/matter/clusters";
-import { ClusterId } from "matterbridge/matter/types";
+} from "@matter/types/clusters";
+import { ClusterId } from "@matter/types";
 import {
   MatterbridgeOnOffServer,
   MatterbridgeFanControlServer,

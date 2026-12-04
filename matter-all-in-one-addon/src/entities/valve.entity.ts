@@ -7,7 +7,7 @@
  */
 
 import { BaseEntity } from "./base.entity.js";
-import { ClusterId } from "matterbridge/matter/types";
+import { ClusterId } from "@matter/types";
 import { MatterbridgeEndpoint } from "matterbridge";
 import { HassState } from "../utils/ha-state.js";
 import {

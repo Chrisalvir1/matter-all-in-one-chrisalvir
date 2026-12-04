@@ -2,7 +2,7 @@ import { MatterbridgeEndpoint, DeviceTypeDefinition } from "matterbridge";
 import {
   CameraAvStreamManagement,
   WebRtcTransportProvider,
-} from "matterbridge/matter/clusters";
+} from "@matter/types/clusters";
 import {
   CameraAvStreamManagementServer,
   WebRtcTransportProviderServer,
