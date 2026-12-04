@@ -11,7 +11,7 @@ import {
   IlluminanceMeasurement,
   PressureMeasurement,
   FanControl,
-} from "matterbridge/matter/clusters";
+} from "@matter/types/clusters";
 import {
   MatterbridgeOnOffServer,
   MatterbridgeDoorLockServer,

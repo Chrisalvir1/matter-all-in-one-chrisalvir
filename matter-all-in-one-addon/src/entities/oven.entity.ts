@@ -22,7 +22,7 @@ import {
   TemperatureControl,
   TemperatureMeasurement,
   OvenCavityOperationalState,
-} from "matterbridge/matter/clusters";
+} from "@matter/types/clusters";
 
 export class OvenEntity extends BaseEntity {
   declare public endpoint: Oven;

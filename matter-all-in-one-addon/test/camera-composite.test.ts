@@ -7,11 +7,7 @@ import {
 } from "../src/entities/camera.entity.js";
 import { CompositeDeviceEntity } from "../src/entities/composite-device.entity.js";
 import { MatterDeviceTypes } from "../src/device-registry.js";
-import {
-  OnOff,
-  OccupancySensing,
-  BooleanState,
-} from "matterbridge/matter/clusters";
+import { OnOff, OccupancySensing, BooleanState } from "@matter/types/clusters";
 import { MatterbridgeOnOffServer } from "matterbridge/behaviors";
 
 const mockPlatform: any = {

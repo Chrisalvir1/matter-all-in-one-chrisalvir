@@ -35,7 +35,7 @@ import {
   getFanModeSequence,
   getFanControlFeatures,
 } from "../src/converters/fan.converter.js";
-import { FanControl } from "matterbridge/matter/clusters";
+import { FanControl } from "@matter/types/clusters";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

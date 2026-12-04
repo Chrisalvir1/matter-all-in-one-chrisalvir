@@ -8,7 +8,7 @@
  */
 import { BaseEntity } from "./base.entity.js";
 import { applyMatterFirmware } from "../utils/matter-firmware.js";
-import { ClusterId } from "matterbridge/matter/types";
+import { ClusterId } from "@matter/types";
 import { MatterbridgeEndpoint } from "matterbridge";
 import type { HassState } from "../utils/ha-state.js";
 import { detectCameraCapabilities } from "../camera/camera-capabilities.js";
