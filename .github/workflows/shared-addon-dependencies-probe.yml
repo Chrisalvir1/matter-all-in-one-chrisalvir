@@ -83,7 +83,7 @@ jobs:
           docker build --tag matter-shared:ci .
           docker run --rm --network none --entrypoint node matter-shared:ci scripts/verify-runtime.mjs
           docker run --rm --network none --entrypoint sh matter-shared:ci -c 'test "$(command -v matterbridge)" = /app/node_modules/.bin/matterbridge; test ! -d /usr/local/lib/node_modules/matterbridge; du -sk /app/node_modules; npm ls matterbridge werift ws --all'
-          docker run --rm --network none --entrypoint node matter-shared:ci --input-type=module -e 'import assert from "node:assert/strict"; import {createRequire} from "node:module"; import {realpathSync} from "node:fs"; const r=createRequire("/app/package.json"); const core=createRequire(r.resolve("@matterbridge/core")); for(const n of ["werift","ws"]){assert.equal(realpathSync(r.resolve(n)),realpathSync(core.resolve(n)));console.log("SHARED_RESOLUTION_OK",n,realpathSync(r.resolve(n)))}'
+          docker run --rm --network none --entrypoint node matter-shared:ci --input-type=module -e 'import assert from "node:assert/strict"; import {createRequire} from "node:module"; import {realpathSync} from "node:fs"; const r=createRequire("/app/package.json"); const core=createRequire("/app/node_modules/@matterbridge/core/package.json"); for(const n of ["werift","ws"]){assert.equal(realpathSync(r.resolve(n)),realpathSync(core.resolve(n)));console.log("SHARED_RESOLUTION_OK",n,realpathSync(r.resolve(n)))}'
           docker image inspect matter-shared:ci --format 'SHARED_IMAGE_BYTES={{.Size}}'
           docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg matter-shared:ci -version
           docker run --rm --network none --entrypoint ffprobe matter-shared:ci -version
