@@ -34,9 +34,14 @@ jobs:
           const p=JSON.parse(fs.readFileSync('package.json'));
           p.devDependencies.matterbridge='3.11.6';
           p.peerDependencies.matterbridge='>=3.11.6';
-          p.overrides['@matterbridge/core']={werift:'0.29.3'};
+          p.dependencies.werift='0.29.3';
+          p.dependencies.ws='8.23.1';
+          p.overrides.werift='$werift';
+          p.overrides.ws='$ws';
           fs.writeFileSync('package.json',JSON.stringify(p,null,2)+String.fromCharCode(10));
           JS
+          # Remove only the obsolete nested lock entries; keep all unrelated resolutions.
+          node -e 'const fs=require("node:fs");const l=require("./package-lock.json");for(const k of Object.keys(l.packages)){if(k.includes("/node_modules/werift")||k.includes("/node_modules/ws"))delete l.packages[k]}fs.writeFileSync("package-lock.json",JSON.stringify(l,null,2)+String.fromCharCode(10))'
           npm install --package-lock-only --legacy-peer-deps --no-fund --no-audit
           npm ci --legacy-peer-deps --no-fund --no-audit
           npm run typecheck
@@ -45,6 +50,7 @@ jobs:
           npm test
           npm audit --audit-level=high
           npm ls matterbridge werift ws --all
+          node -e 'const l=require("./package-lock.json");for(const n of ["werift","ws"]){const k=Object.keys(l.packages).filter(k=>k.endsWith("/"+n));if(k.length!==1||k[0]!=="node_modules/"+n)throw Error("Duplicate "+n+": "+k);console.log("SINGLE_LOCK_ENTRY",n,l.packages[k[0]].version)}'
           # Use a runtime-specific manifest so installing this package into an external
           # Matterbridge host still uses its peer, not a second Matterbridge installation.
           node --input-type=commonjs <<'JS'
