@@ -45,6 +45,7 @@ try{
   return {...p,...identity};
  });
  if(previous)assert.deepEqual(identities,previous);else writeContract(root,identities);
+ if(process.env.MIAO_CONTROLLER_CLOSE_FIRST==="1")await waitSignal("controller-closed-"+phase);
  console.log("MIAO_LIVE_HOST_"+phase.toUpperCase()+"_OK");
 }finally{if(host)await host.close();else for(const node of [...nodes].reverse())await node.close();}
 signal("closed-"+phase);

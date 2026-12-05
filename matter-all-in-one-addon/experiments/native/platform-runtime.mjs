@@ -56,14 +56,28 @@ export class PlatformRuntime {
        assert.equal(this.#state,"starting","Registration failed before publication");
        if(this.#platform.inventoryReady===true&&this.#nodes.size===this.#plans.size){
          assert.ok([...this.#nodes.values()].every(x=>!x.node.lifecycle.isOnline),"Node published before topology barrier");
-         for(const {node} of this.#nodes.values()){await node.start();this.#publicationCount++;}
+         await this.#serialize(async()=>{
+           for(const {node} of this.#nodes.values()){
+             assert.equal(this.#state,"starting","Publication canceled");
+             await node.start();
+             this.#publicationCount++;
+           }
+           assert.equal(this.#state,"starting","Publication canceled");
+         });
          assert.ok([...this.#nodes.values()].every(x=>x.node.lifecycle.isOnline),"Incomplete publication");
+         assert.equal(this.#state,"starting","Publication canceled");
          this.#state="running";return this.#platform;
        }
        await sleep(25);
      }
      throw Error("Native platform topology did not become ready");
-   }catch(error){this.#state="failed";await this.close();throw error;}
+   }catch(error){
+     if(!this.#closing)this.#state="failed";
+     try{await this.close();}catch(closeError){
+       throw new AggregateError([error,closeError],"Activation and cleanup failed");
+     }
+     throw error;
+   }
  }
  deferNodeStart(node){
    assert.ok([...this.#nodes.values()].some(x=>x.node===node),"Unexpected node at startup barrier");
@@ -85,7 +99,7 @@ export class PlatformRuntime {
    this.#nodes.set(ep.id,{node,endpoint:ep});
    await node.add(ep);
    if(p.previous)assert.deepEqual(nodeIdentity(node,ep),p.previous,"Stored identity mismatch; no start");
-   ep.serverNode=node;}catch(error){this.#state="failed";throw error;}
+   ep.serverNode=node;}catch(error){if(!this.#closing)this.#state="failed";throw error;}
  });}
  unregisterEndpoint(){return Promise.reject(Error("Removal forbidden in migration laboratory"));}
  status(){
@@ -94,8 +108,11 @@ export class PlatformRuntime {
    return {lifecycle:this.#state,commissioned:nodes.length>0&&nodes.every(x=>fabrics(x.node).length>0),fabricCount:nodes.reduce((n,x)=>n+fabrics(x.node).length,0),endpointCount:nodes.length,expectedEndpointCount:this.#plans.size};
  }
  handleRuntimeApi(pathname,req,res){return handleRuntimeApi({pathname,req,res,host:this,token:this.#token});}
- close(){return this.#closing??=this.#serialize(async()=>{
-   this.#state="closing";const errors=[];
+ close(){
+   if(this.#closing)return this.#closing;
+   this.#state="closing";
+   return this.#closing=this.#serialize(async()=>{
+   const errors=[];
    try{await this.#platform?.onShutdown("native synthetic lifecycle");}catch(e){errors.push(e);}
    for(const {node} of [...this.#nodes.values()].reverse())try{await node.close();}catch(e){errors.push(e);}
    if(errors.length){this.#state="failed";throw new AggregateError(errors,"Runtime shutdown incomplete; lease retained");}

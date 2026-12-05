@@ -8,6 +8,10 @@ const controller=await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast
 const onlyPhase=process.argv[2];
 if(onlyPhase!==undefined)assert.ok(phases.includes(onlyPhase));
 const specs=plans();
+const caseBudget=Number(process.env.MIAO_CASE_BUDGET_MS??45000);
+assert.ok([25000,45000].includes(caseBudget));
+const closeFirst=process.env.MIAO_CONTROLLER_CLOSE_FIRST==="1";
+assert.ok(!closeFirst||onlyPhase, "Controller-first requires an independent process per phase");
 try{
  for(const phase of onlyPhase?[onlyPhase]:phases){
    await waitSignal("ready-"+phase);
@@ -19,13 +23,16 @@ try{
     assert.ok(peer,"Persisted peer must exist before reconnecting");
     if(phase==="legacy"||onlyPhase)await peer.start();
     console.log("MIAO_LIVE_PEER_STARTED",phase,i);
-    await waitUntil(()=>peer.lifecycle.isConnected,"Active subscription "+phase+" "+i,45000);
+    const started=performance.now();
+    await waitUntil(()=>peer.lifecycle.isConnected,"Active subscription "+phase+" "+i,caseBudget);
+    console.log("MIAO_LIVE_CASE_READY_MS",phase,i,Math.round(performance.now()-started));
     const remote=peer.parts.get(p.number);assert.ok(remote);
     await remote.commandsOf(OnOffClient).on();
     await remote.commandsOf(OnOffClient).off();
    }
    console.log("MIAO_LIVE_CONTROLLER_"+phase.toUpperCase()+"_OK");
    signal("done-"+phase);
-   await waitSignal("closed-"+phase);
+   if(!closeFirst)await waitSignal("closed-"+phase);
  }
 }finally{await controller.close();}
+if(closeFirst)signal("controller-closed-"+onlyPhase);
