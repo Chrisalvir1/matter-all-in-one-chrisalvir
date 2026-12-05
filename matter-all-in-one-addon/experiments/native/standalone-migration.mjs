@@ -15,7 +15,7 @@ const plans=[{storeId:"LabSwitchOne",deviceName:"Lab Switch One",endpointId:"lab
 const {MatterbridgeEndpoint,onOffLight}=await import(phase==="native"?"@miao/native-endpoints":"matterbridge");
 const endpoints=plans.map(p=>{
  const ep=new MatterbridgeEndpoint(onOffLight,{id:p.endpointId,mode:"server"});
- ep.createDefaultBridgedDeviceBasicInformationClusterServer(p.deviceName,p.serialNumber,0xfff1,"MIAO lab",p.deviceName);
+ ep.createDefaultBasicInformationClusterServer(p.deviceName,p.serialNumber,0xfff1,"MIAO lab",0x8000,p.deviceName);
  ep.createDefaultOnOffClusterServer(false);ep.addRequiredClusterServers();
  p.uniqueId=ep.uniqueId;p.deviceType=ep.deviceType;
  assert.equal(ep.deviceName,p.deviceName);assert.equal(ep.serialNumber,p.serialNumber);assert.equal(ep.id,p.endpointId);
