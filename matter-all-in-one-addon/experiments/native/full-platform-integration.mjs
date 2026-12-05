@@ -26,7 +26,7 @@ const previous=phase==="restore"?JSON.parse(readFileSync(snapshot,"utf8")):undef
 const {HomeAssistantPlatform}=await import("./dist/platform.js");
 const {ServerNode,VendorId,Logger,LogLevel}=await import("@matter/main");
 const {OnOffClient}=await import("@matter/main/behaviors/on-off");
-const {handleRuntimeApi}=await import("./runtime-api.mjs");
+const {PlatformRuntime,nodeIdentity}=await import("./platform-runtime.mjs");
 Logger.level=LogLevel.ERROR;
 const entityId="switch.synthetic_lab",token="synthetic-ha-token-only";
 const state=value=>({entity_id:entityId,state:value,attributes:{friendly_name:"Lab Switch"},last_changed:new Date().toISOString(),last_updated:new Date().toISOString(),context:{id:"synthetic",parent_id:null,user_id:null}});
@@ -72,31 +72,7 @@ ws.on("connection",socket=>{
 const diagnosticToken="synthetic-diagnostics-token-".repeat(2);
 process.env.MATTER_AIO_ADMIN_TOKEN="synthetic-admin-token-".repeat(2);
 const log={info(){},debug(){},notice(){},warn(){},error(){}};
-let registered,phaseState="prepared";
-const fabrics=node=>Object.values(node?.state.commissioning.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
-const identity=(node,ep)=>({storeId:node.id,endpointId:ep.id,number:ep.number,uniqueId:node.state.basicInformation.uniqueId,serialNumber:node.state.basicInformation.serialNumber,nodeLabel:node.state.basicInformation.nodeLabel,fabrics:fabrics(node)});
-const host={
- matterbridgeVersion:"3.11.6",matterbridgeDirectory:"/data/.matterbridge",bridgeMode:"bridge",
- async registerEndpoint(ep){
-   assert.equal(ep.mode,"server");assert.equal(ep.deviceName,"Lab Switch");assert.equal(ep.id,"switch_synthetic_lab");
-   assert.equal(registered,undefined,"Duplicate registration");
-   const storeId=ep.deviceName.replace(/[ .]/g,"");
-   if(previous){
-     assert.equal(storeId,previous.storeId);assert.equal(ep.id,previous.endpointId);
-     assert.equal(ep.uniqueId,previous.uniqueId);assert.equal(ep.serialNumber,previous.serialNumber);
-     assert.ok(existsSync(join(root,storeId)),"Missing saved store");
-   }
-   server=await ServerNode.create({id:storeId,network:{port:5551},commissioning:{passcode:20202021,discriminator:2576},
-    productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
-    basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId}});
-   await server.add(ep);
-   if(previous)assert.deepEqual(identity(server,ep),previous,"Stored identity mismatch; no start");
-   registered=ep;ep.serverNode=server;
- },
- async unregisterEndpoint(){throw Error("Removal forbidden in migration laboratory");},
- status(){return {lifecycle:phaseState,commissioned:fabrics(server).length>0,fabricCount:fabrics(server).length,endpointCount:registered?1:0,expectedEndpointCount:1};},
- handleRuntimeApi(pathname,req,res){return handleRuntimeApi({pathname,req,res,host:this,token:diagnosticToken});}
-};
+let registered,runtime;
 const base="http://127.0.0.1:8285";
 async function until(condition){
  for(let i=0;i<300;i++){if(await condition())return;await sleep(25);}
@@ -104,12 +80,10 @@ async function until(condition){
 }
 async function get(path,options={}){const response=await fetch(base+path,{...options,signal:AbortSignal.timeout(2500)});return {status:response.status,body:await response.json()};}
 try{
- platform=new HomeAssistantPlatform(host,log,{name:"miao-native-full-platform-lab",host:"http://127.0.0.1:"+ws.address().port,token,groupByDeviceId:false,group_by_device_id:false});
- await platform.onStart("synthetic full platform lifecycle");
- await until(async()=>{
-   try{const r=await get("/api/custom/status");return r.status===200&&r.body.inventoryReady===true&&registered&&server.lifecycle.isOnline;}catch{return false;}
- });
- phaseState="running";
+ runtime=await PlatformRuntime.create({root,plans:[{name:"Lab Switch",storeId:"LabSwitch",endpointId:"switch_synthetic_lab",port:5551,discriminator:2576,previous}],token:diagnosticToken});
+ platform=await runtime.start(HomeAssistantPlatform,log,{name:"miao-native-full-platform-lab",host:"http://127.0.0.1:"+ws.address().port,token,groupByDeviceId:false,group_by_device_id:false});
+ registered=platform.getDevices()[0];server=registered.serverNode;
+ assert.equal((await get("/api/custom/status")).body.inventoryReady,true);
  assert.equal(platform.getDevices().length,1);
  assert.equal(platform.getDevices()[0],registered);
  assert.equal(platform.exportedDevices.has(entityId),true);
@@ -139,14 +113,13 @@ try{
  const diag=await get("/api/v1/diagnostics",{headers});assert.equal(diag.status,200);assert.equal(diag.body.status.endpointCount,1);assert.ok(diag.body.metrics.rssBytes>0);assert.deepEqual(diag.body.issues,[]);
  const rejected=await get("/api/custom/factoryreset",{method:"POST",headers});assert.equal(rejected.status,403);
  const mutation=await get("/api/v1/runtime/status",{method:"POST",headers});assert.equal(mutation.status,405);
- const actual=identity(server,registered);assert.equal(actual.fabrics.length,1);
+ const actual=nodeIdentity(server,registered);assert.equal(actual.fabrics.length,1);
  if(previous)assert.deepEqual(actual,previous);else writeFileSync(snapshot,JSON.stringify(actual),{mode:0o600,flag:"wx"});
  assert.deepEqual(JSON.parse(readFileSync("/data/exported-devices.json","utf8")),[entityId]);
  assert.equal(JSON.parse(readFileSync("/data/node-identities.json","utf8"))[entityId],"Lab Switch");
  console.log("MIAO_FULL_PLATFORM_"+phase.toUpperCase()+"_OK");
 }finally{
- phaseState="closing";
  try{await controller?.close();}
- finally{try{await platform?.onShutdown("synthetic lifecycle");}finally{try{await server?.close();}finally{for(const socket of ws.clients)socket.terminate();await new Promise(resolve=>ws.close(resolve));}}}
+ finally{try{await runtime?.close();}finally{for(const socket of ws.clients)socket.terminate();await new Promise(resolve=>ws.close(resolve));}}
  console.log("MIAO_FULL_PLATFORM_CLOSED_"+phase.toUpperCase());
 }

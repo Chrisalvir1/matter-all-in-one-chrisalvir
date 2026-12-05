@@ -50,7 +50,7 @@ try{
      await node.start();
    }
  }
- controller=await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast,{id:"standalone-controller",network:{port:5553}});
+ controller=await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast,{id:"standalone-controller",network:{port:5553,autoStartCommissionedPeers:false}});
  const identities=[];
  for(let i=0;i<plans.length;i++){
    const node=servers[i],ep=endpoints[i],id="standalone-peer-"+i;
@@ -61,7 +61,9 @@ try{
    await peer.start();
    console.log("STANDALONE_PEER_READY",phase,i+1);
    const remote=peer.parts.get(ep.number);assert.ok(remote);
+   console.log("STANDALONE_INVOKE_ON",phase,i+1);
    await remote.commandsOf(OnOffClient).on();assert.equal(ep.state.onOff.onOff,true);
+   console.log("STANDALONE_INVOKE_OFF",phase,i+1);
    await remote.commandsOf(OnOffClient).off();assert.equal(ep.state.onOff.onOff,false);
    assert.deepEqual(commands[i],["on","off"]);
    const identity=standaloneIdentity(node,ep);assert.equal(identity.fabrics.length,1);
