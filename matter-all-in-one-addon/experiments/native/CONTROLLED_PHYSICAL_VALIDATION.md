@@ -79,6 +79,12 @@ Ejecutar y registrar resultado PASS/FAIL para cada punto:
    - El clip cifrado aparece reproducible en la línea de tiempo de Apple Home / iCloud.
 4. **Talk Bidireccional (Dúplex):**
    - Mantener pulsado el botón de micrófono en Apple Home: el audio del iPhone llega al altavoz físico de la cámara (`TuyaHapTalkback` -> WebRTC PCMU) **mientras** el audio de la cámara continúa escuchándose en el iPhone (flujo dúplex simultáneo sin eco ni corte).
+5. **Coexistencia con Dispositivos Matter Nativos Externos (Apple Casa / Home Hubs):**
+   - Confirmar que MIAO Native (`src/` no contiene controlador `CommissioningController` ni auto-comisionamiento) **no** intenta comisionar, apropiarse ni actuar como controlador sobre dispositivos Matter originales emparejados directamente con Apple Casa / Home Hubs.
+   - Verificar que no se exportan duplicados automáticos de dispositivos Matter originales integrados en Home Assistant (únicamente se exporta la lista explícita de `/data/exported-devices.json`).
+   - Confirmar ausencia de conflictos de puertos, identidades, nombres operacionales, sesiones CASE, suscripciones o publicaciones mDNS/multicast con los nodos Matter externos ni saturación del Home Hub.
+   - **Prueba de aislamiento ante fallos de MIAO:** detener MIAO Native, reiniciarlo y desconectarlo temporalmente de Home Assistant; verificar en Apple Casa que los dispositivos Matter nativos externos continúan respondiendo normalmente sin interrupción, pérdida de fabrics, claves ni emparejamientos.
+   - Mantener la red IPv4 doméstica intacta (IPv6 link-local usado únicamente por protocolo Matter cuando esté disponible, sin modificar router, Apple Casa, Home Hubs ni dispositivos físicos).
 
 ---
 
@@ -89,6 +95,7 @@ Ejecutar y registrar resultado PASS/FAIL para cada punto:
 - Pérdida o duplicación de `Node ID`, `Endpoint ID`, `uniqueId`, `serialNumber`, `UUID` o `MAC` virtual.
 - Desaparición de cámaras o pérdida de eventos/clips HKSV3 en pruebas de reinicio.
 - Tormenta de tráfico mDNS/multicast, reconexiones repetitivas a Home Assistant o crecimiento sostenido de RAM/CPU.
+- Interferencia, caída de sesiones CASE, duplicación en Apple Casa o indisponibilidad de dispositivos Matter nativos externos al iniciar, reiniciar o detener MIAO Native.
 
 Ante cualquier anomalía durante la validación física controlada:
 
