@@ -121,6 +121,18 @@ try{
  const mutation=await get("/api/v1/runtime/status",{method:"POST",headers});assert.equal(mutation.status,405);
  await assert.rejects(runtime.registerEndpoint(registered),/Duplicate registration/);
  assert.equal(server.lifecycle.isOnline,true);
+ if(!previous){
+   const {NativeEndpoint,onOffLight}=await import("@miao/native-endpoints");
+   const added=new NativeEndpoint(onOffLight,{id:"switch_unplanned",mode:"server"});
+   added.createDefaultBasicInformationClusterServer("Lab Added","lab-added",0xfff1,"MIAO lab",0x8000,"Lab Added");
+   added.createDefaultOnOffClusterServer(false);added.addRequiredClusterServers();
+   await runtime.registerEndpoint(added);
+   assert.equal(added.serverNode.lifecycle.isOnline,true);
+   runtime.authorizeRemoval(added);await runtime.unregisterEndpoint(added);
+   const saved=JSON.parse(readFileSync(join(root,"native-topology.json"),"utf8"));
+   assert.equal(saved.plans.find(p=>p.endpointId==="switch_unplanned").active,false);
+   console.log("MIAO_UNPLANNED_PERSISTED_OK");
+ }
  const before=nodeIdentity(server,registered);
  await assert.rejects(runtime.unregisterEndpoint(registered),/Explicit removal authorization/);
  assert.equal(server.lifecycle.isOnline,true);
