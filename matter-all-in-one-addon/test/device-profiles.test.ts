@@ -6,6 +6,16 @@ import {
 } from "../src/device-profiles.js";
 
 describe("device export profiles", () => {
+  it("offers an on/off outlet alternative for lights without changing defaults", () => {
+    expect(getExportProfile("light", "onOffPlugInUnit")).toEqual(
+      expect.objectContaining({ id: "onOffPlugInUnit", appleHome: "supported" }),
+    );
+    expect(getDefaultExportProfileId("light")).toBe("dimmableLight");
+    expect(getDefaultExportProfileId("switch")).toBe("onOffPlugInUnit");
+    expect(getExportProfile("switch", "onOffLight")).toBeDefined();
+    expect(getExportProfile("switch", "genericSwitch")).toBeUndefined();
+  });
+
   it("offers the official RVC profile as Apple Home-supported", () => {
     expect(getExportProfiles("vacuum")).toContainEqual(
       expect.objectContaining({

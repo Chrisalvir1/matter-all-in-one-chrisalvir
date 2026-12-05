@@ -6,27 +6,59 @@ import {timingSafeEqual} from "node:crypto";
 import {Readable} from "node:stream";
 import {pipeline} from "node:stream/promises";
 import {createMcpHandler} from "@modelcontextprotocol/server";
-import {createReader} from "./reader.mjs";
+import {createReader, toolNames} from "./reader.mjs";
 import {createDiagnosticServer} from "./tools.mjs";
 
 const methods=new Set(["initialize","notifications/initialized","server/discover","ping","tools/list","tools/call"]);
 const validToken=t=>typeof t==="string"&&/^[A-Za-z0-9_-]{32,256}$/.test(t);
-const matchToken=(header,tokens)=>{
-  if(typeof header!=="string"||header.length>263)return false;
-  const a=Buffer.from(header);
-  let ok=false;
-  for(const t of tokens){const b=Buffer.from("Bearer "+t);if(a.length===b.length&&timingSafeEqual(a,b))ok=true;}
-  return ok;
-};
+function normalizeCredentials(entries, apiToken) {
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 6)
+    throw Error("Distinct remote diagnostic tokens required");
+  const ids = new Set(), tokens = new Set();
+  return entries.map((entry, index) => {
+    const legacy = typeof entry === "string";
+    const { id, token, tools, expiresAt } = legacy
+      ? { id: "legacy-" + index, token: entry, tools: toolNames, expiresAt: null }
+      : entry ?? {};
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id ?? "") ||
+        !validToken(token) || token === apiToken || ids.has(id) || tokens.has(token) ||
+        !Array.isArray(tools) || !tools.length || new Set(tools).size !== tools.length ||
+        !tools.every(tool => toolNames.includes(tool)) ||
+        (!legacy && (typeof expiresAt !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(expiresAt) ||
+          !Number.isFinite(Date.parse(expiresAt)))))
+      throw Error("Invalid or duplicated MCP credential");
+    ids.add(id); tokens.add(token);
+    return { id, token, tools: [...tools], expiration: legacy ? Infinity : Date.parse(expiresAt) };
+  });
+}
+
+function authenticate(header, credentials) {
+  if (typeof header !== "string" || header.length > 263) return;
+  const supplied = Buffer.from(header);
+  let match;
+  for (const credential of credentials) {
+    const expected = Buffer.from("Bearer " + credential.token);
+    if (supplied.length === expected.length && timingSafeEqual(supplied, expected))
+      match = credential;
+  }
+  if (match && !match.revoked && Date.now() < match.expiration) return match;
+}
+
 export function createGateway({apiPort=8285,apiToken,remoteTokens,publicOrigin,read=createReader({port:apiPort,token:apiToken})}){
-  if(!Array.isArray(remoteTokens)||remoteTokens.length<1||remoteTokens.length>6||!remoteTokens.every(validToken)||new Set(remoteTokens).size!==remoteTokens.length||remoteTokens.includes(apiToken))throw Error("Distinct remote diagnostic tokens required");
+  const credentials = normalizeCredentials(remoteTokens, apiToken);
   let publicHost;
   if(publicOrigin){
     const url=new URL(publicOrigin);
     if(url.protocol!=="https:"||url.origin!==publicOrigin)throw Error("Expected exact HTTPS origin");
     publicHost=url.host;
   }
-  const handler=createMcpHandler(()=>createDiagnosticServer(read),{legacy:"stateless",responseMode:"json",maxRequestBodySize:16384,maxSubscriptions:1});
+  for (const credential of credentials) {
+    credential.handler = createMcpHandler(
+      () => createDiagnosticServer(read, credential.tools),
+      {legacy:"stateless",responseMode:"json",maxRequestBodySize:16384,maxSubscriptions:1},
+    );
+  }
   let active=0,requests=0,windowStart=Date.now();
   const server=http.createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
     const reply=(code,message,headers={})=>{res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store",...headers});res.end(JSON.stringify({error:message}));};
@@ -35,7 +67,8 @@ export function createGateway({apiPort=8285,apiToken,remoteTokens,publicOrigin,r
       if(req.headers.host!==localHost&&(!publicHost||req.headers.host!==publicHost))return reply(403,"Forbidden host");
       if(req.headers.origin!==undefined&&req.headers.origin!=="http://"+localHost&&(!publicOrigin||req.headers.origin!==publicOrigin))return reply(403,"Forbidden origin");
       if(req.url!=="/mcp")return reply(404,"Not found");
-      if(!matchToken(req.headers.authorization,remoteTokens))return reply(401,"Unauthorized",{"WWW-Authenticate":"Bearer"});
+      const credential = authenticate(req.headers.authorization, credentials);
+      if(!credential)return reply(401,"Unauthorized",{"WWW-Authenticate":"Bearer"});
       if(req.method!=="POST")return reply(405,"Method not allowed",{Allow:"POST"});
       if(!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"]??""))return reply(415,"JSON required");
       const length=Number(req.headers["content-length"]??0);
@@ -52,11 +85,15 @@ export function createGateway({apiPort=8285,apiToken,remoteTokens,publicOrigin,r
         let body;
         try{body=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{return reply(400,"Invalid JSON");}
         if(!body||Array.isArray(body)||!methods.has(body.method))return reply(400,"Unsupported MCP method");
+        if (!authenticate(req.headers.authorization, credentials))
+          return reply(401,"Unauthorized",{"WWW-Authenticate":"Bearer"});
+        if (body.method === "tools/call" && !credential.tools.includes(body.params?.name))
+          return reply(403,"Tool not allowed");
         const headers=new Headers();
         for(const name of ["accept","content-type","mcp-protocol-version","mcp-session-id","mcp-method","mcp-name","x-mcp-header-declarations"]){
           if(typeof req.headers[name]==="string")headers.set(name,req.headers[name]);
         }
-        const response=await handler.fetch(new Request("http://"+localHost+"/mcp",{method:"POST",headers,body:JSON.stringify(body),signal:abort.signal}));
+        const response=await credential.handler.fetch(new Request("http://"+localHost+"/mcp",{method:"POST",headers,body:JSON.stringify(body),signal:abort.signal}));
         res.writeHead(response.status,{...Object.fromEntries(response.headers),"Cache-Control":"no-store"});
         if(response.body)await pipeline(Readable.fromWeb(response.body),res);else res.end();
       }finally{active--;res.off("close",onClose);}
@@ -65,6 +102,11 @@ export function createGateway({apiPort=8285,apiToken,remoteTokens,publicOrigin,r
   server.maxConnections=16;
   server.keepAliveTimeout=3000;
   server.setTimeout(12000,socket=>socket.destroy());
-  server.once("close",()=>void handler.close().catch(()=>{}));
-  return {server,listen(port=0){return new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,"127.0.0.1",()=>{server.off("error",reject);resolve(server.address().port);});});}};
+  server.once("close",()=>{for(const credential of credentials)void credential.handler.close().catch(()=>{});});
+  return {server,revoke(id) {
+    const credential = credentials.find(candidate => candidate.id === id);
+    if (!credential || credential.revoked) return false;
+    credential.revoked = true;
+    return true;
+  },listen(port=0){return new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,"127.0.0.1",()=>{server.off("error",reject);resolve(server.address().port);});});}};
 }

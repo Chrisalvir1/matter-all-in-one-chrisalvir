@@ -25,6 +25,17 @@ export function assertNativeExecutionMode(mode) {
   }
 }
 
+/** Prevent contract-test credentials or flags from opening live add-on storage. */
+export async function assertDisposableNativeData() {
+  assert.equal(await realpath("/data"), "/data");
+  const mounts = await readFile("/proc/self/mountinfo", "utf8");
+  assert.ok(
+    mounts.split("\n").some(line => line.split(" ")[4] === "/data" && line.includes(" - tmpfs ")),
+    "Native test requires disposable /data tmpfs",
+  );
+  assert.equal(await readFile("/data/.miao-synthetic-platform", "utf8"), "synthetic-only");
+}
+
 export async function configureNativeNetwork(interfaceName) {
   const opts = nativeNetworkOptions(interfaceName);
   const { Environment, VariableService } = await import("@matter/general");
@@ -93,19 +104,7 @@ export async function prepareNativeServices({
   let root;
   if (mode === "laboratory") {
     assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
-    const mounts = await readFile("/proc/self/mountinfo", "utf8");
-    assert.ok(
-      mounts
-        .split("\n")
-        .some(
-          (line) =>
-            line.split(" ")[4] === "/data" && line.includes(" - tmpfs "),
-        ),
-    );
-    assert.equal(
-      await readFile("/data/.miao-synthetic-platform", "utf8"),
-      "synthetic-only",
-    );
+    await assertDisposableNativeData();
     root = await realpath(process.env.MATTER_STORAGE_PATH || "");
     assert.ok(root.startsWith("/tmp/miao-native-"));
     assert.equal(process.env.MATTER_PATH_ROOT, root);
@@ -114,6 +113,7 @@ export async function prepareNativeServices({
       process.env.MATTER_STORAGE_PATH || "/data/.matterbridge/matterstorage",
     );
     if (process.env.MIAO_HA_OS_CONTRACT_TEST === "1") {
+      await assertDisposableNativeData();
       assert.ok(root.startsWith("/tmp/miao-native-"));
     }
     process.env.MATTER_STORAGE_PATH = root;
@@ -174,7 +174,7 @@ export async function prepareNativeServices({
         enabled: options.mcp_enabled === true,
         port: options.mcp_port ?? 8290,
         diagnosticToken: options.diagnostics_token,
-        remoteTokens: options.mcp_tokens ?? [],
+        remoteTokens: [...(options.mcp_tokens ?? []), ...(options.mcp_credentials ?? [])],
         publicOrigin: options.mcp_public_origin,
         forbiddenTokens: [token, process.env.MATTER_AIO_ADMIN_TOKEN],
       });

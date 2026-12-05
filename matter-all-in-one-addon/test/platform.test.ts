@@ -71,6 +71,100 @@ describe("HomeAssistantPlatform", () => {
     expect(platform.hapAccessories.has(id)).toBe(false);
   });
 
+  it("serializes concurrent HAP publication and Matter selection without a second export", async () => {
+    const id = "light.concurrent";
+    (platform as any).entities.set(id, { entityId: id });
+    const record = {
+      entityId: id,
+      published: false,
+      hapProfile: "security_system",
+    };
+    let release!: () => void;
+    const publishing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const accessory = { publish: vi.fn(() => publishing), unpublish: vi.fn() };
+    vi.spyOn(
+      platform as any,
+      "getOrCreateHapAccessoryRecord",
+    ).mockImplementation(() => {
+      platform.hapAccessoryRecords.set(id, record as any);
+      return record;
+    });
+    vi.spyOn(platform as any, "createHapGenericAccessory").mockReturnValue(
+      accessory,
+    );
+    vi.spyOn(platform, "saveHapAccessoryRecords").mockResolvedValue(undefined);
+    const first = platform.activateHapEntity(id, "security_system");
+    await vi.waitFor(() => expect(accessory.publish).toHaveBeenCalledOnce());
+    const duplicate = platform.activateHapEntity(id, "security_system");
+    const matter = platform.manualRegister(id);
+    expect(platform.exportedDevices.has(id)).toBe(false);
+    release();
+    await Promise.all([first, duplicate]);
+    expect((await matter).error).toContain("HAP export already exists");
+    expect(accessory.publish).toHaveBeenCalledOnce();
+    expect(platform.hapAccessories.get(id)).toBe(accessory);
+    expect(platform.exportedDevices.has(id)).toBe(false);
+  });
+
+  it("queues detached callbacks after their inherited operation lock has ended", async () => {
+    const run = (operation: () => Promise<void>) =>
+      (platform as any).runMatterAccessoryOperation(
+        "light.detached",
+        operation,
+      );
+    const order: string[] = [];
+    let releaseDetached!: () => void;
+    let releaseCurrent!: () => void;
+    let detached!: Promise<void>;
+    const detachedSignal = new Promise<void>((resolve) => {
+      releaseDetached = resolve;
+    });
+    const currentSignal = new Promise<void>((resolve) => {
+      releaseCurrent = resolve;
+    });
+    await run(async () => {
+      detached = detachedSignal.then(() =>
+        run(async () => {
+          order.push("detached");
+        }),
+      );
+    });
+    const current = run(async () => {
+      order.push("current-start");
+      await currentSignal;
+      order.push("current-end");
+    });
+    await vi.waitFor(() => expect(order).toEqual(["current-start"]));
+    releaseDetached();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(order).toEqual(["current-start"]);
+    releaseCurrent();
+    await Promise.all([current, detached]);
+    expect(order).toEqual(["current-start", "current-end", "detached"]);
+  });
+
+  it("preserves both historical protocol records and blocks conflicting restore before identity changes", async () => {
+    const id = "light.historical_conflict";
+    const record = {
+      entityId: id,
+      published: true,
+      hapProfile: "security_system",
+    };
+    platform.hapAccessoryRecords.set(id, record as any);
+    platform.exportedDevices.add(id);
+    const publish = vi.spyOn(platform as any, "createHapGenericAccessory");
+    const identity = vi.spyOn(platform as any, "refreshHapAccessoryIdentity");
+    await platform.restoreHapAccessories();
+    expect(publish).not.toHaveBeenCalled();
+    expect(identity).not.toHaveBeenCalled();
+    expect(platform.hapAccessoryRecords.get(id)).toBe(record);
+    expect(record.published).toBe(true);
+    expect(platform.exportedDevices.has(id)).toBe(true);
+    expect(platform.hapAccessories.has(id)).toBe(false);
+  });
+
   it("preserves legacy MQTT pairing while requiring an explicit HA identity binding", async () => {
     const manager = {
       publishCommand: vi.fn(),
@@ -1907,6 +2001,12 @@ describe("Late accessory restoration does not restart discovery", () => {
         debug: vi.fn(),
       },
       getCompositeCandidate: () => undefined,
+      // This fixture isolates endpoint readiness; protocol serialization is tested above.
+      runMatterAccessoryOperation: (
+        _id: string,
+        operation: () => Promise<unknown>,
+      ) => operation(),
+      exportProtocolConflict: () => undefined,
       installMatterCommandResponsePolicy: vi.fn(),
       getDeviceByUniqueId: () => undefined,
       getDeviceByName: () => undefined,

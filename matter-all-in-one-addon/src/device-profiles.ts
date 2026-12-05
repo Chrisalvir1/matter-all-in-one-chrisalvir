@@ -41,6 +41,12 @@ export interface DeviceExportProfile {
 const profilesByDomain: Record<string, DeviceExportProfile[]> = {
   light: [
     {
+      id: "onOffPlugInUnit",
+      label: "Enchufe On/Off",
+      description: "Luz mostrada como toma de corriente con encendido y apagado.",
+      appleHome: "supported",
+    },
+    {
       id: "onOffLight",
       label: "Luz On/Off",
       description: "Encendido y apagado.",

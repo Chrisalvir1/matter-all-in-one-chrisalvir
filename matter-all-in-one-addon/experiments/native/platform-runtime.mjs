@@ -9,6 +9,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {isPortFree} from "@miao/native-endpoints/utils";
 import {ServerNode,VendorId} from "@matter/main";
 import {nativeNetworkOptions} from "./native-network.mjs";
+import {assertDisposableNativeData} from "./native-services.mjs";
 import {acquireNativeLease} from "./native-lease.mjs";
 import {handleRuntimeApi} from "./runtime-api.mjs";
 const fabrics=node=>Object.values(node?.state?.commissioning?.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
@@ -32,7 +33,10 @@ export class PlatformRuntime {
      assert.equal(readFileSync("/data/.miao-synthetic-platform","utf8"),"synthetic-only");
    }else{
      assert.ok(process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED==="1"||process.env.MIAO_HA_OS_CONTRACT_TEST==="1","Home Assistant runtime requires explicit authorization");
-     if(process.env.MIAO_HA_OS_CONTRACT_TEST==="1")assert.ok(root.startsWith("/tmp/miao-native-"));
+     if(process.env.MIAO_HA_OS_CONTRACT_TEST==="1"){
+       assert.ok(root.startsWith("/tmp/miao-native-"));
+       await assertDisposableNativeData();
+     }
    }
    assert.ok(Array.isArray(plans)&&plans.length<=128,"Explicit bounded topology required");
    for(const key of ["endpointId","storeId","port","discriminator"])assert.equal(new Set(plans.map(p=>p[key])).size,plans.length,"Duplicate planned "+key);

@@ -30,7 +30,9 @@ export async function startNativeMcp({
   );
   assert.ok(
     remoteTokens.every(
-      (token) => !forbiddenTokens.filter(Boolean).includes(token),
+      (credential) => !forbiddenTokens.filter(Boolean).includes(
+        typeof credential === "string" ? credential : credential?.token,
+      ),
     ),
     "MCP credential must be independent",
   );
@@ -62,6 +64,7 @@ export async function startNativeMcp({
   return {
     port,
     exited,
+    revoke: (id) => gateway.revoke(id),
     async close() {
       if (closed || !gateway.server.listening) return;
       const stopped = new Promise((resolve, reject) =>

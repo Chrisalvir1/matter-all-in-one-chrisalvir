@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { CameraRealEntity } from "./camera/ha-camera-types.js";
 import { handleHaCameraProbe } from "./camera/ha-camera-api.js";
 import { redactDiagnosticLine } from "./utils/diagnostic-redaction.js";
@@ -260,6 +261,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   private haReconnectSyncTimer?: NodeJS.Timeout;
   private shuttingDown = false;
   /** Serialize destructive/transport operations for the same Matter node. */
+  private readonly accessoryOperationContext = new AsyncLocalStorage<
+    ReadonlyMap<string, { active: boolean }>
+  >();
+
   private readonly matterAccessoryOperations = new Map<
     string,
     Promise<unknown>
@@ -667,19 +672,21 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     hapProfile: HapProfile,
   ): Promise<void> {
-    if (this.hapAccessories.has(entityId)) return;
-    const conflict = this.exportProtocolConflict(entityId, "hap");
-    if (conflict) throw new Error(conflict);
-    const record = this.getOrCreateHapAccessoryRecord(entityId, hapProfile);
-    const acc = this.createHapGenericAccessory(entityId, record);
-    await acc.publish();
-    record.published = true;
-    record.lastUpdated = new Date().toISOString();
-    this.hapAccessories.set(entityId, acc);
-    await this.saveHapAccessoryRecords();
-    this.log.notice(
-      `Exported HAP generic accessory for ${idn}${entityId}${rs} as "${HAP_PROFILE_LABELS[hapProfile]}" (port ${record.port})`,
-    );
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      if (this.hapAccessories.has(entityId)) return;
+      const conflict = this.exportProtocolConflict(entityId, "hap");
+      if (conflict) throw new Error(conflict);
+      const record = this.getOrCreateHapAccessoryRecord(entityId, hapProfile);
+      const acc = this.createHapGenericAccessory(entityId, record);
+      await acc.publish();
+      record.published = true;
+      record.lastUpdated = new Date().toISOString();
+      this.hapAccessories.set(entityId, acc);
+      await this.saveHapAccessoryRecords();
+      this.log.notice(
+        `Exported HAP generic accessory for ${idn}${entityId}${rs} as "${HAP_PROFILE_LABELS[hapProfile]}" (port ${record.port})`,
+      );
+    });
   }
 
   /**
@@ -697,21 +704,29 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       `Restoring ${toRestore.length} HAP generic accessor${toRestore.length === 1 ? "y" : "ies"}...`,
     );
     for (const record of toRestore) {
-      try {
-        if (this.hapAccessories.has(record.entityId)) continue;
-        identityUpdated =
-          this.refreshHapAccessoryIdentity(record) || identityUpdated;
-        const acc = this.createHapGenericAccessory(record.entityId, record);
-        await acc.publish();
-        this.hapAccessories.set(record.entityId, acc);
-        this.log.info(
-          `Restored HAP generic accessory ${record.entityId} (${HAP_PROFILE_LABELS[record.hapProfile]})`,
-        );
-      } catch (err) {
-        this.log.error(
-          `Failed to restore HAP generic accessory ${record.entityId}: ${err}`,
-        );
-      }
+      await this.runMatterAccessoryOperation(record.entityId, async () => {
+        try {
+          if (this.hapAccessories.has(record.entityId)) return;
+          const conflict = this.exportProtocolConflict(record.entityId, "hap");
+          if (conflict) {
+            this.recordEntityDiagnostic(record.entityId, conflict);
+            this.log.warn(conflict);
+            return;
+          }
+          identityUpdated =
+            this.refreshHapAccessoryIdentity(record) || identityUpdated;
+          const acc = this.createHapGenericAccessory(record.entityId, record);
+          await acc.publish();
+          this.hapAccessories.set(record.entityId, acc);
+          this.log.info(
+            `Restored HAP generic accessory ${record.entityId} (${HAP_PROFILE_LABELS[record.hapProfile]})`,
+          );
+        } catch (err) {
+          this.log.error(
+            `Failed to restore HAP generic accessory ${record.entityId}: ${err}`,
+          );
+        }
+      });
     }
     if (identityUpdated) await this.saveHapAccessoryRecords();
   }
@@ -731,19 +746,37 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     setupId?: string;
     error?: string;
   }> {
-    try {
-      const conflict = this.exportProtocolConflict(entityId, "hap");
-      if (conflict) return { success: false, error: conflict };
-      if (!this.entities.has(entityId)) {
-        return { success: false, error: "Device not found in discovery." };
-      }
-      if (this.hapAccessories.has(entityId)) {
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      try {
+        const conflict = this.exportProtocolConflict(entityId, "hap");
+        if (conflict) return { success: false, error: conflict };
+        if (!this.entities.has(entityId)) {
+          return { success: false, error: "Device not found in discovery." };
+        }
+        if (this.hapAccessories.has(entityId)) {
+          const rec = this.hapAccessoryRecords.get(entityId)!;
+          const acc = this.hapAccessories.get(entityId);
+          const setupUri = acc?.setupUri || "";
+          if (!/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) {
+            throw new Error(
+              "El accesorio HAP está publicado, pero no tiene un código QR válido.",
+            );
+          }
+          return {
+            success: true,
+            pincode: rec.pincode,
+            port: rec.port,
+            setupUri,
+            setupId: rec.setupId,
+          };
+        }
+        await this.activateHapEntity(entityId, hapProfile);
         const rec = this.hapAccessoryRecords.get(entityId)!;
         const acc = this.hapAccessories.get(entityId);
         const setupUri = acc?.setupUri || "";
         if (!/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) {
           throw new Error(
-            "El accesorio HAP está publicado, pero no tiene un código QR válido.",
+            "HAP publicó el accesorio, pero hap-nodejs no generó un código QR válido.",
           );
         }
         return {
@@ -753,27 +786,11 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           setupUri,
           setupId: rec.setupId,
         };
+      } catch (err) {
+        this.log.error(`Failed to register HAP entity ${entityId}: ${err}`);
+        return { success: false, error: String(err) };
       }
-      await this.activateHapEntity(entityId, hapProfile);
-      const rec = this.hapAccessoryRecords.get(entityId)!;
-      const acc = this.hapAccessories.get(entityId);
-      const setupUri = acc?.setupUri || "";
-      if (!/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) {
-        throw new Error(
-          "HAP publicó el accesorio, pero hap-nodejs no generó un código QR válido.",
-        );
-      }
-      return {
-        success: true,
-        pincode: rec.pincode,
-        port: rec.port,
-        setupUri,
-        setupId: rec.setupId,
-      };
-    } catch (err) {
-      this.log.error(`Failed to register HAP entity ${entityId}: ${err}`);
-      return { success: false, error: String(err) };
-    }
+    });
   }
 
   /**
@@ -783,23 +800,25 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   public async manualUnregisterHap(
     entityId: string,
   ): Promise<{ success: boolean; error?: string }> {
-    try {
-      const acc = this.hapAccessories.get(entityId);
-      if (acc) {
-        await acc.unpublish();
-        this.hapAccessories.delete(entityId);
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      try {
+        const acc = this.hapAccessories.get(entityId);
+        if (acc) {
+          await acc.unpublish();
+          this.hapAccessories.delete(entityId);
+        }
+        const record = this.hapAccessoryRecords.get(entityId);
+        if (record) {
+          record.published = false;
+          await this.saveHapAccessoryRecords();
+        }
+        this.log.notice(`Removed HAP generic accessory for ${entityId}`);
+        return { success: true };
+      } catch (err) {
+        this.log.error(`Failed to unregister HAP entity ${entityId}: ${err}`);
+        return { success: false, error: String(err) };
       }
-      const record = this.hapAccessoryRecords.get(entityId);
-      if (record) {
-        record.published = false;
-        await this.saveHapAccessoryRecords();
-      }
-      this.log.notice(`Removed HAP generic accessory for ${entityId}`);
-      return { success: true };
-    } catch (err) {
-      this.log.error(`Failed to unregister HAP entity ${entityId}: ${err}`);
-      return { success: false, error: String(err) };
-    }
+    });
   }
 
   public async setHapAlarmCode(
@@ -1858,13 +1877,28 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     operation: () => Promise<T>,
   ): Promise<T> {
+    const controlId = this.entities.get(entityId)?.controlEntityId ?? entityId;
     const key =
       this.compositeMembership.get(entityId) ??
-      this.ha?.hassEntities?.get(entityId)?.device_id ??
+      this.ha?.hassEntities?.get(controlId)?.device_id ??
+      this.controlToExportId?.get(entityId) ??
       entityId;
+    const context = this.accessoryOperationContext.getStore();
+    if (context?.get(key)?.active) return operation();
     const previous =
       this.matterAccessoryOperations.get(key) ?? Promise.resolve();
-    const current = previous.catch(() => undefined).then(operation);
+    const current = previous
+      .catch(() => undefined)
+      .then(async () => {
+        const ownership = { active: true };
+        const inherited = new Map(context ?? []);
+        inherited.set(key, ownership);
+        try {
+          return await this.accessoryOperationContext.run(inherited, operation);
+        } finally {
+          ownership.active = false;
+        }
+      });
     this.matterAccessoryOperations.set(key, current);
     try {
       return await current;
@@ -3829,175 +3863,183 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     forceRecreate = false,
   ): Promise<void> {
-    const candidate = this.getCompositeCandidate(entityId);
-    if (!candidate) return this.activateEntity(entityId, forceRecreate);
-    if (this.compositeDevices.has(candidate.deviceId) && !forceRecreate) return;
-
-    const info = this.getHaRegistryInfo(entityId);
-    const proposedNodeName =
-      candidate.config?.friendly_name ||
-      candidate.config?.name ||
-      info.device_name ||
-      this.entities.get(entityId)?.state.attributes.friendly_name ||
-      entityId;
-    // Immutable identity (see node-identity.ts): adopt the name already paired.
-    const nodeName = this.nodeIdentities.pin(
-      this.compositeStorageKey(candidate.deviceId),
-      String(proposedNodeName),
-      [
-        String(
-          this.entities.get(entityId)?.state.attributes.friendly_name ?? "",
-        ),
-        String(info.device_name ?? ""),
-      ],
-    );
-    // Discovery can run again after a Home Assistant reconnect. Matterbridge
-    // retains the already commissioned ServerNode, so registering another
-    // endpoint with the same name is rejected. Reuse that live node instead,
-    // UNLESS this is an explicit factory reset (forceRecreate = true).
-    if (!forceRecreate) {
-      const existingEndpoint = this.getDeviceByName(nodeName);
-      if (
-        existingEndpoint?.serverNode &&
-        existingEndpoint.uniqueId ===
-          `device_${candidate.deviceId}`.substring(0, 32)
-      ) {
-        const composite = new CompositeDeviceEntity(
-          this,
-          candidate.deviceId,
-          nodeName,
-          candidate.members,
-          candidate.config?.primary_entity,
-        );
-        composite.adoptEndpoint(existingEndpoint);
-        for (const member of candidate.members) {
-          const memberEndpoint = composite.endpoints.get(member.entityId);
-          if (memberEndpoint) {
-            this.installMatterCommandResponsePolicy(
-              memberEndpoint,
-              member.entityId,
-              composite,
-            );
-          }
-        }
-        this.compositeDevices.set(candidate.deviceId, composite);
-        this.matterbridgeDevices.set(
-          this.compositeStorageKey(candidate.deviceId),
-          existingEndpoint,
-        );
-        candidate.members.forEach((member) =>
-          this.compositeMembership.set(member.entityId, candidate.deviceId),
-        );
-        if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
-          try {
-            if (
-              !(this.matterbridge as any)?.deferNodeStart?.(
-                existingEndpoint.serverNode,
-              )
-            ) {
-              await existingEndpoint.serverNode.start();
-            }
-          } catch (err) {
-            this.log.error(
-              `Failed to start adopted serverNode for composite ${nodeName}: ${err}`,
-            );
-          }
-        }
-        await composite.syncInitialState();
-        for (const member of candidate.members) {
-          const memberState = this.entities.get(member.entityId)?.state;
-          if (memberState && isUnavailable(memberState)) {
-            void (composite as any).setMemberReachability?.(
-              member.entityId,
-              false,
-            );
-            void (composite as any).setMemberInactiveState?.(member.entityId);
-          } else if (memberState) {
-            void (composite as any).setMemberReachability?.(
-              member.entityId,
-              true,
-            );
-          }
-        }
-        const primaryState = this.entities.get(
-          composite.primaryEntityId,
-        )?.state;
-        if (primaryState && isUnavailable(primaryState)) {
-          void (composite as any).setReachability?.(false);
-        } else if (primaryState) {
-          void (composite as any).setReachability?.(true);
-        }
-        this.log.notice(
-          `Reused existing Matter node ${idn}${nodeName}${rs}; it remains paired and was not recreated.`,
-        );
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      const conflict = this.exportProtocolConflict(entityId, "matter");
+      if (conflict) throw new Error(conflict);
+      const candidate = this.getCompositeCandidate(entityId);
+      if (!candidate) return this.activateEntity(entityId, forceRecreate);
+      if (this.compositeDevices.has(candidate.deviceId) && !forceRecreate)
         return;
-      }
-    }
 
-    const composite = new CompositeDeviceEntity(
-      this,
-      candidate.deviceId,
-      nodeName,
-      candidate.members,
-      candidate.config?.primary_entity,
-    );
-    const endpoint = await composite.createEndpoint();
-    for (const member of candidate.members) {
-      const memberEndpoint = composite.endpoints.get(member.entityId);
-      if (memberEndpoint) {
-        this.installMatterCommandResponsePolicy(
-          memberEndpoint,
-          member.entityId,
-          composite,
-        );
-      }
-    }
-    await this.prepareEndpointForRegistration(endpoint, candidate.deviceId);
-    await this.registerDevice(endpoint);
-    const serverNode = (endpoint as any).serverNode;
-    if (!serverNode) {
-      await this.unregisterDevice(endpoint).catch(() => undefined);
-      throw new Error(
-        `Matter server node was not created for device ${candidate.deviceId}.`,
+      const info = this.getHaRegistryInfo(entityId);
+      const proposedNodeName =
+        candidate.config?.friendly_name ||
+        candidate.config?.name ||
+        info.device_name ||
+        this.entities.get(entityId)?.state.attributes.friendly_name ||
+        entityId;
+      // Immutable identity (see node-identity.ts): adopt the name already paired.
+      const nodeName = this.nodeIdentities.pin(
+        this.compositeStorageKey(candidate.deviceId),
+        String(proposedNodeName),
+        [
+          String(
+            this.entities.get(entityId)?.state.attributes.friendly_name ?? "",
+          ),
+          String(info.device_name ?? ""),
+        ],
       );
-    }
-    if (!serverNode.lifecycle?.isOnline)
-      if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
-        await serverNode.start();
+      // Discovery can run again after a Home Assistant reconnect. Matterbridge
+      // retains the already commissioned ServerNode, so registering another
+      // endpoint with the same name is rejected. Reuse that live node instead,
+      // UNLESS this is an explicit factory reset (forceRecreate = true).
+      if (!forceRecreate) {
+        const existingEndpoint = this.getDeviceByName(nodeName);
+        if (
+          existingEndpoint?.serverNode &&
+          existingEndpoint.uniqueId ===
+            `device_${candidate.deviceId}`.substring(0, 32)
+        ) {
+          const composite = new CompositeDeviceEntity(
+            this,
+            candidate.deviceId,
+            nodeName,
+            candidate.members,
+            candidate.config?.primary_entity,
+          );
+          composite.adoptEndpoint(existingEndpoint);
+          for (const member of candidate.members) {
+            const memberEndpoint = composite.endpoints.get(member.entityId);
+            if (memberEndpoint) {
+              this.installMatterCommandResponsePolicy(
+                memberEndpoint,
+                member.entityId,
+                composite,
+              );
+            }
+          }
+          this.compositeDevices.set(candidate.deviceId, composite);
+          this.matterbridgeDevices.set(
+            this.compositeStorageKey(candidate.deviceId),
+            existingEndpoint,
+          );
+          candidate.members.forEach((member) =>
+            this.compositeMembership.set(member.entityId, candidate.deviceId),
+          );
+          if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
+            try {
+              if (
+                !(this.matterbridge as any)?.deferNodeStart?.(
+                  existingEndpoint.serverNode,
+                )
+              ) {
+                await existingEndpoint.serverNode.start();
+              }
+            } catch (err) {
+              this.log.error(
+                `Failed to start adopted serverNode for composite ${nodeName}: ${err}`,
+              );
+            }
+          }
+          await composite.syncInitialState();
+          for (const member of candidate.members) {
+            const memberState = this.entities.get(member.entityId)?.state;
+            if (memberState && isUnavailable(memberState)) {
+              void (composite as any).setMemberReachability?.(
+                member.entityId,
+                false,
+              );
+              void (composite as any).setMemberInactiveState?.(member.entityId);
+            } else if (memberState) {
+              void (composite as any).setMemberReachability?.(
+                member.entityId,
+                true,
+              );
+            }
+          }
+          const primaryState = this.entities.get(
+            composite.primaryEntityId,
+          )?.state;
+          if (primaryState && isUnavailable(primaryState)) {
+            void (composite as any).setReachability?.(false);
+          } else if (primaryState) {
+            void (composite as any).setReachability?.(true);
+          }
+          this.log.notice(
+            `Reused existing Matter node ${idn}${nodeName}${rs}; it remains paired and was not recreated.`,
+          );
+          return;
+        }
       }
-    // Atomic verification: verify that all member endpoints exist and root is online
-    for (const member of candidate.members) {
-      const ep = composite.endpoints.get(member.entityId);
-      if (!ep) {
+
+      const composite = new CompositeDeviceEntity(
+        this,
+        candidate.deviceId,
+        nodeName,
+        candidate.members,
+        candidate.config?.primary_entity,
+      );
+      const endpoint = await composite.createEndpoint();
+      for (const member of candidate.members) {
+        const memberEndpoint = composite.endpoints.get(member.entityId);
+        if (memberEndpoint) {
+          this.installMatterCommandResponsePolicy(
+            memberEndpoint,
+            member.entityId,
+            composite,
+          );
+        }
+      }
+      await this.prepareEndpointForRegistration(endpoint, candidate.deviceId);
+      await this.registerDevice(endpoint);
+      const serverNode = (endpoint as any).serverNode;
+      if (!serverNode) {
+        await this.unregisterDevice(endpoint).catch(() => undefined);
         throw new Error(
-          `Composite member ${member.entityId} was not created in composite device ${nodeName}.`,
+          `Matter server node was not created for device ${candidate.deviceId}.`,
         );
       }
-    }
-
-    this.compositeDevices.set(candidate.deviceId, composite);
-    this.matterbridgeDevices.set(
-      this.compositeStorageKey(candidate.deviceId),
-      endpoint,
-    );
-    candidate.members.forEach((member) =>
-      this.compositeMembership.set(member.entityId, candidate.deviceId),
-    );
-    await composite.syncInitialState();
-    for (const member of candidate.members) {
-      const memberState = this.entities.get(member.entityId)?.state;
-      if (memberState && isUnavailable(memberState)) {
-        void (composite as any).setMemberReachability?.(member.entityId, false);
-        void (composite as any).setMemberInactiveState?.(member.entityId);
+      if (!serverNode.lifecycle?.isOnline)
+        if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
+          await serverNode.start();
+        }
+      // Atomic verification: verify that all member endpoints exist and root is online
+      for (const member of candidate.members) {
+        const ep = composite.endpoints.get(member.entityId);
+        if (!ep) {
+          throw new Error(
+            `Composite member ${member.entityId} was not created in composite device ${nodeName}.`,
+          );
+        }
       }
-    }
-    const primaryState = this.entities.get(composite.primaryEntityId)?.state;
-    if (primaryState && isUnavailable(primaryState)) {
-      void (composite as any).setReachability?.(false);
-    }
-    this.log.notice(
-      `Exported composite Matter device ${idn}${nodeName}${rs} with endpoints: ${candidate.members.map((member) => member.entityId).join(", ")}`,
-    );
+
+      this.compositeDevices.set(candidate.deviceId, composite);
+      this.matterbridgeDevices.set(
+        this.compositeStorageKey(candidate.deviceId),
+        endpoint,
+      );
+      candidate.members.forEach((member) =>
+        this.compositeMembership.set(member.entityId, candidate.deviceId),
+      );
+      await composite.syncInitialState();
+      for (const member of candidate.members) {
+        const memberState = this.entities.get(member.entityId)?.state;
+        if (memberState && isUnavailable(memberState)) {
+          void (composite as any).setMemberReachability?.(
+            member.entityId,
+            false,
+          );
+          void (composite as any).setMemberInactiveState?.(member.entityId);
+        }
+      }
+      const primaryState = this.entities.get(composite.primaryEntityId)?.state;
+      if (primaryState && isUnavailable(primaryState)) {
+        void (composite as any).setReachability?.(false);
+      }
+      this.log.notice(
+        `Exported composite Matter device ${idn}${nodeName}${rs} with endpoints: ${candidate.members.map((member) => member.entityId).join(", ")}`,
+      );
+    });
   }
 
   /** Create a bridged endpoint and let Matterbridge own its lifecycle. */
@@ -4005,171 +4047,184 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     forceRecreate = false,
   ): Promise<void> {
-    const mapped = this.matterbridgeDevices.get(entityId) as any;
-    if (mapped && !forceRecreate) {
-      if (!mapped.lifecycle?.isGone && !mapped.serverNode?.lifecycle?.isGone)
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      const conflict = this.exportProtocolConflict(
+        entityId,
+        entityId.startsWith("camera.") ? "hap" : "matter",
+      );
+      if (conflict) throw new Error(conflict);
+      const mapped = this.matterbridgeDevices.get(entityId) as any;
+      if (mapped && !forceRecreate) {
+        if (!mapped.lifecycle?.isGone && !mapped.serverNode?.lifecycle?.isGone)
+          return;
+        this.matterbridgeDevices.delete(entityId);
+      }
+      const entity = this.entities.get(entityId);
+      if (!entity) throw new Error(`Entity ${entityId} was not discovered.`);
+      const boundExportId =
+        this.controlToExportId?.get(entityId) ??
+        this.haIdentityBindings?.find((b) => b.entityId === entityId)?.exportId;
+      if (boundExportId && boundExportId !== entityId) {
+        throw new Error(
+          `Home Assistant entity ${entityId} is bound to historical accessory ${boundExportId} and cannot be activated as a duplicate.`,
+        );
+      }
+
+      if (entityId.startsWith("camera.")) {
+        const cameraEntity = entity as CameraEntity;
+        const record = this.getOrCreateHomeKitCameraRecord(entityId);
+        const homekitAcc = await cameraEntity.setupHomeKitAccessory(record);
+        await homekitAcc.publish();
+        record.published = true;
+        record.strategy =
+          cameraEntity.capabilities?.strategy || "passthrough_h264";
+        record.state = cameraEntity.state?.state || "idle";
+        await this.saveHomeKitCameraRecords();
+        this.exportedDevices.add(entityId);
+        this.log.notice(
+          `Exported HomeKit standalone camera accessory for ${idn}${entityId}${rs} (port ${record.port})`,
+        );
         return;
-      this.matterbridgeDevices.delete(entityId);
-    }
-    const entity = this.entities.get(entityId);
-    if (!entity) throw new Error(`Entity ${entityId} was not discovered.`);
-    const boundExportId =
-      this.controlToExportId?.get(entityId) ??
-      this.haIdentityBindings?.find((b) => b.entityId === entityId)?.exportId;
-    if (boundExportId && boundExportId !== entityId) {
-      throw new Error(
-        `Home Assistant entity ${entityId} is bound to historical accessory ${boundExportId} and cannot be activated as a duplicate.`,
-      );
-    }
+      }
 
-    if (entityId.startsWith("camera.")) {
-      const cameraEntity = entity as CameraEntity;
-      const record = this.getOrCreateHomeKitCameraRecord(entityId);
-      const homekitAcc = await cameraEntity.setupHomeKitAccessory(record);
-      await homekitAcc.publish();
-      record.published = true;
-      record.strategy =
-        cameraEntity.capabilities?.strategy || "passthrough_h264";
-      record.state = cameraEntity.state?.state || "idle";
-      await this.saveHomeKitCameraRecords();
-      this.exportedDevices.add(entityId);
-      this.log.notice(
-        `Exported HomeKit standalone camera accessory for ${idn}${entityId}${rs} (port ${record.port})`,
-      );
-      return;
-    }
+      let registeredEndpoint: any;
+      try {
+        const endpoint = await entity.createEndpoint();
+        this.installMatterCommandResponsePolicy(endpoint, entityId);
+        const existingEndpoint = endpoint.uniqueId
+          ? this.getDeviceByUniqueId(endpoint.uniqueId)
+          : endpoint.deviceName
+            ? this.getDeviceByName(endpoint.deviceName)
+            : undefined;
 
-    let registeredEndpoint: any;
-    try {
-      const endpoint = await entity.createEndpoint();
-      this.installMatterCommandResponsePolicy(endpoint, entityId);
-      const existingEndpoint = endpoint.uniqueId
-        ? this.getDeviceByUniqueId(endpoint.uniqueId)
-        : endpoint.deviceName
-          ? this.getDeviceByName(endpoint.deviceName)
-          : undefined;
-
-      if (
-        !forceRecreate &&
-        existingEndpoint?.serverNode &&
-        !(existingEndpoint.lifecycle as any)?.isGone &&
-        !(existingEndpoint.serverNode.lifecycle as any)?.isGone
-      ) {
-        entity.adoptEndpoint(existingEndpoint);
-        this.installMatterCommandResponsePolicy(existingEndpoint, entityId);
-        this.matterbridgeDevices.set(entityId, existingEndpoint);
-        if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
-          try {
-            if (
-              !(this.matterbridge as any)?.deferNodeStart?.(
-                existingEndpoint.serverNode,
-              )
-            ) {
-              await existingEndpoint.serverNode.start();
+        if (
+          !forceRecreate &&
+          existingEndpoint?.serverNode &&
+          !(existingEndpoint.lifecycle as any)?.isGone &&
+          !(existingEndpoint.serverNode.lifecycle as any)?.isGone
+        ) {
+          entity.adoptEndpoint(existingEndpoint);
+          this.installMatterCommandResponsePolicy(existingEndpoint, entityId);
+          this.matterbridgeDevices.set(entityId, existingEndpoint);
+          if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
+            try {
+              if (
+                !(this.matterbridge as any)?.deferNodeStart?.(
+                  existingEndpoint.serverNode,
+                )
+              ) {
+                await existingEndpoint.serverNode.start();
+              }
+            } catch (err) {
+              this.matterbridgeDevices.delete(entityId);
+              throw new Error(
+                `Failed to start existing Matter node for ${entityId}: ${err}`,
+              );
             }
-          } catch (err) {
-            this.matterbridgeDevices.delete(entityId);
-            throw new Error(
-              `Failed to start existing Matter node for ${entityId}: ${err}`,
+          }
+          await entity.syncInitialState();
+          if (isUnavailable(entity.state)) {
+            void (entity as any).setReachability?.(false);
+            void (entity as any).setInactiveState?.();
+          } else {
+            void (entity as any).setReachability?.(true);
+          }
+          this.log.notice(
+            `Reused existing Matter endpoint ${idn}${entityId}${rs}; it remains paired and was not recreated.`,
+          );
+          return;
+        }
+
+        await this.prepareEndpointForRegistration(endpoint, entityId);
+        await this.registerDevice(endpoint);
+        registeredEndpoint = endpoint;
+        if ((endpoint.lifecycle as any)?.isGone) {
+          throw new Error(
+            `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed endpoint.`,
+          );
+        }
+        // Matterbridge creates the ServerNode during registerDevice(), but nodes
+        // added dynamically after the initial startup interval are not started
+        // by that interval. Start this node explicitly so its commissionable
+        // mDNS record (_matterc._udp) is present before showing its QR code.
+        let serverNode = (endpoint as any).serverNode;
+        if (!serverNode) {
+          const registered =
+            (endpoint.uniqueId &&
+              (this.getDeviceByUniqueId?.(endpoint.uniqueId) as any)) ||
+            (endpoint.deviceName &&
+              (this.getDeviceByName?.(endpoint.deviceName) as any));
+          if (registered?.serverNode) {
+            serverNode = registered.serverNode;
+            (endpoint as any).serverNode = serverNode;
+          }
+        }
+        if (!serverNode) {
+          this.log.error(
+            `Matter server node was not created for ${entityId} (deviceName: "${endpoint.deviceName}", uniqueId: "${endpoint.uniqueId}", mode: "${endpoint.mode}").`,
+          );
+          throw new Error(
+            `Matter server node was not created for ${entityId}.`,
+          );
+        }
+        if (!serverNode.lifecycle?.isOnline) {
+          if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
+            await serverNode.start();
+          }
+        }
+        if (
+          (endpoint.lifecycle as any)?.isGone ||
+          endpoint.lifecycle?.isReady === false
+        ) {
+          await this.unregisterDeviceBounded(
+            endpoint,
+            `unready endpoint for ${entityId}`,
+          ).catch(() => undefined);
+          throw new Error(
+            `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed or unready endpoint.`,
+          );
+        }
+        if (
+          serverNode &&
+          typeof (serverNode as any).setStateOf === "function"
+        ) {
+          try {
+            const { BasicInformationServer } =
+              await import("@matter/node/behaviors");
+            await (serverNode as any).setStateOf(BasicInformationServer, {
+              nodeLabel: endpoint.deviceName,
+              productLabel:
+                (endpoint as any).productLabel ?? endpoint.deviceName,
+            });
+          } catch (e) {
+            this.log.debug(
+              `Failed to update basicInformation on serverNode for ${entityId}: ${e}`,
             );
           }
         }
+        this.matterbridgeDevices.set(entityId, endpoint);
         await entity.syncInitialState();
         if (isUnavailable(entity.state)) {
           void (entity as any).setReachability?.(false);
           void (entity as any).setInactiveState?.();
-        } else {
-          void (entity as any).setReachability?.(true);
         }
-        this.log.notice(
-          `Reused existing Matter endpoint ${idn}${entityId}${rs}; it remains paired and was not recreated.`,
-        );
-        return;
-      }
-
-      await this.prepareEndpointForRegistration(endpoint, entityId);
-      await this.registerDevice(endpoint);
-      registeredEndpoint = endpoint;
-      if ((endpoint.lifecycle as any)?.isGone) {
-        throw new Error(
-          `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed endpoint.`,
-        );
-      }
-      // Matterbridge creates the ServerNode during registerDevice(), but nodes
-      // added dynamically after the initial startup interval are not started
-      // by that interval. Start this node explicitly so its commissionable
-      // mDNS record (_matterc._udp) is present before showing its QR code.
-      let serverNode = (endpoint as any).serverNode;
-      if (!serverNode) {
-        const registered =
-          (endpoint.uniqueId &&
-            (this.getDeviceByUniqueId?.(endpoint.uniqueId) as any)) ||
-          (endpoint.deviceName &&
-            (this.getDeviceByName?.(endpoint.deviceName) as any));
-        if (registered?.serverNode) {
-          serverNode = registered.serverNode;
-          (endpoint as any).serverNode = serverNode;
+        this.log.notice(`Exported bridged endpoint ${idn}${entityId}${rs}`);
+      } catch (err) {
+        if (registeredEndpoint) {
+          this.matterbridgeDevices.delete(entityId);
+          await this.unregisterDeviceBounded(
+            registeredEndpoint,
+            `rollback failed activation for ${entityId}`,
+          ).catch(() => undefined);
         }
-      }
-      if (!serverNode) {
-        this.log.error(
-          `Matter server node was not created for ${entityId} (deviceName: "${endpoint.deviceName}", uniqueId: "${endpoint.uniqueId}", mode: "${endpoint.mode}").`,
+        this.log.error(`Failed to activate entity ${entityId}: ${err}`);
+        this.recordEntityDiagnostic(
+          entityId,
+          `No se pudo publicar el accesorio Matter: ${String(err)}`,
         );
-        throw new Error(`Matter server node was not created for ${entityId}.`);
+        throw err;
       }
-      if (!serverNode.lifecycle?.isOnline) {
-        if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
-          await serverNode.start();
-        }
-      }
-      if (
-        (endpoint.lifecycle as any)?.isGone ||
-        endpoint.lifecycle?.isReady === false
-      ) {
-        await this.unregisterDeviceBounded(
-          endpoint,
-          `unready endpoint for ${entityId}`,
-        ).catch(() => undefined);
-        throw new Error(
-          `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed or unready endpoint.`,
-        );
-      }
-      if (serverNode && typeof (serverNode as any).setStateOf === "function") {
-        try {
-          const { BasicInformationServer } =
-            await import("@matter/node/behaviors");
-          await (serverNode as any).setStateOf(BasicInformationServer, {
-            nodeLabel: endpoint.deviceName,
-            productLabel: (endpoint as any).productLabel ?? endpoint.deviceName,
-          });
-        } catch (e) {
-          this.log.debug(
-            `Failed to update basicInformation on serverNode for ${entityId}: ${e}`,
-          );
-        }
-      }
-      this.matterbridgeDevices.set(entityId, endpoint);
-      await entity.syncInitialState();
-      if (isUnavailable(entity.state)) {
-        void (entity as any).setReachability?.(false);
-        void (entity as any).setInactiveState?.();
-      }
-      this.log.notice(`Exported bridged endpoint ${idn}${entityId}${rs}`);
-    } catch (err) {
-      if (registeredEndpoint) {
-        this.matterbridgeDevices.delete(entityId);
-        await this.unregisterDeviceBounded(
-          registeredEndpoint,
-          `rollback failed activation for ${entityId}`,
-        ).catch(() => undefined);
-      }
-      this.log.error(`Failed to activate entity ${entityId}: ${err}`);
-      this.recordEntityDiagnostic(
-        entityId,
-        `No se pudo publicar el accesorio Matter: ${String(err)}`,
-      );
-      throw err;
-    }
+    });
   }
 
   /**
@@ -4233,121 +4288,125 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     pairingCode?: string | null;
     manualPairingCode?: string | null;
   }> {
-    // Cameras use the existing HAP camera path; all other registrations here are Matter.
-    if (!entityId.startsWith("camera.")) {
-      const conflict = this.exportProtocolConflict(entityId, "matter");
-      if (conflict) return { success: false, error: conflict };
-    }
-    if (entityId.startsWith("mqtt.")) {
-      return {
-        success: false,
-        error:
-          "Legacy MQTT identity requires an explicit Home Assistant mapping. Existing selection and storage are preserved.",
-      };
-    }
-    const boundExportId =
-      this.controlToExportId?.get(entityId) ??
-      this.haIdentityBindings?.find((b) => b.entityId === entityId)?.exportId;
-    if (boundExportId && boundExportId !== entityId) {
-      return {
-        success: false,
-        error: `Home Assistant entity ${entityId} is already bound to historical accessory ${boundExportId} and cannot be exported as a duplicate.`,
-      };
-    }
-    if (!this.entities.has(entityId)) {
-      return { success: false, error: "Device not found in discovery." };
-    }
-    if (this.isAuxiliaryEntity(entityId)) {
-      return {
-        success: false,
-        error:
-          "This is an auxiliary action of the main device and cannot be exported independently.",
-      };
-    }
-    // DPS generic entities are display-only datapoints; they cannot be published.
-    if (this.isDpsGenericEntity(entityId)) {
-      return {
-        success: false,
-        error:
-          "Esta entidad es un datapoint genérico DPS y no se puede publicar en Matter.",
-      };
-    }
-    const deviceId = (this.ha as any).hassEntities?.get(entityId)?.device_id;
-    // Multi-switch: each canal is registered as an independent Matter accessory.
-    // Skip the composite path entirely so every switch gets its own QR code.
-    const isMultiSwitch = deviceId ? this.isMultiSwitchDevice(deviceId) : false;
-    // Pin the mode while every sibling entity is loaded (user-driven export).
-    if (deviceId)
-      this.nodeIdentities.pin(
-        `mode:${deviceId}`,
-        isMultiSwitch ? "multi" : "composite",
-      );
-
-    if (isMultiSwitch && deviceId) {
-      const compKey = this.compositeStorageKey(deviceId);
-      if (
-        this.exportedDevices.has(compKey) ||
-        this.compositeDevices.has(deviceId)
-      ) {
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      // Cameras use the existing HAP camera path; all other registrations here are Matter.
+      if (!entityId.startsWith("camera.")) {
+        const conflict = this.exportProtocolConflict(entityId, "matter");
+        if (conflict) return { success: false, error: conflict };
+      }
+      if (entityId.startsWith("mqtt.")) {
         return {
           success: false,
           error:
-            "El dispositivo ya tiene un accesorio compuesto. Se conserva su vinculación existente.",
+            "Legacy MQTT identity requires an explicit Home Assistant mapping. Existing selection and storage are preserved.",
         };
       }
-    }
-
-    try {
-      const composite = isMultiSwitch
-        ? undefined
-        : this.getCompositeCandidate(entityId);
-      if (composite) {
-        const key = this.compositeStorageKey(composite.deviceId);
-        this.exportedDevices.add(key);
-        composite.members.forEach((member) =>
-          this.exportedDevices.delete(member.entityId),
+      const boundExportId =
+        this.controlToExportId?.get(entityId) ??
+        this.haIdentityBindings?.find((b) => b.entityId === entityId)?.exportId;
+      if (boundExportId && boundExportId !== entityId) {
+        return {
+          success: false,
+          error: `Home Assistant entity ${entityId} is already bound to historical accessory ${boundExportId} and cannot be exported as a duplicate.`,
+        };
+      }
+      if (!this.entities.has(entityId)) {
+        return { success: false, error: "Device not found in discovery." };
+      }
+      if (this.isAuxiliaryEntity(entityId)) {
+        return {
+          success: false,
+          error:
+            "This is an auxiliary action of the main device and cannot be exported independently.",
+        };
+      }
+      // DPS generic entities are display-only datapoints; they cannot be published.
+      if (this.isDpsGenericEntity(entityId)) {
+        return {
+          success: false,
+          error:
+            "Esta entidad es un datapoint genérico DPS y no se puede publicar en Matter.",
+        };
+      }
+      const deviceId = (this.ha as any).hassEntities?.get(entityId)?.device_id;
+      // Multi-switch: each canal is registered as an independent Matter accessory.
+      // Skip the composite path entirely so every switch gets its own QR code.
+      const isMultiSwitch = deviceId
+        ? this.isMultiSwitchDevice(deviceId)
+        : false;
+      // Pin the mode while every sibling entity is loaded (user-driven export).
+      if (deviceId)
+        this.nodeIdentities.pin(
+          `mode:${deviceId}`,
+          isMultiSwitch ? "multi" : "composite",
         );
-        try {
-          await this.activateComposite(entityId);
-          await this.saveExportedDevices();
-          // Return the pairing code immediately so the frontend can show the QR
-          // without waiting for the next /api/custom/devices poll.
-          const compositeEndpoint = this.matterbridgeDevices.get(key);
-          const connection = compositeEndpoint
-            ? this.getMatterConnectionInfo(compositeEndpoint)
-            : null;
+
+      if (isMultiSwitch && deviceId) {
+        const compKey = this.compositeStorageKey(deviceId);
+        if (
+          this.exportedDevices.has(compKey) ||
+          this.compositeDevices.has(deviceId)
+        ) {
           return {
-            success: true,
-            pairingCode: connection?.pairingCode ?? null,
-            manualPairingCode: connection?.manualPairingCode ?? null,
+            success: false,
+            error:
+              "El dispositivo ya tiene un accesorio compuesto. Se conserva su vinculación existente.",
           };
-        } catch (error) {
-          this.exportedDevices.delete(key);
-          throw error;
         }
       }
-      this.exportedDevices.add(entityId);
-      await this.activateEntity(entityId);
-      await this.saveExportedDevices();
-      this.log.notice(
-        `Manually exported bridged endpoint for ${entityId}${isMultiSwitch ? " (multi-switch: independent QR)" : ""}`,
-      );
-      const ep = this.matterbridgeDevices.get(entityId);
-      const connection = ep ? this.getMatterConnectionInfo(ep) : null;
-      return {
-        success: true,
-        pairingCode: connection?.pairingCode ?? null,
-        manualPairingCode: connection?.manualPairingCode ?? null,
-      };
-    } catch (err) {
-      this.exportedDevices.delete(entityId);
-      this.log.error(`Failed to manually register ${entityId}: ${err}`);
-      this.recordEntityDiagnostic(
-        entityId,
-        `No se pudo publicar manualmente: ${String(err)}`,
-      );
-      return { success: false, error: String(err) };
-    }
+
+      try {
+        const composite = isMultiSwitch
+          ? undefined
+          : this.getCompositeCandidate(entityId);
+        if (composite) {
+          const key = this.compositeStorageKey(composite.deviceId);
+          this.exportedDevices.add(key);
+          composite.members.forEach((member) =>
+            this.exportedDevices.delete(member.entityId),
+          );
+          try {
+            await this.activateComposite(entityId);
+            await this.saveExportedDevices();
+            // Return the pairing code immediately so the frontend can show the QR
+            // without waiting for the next /api/custom/devices poll.
+            const compositeEndpoint = this.matterbridgeDevices.get(key);
+            const connection = compositeEndpoint
+              ? this.getMatterConnectionInfo(compositeEndpoint)
+              : null;
+            return {
+              success: true,
+              pairingCode: connection?.pairingCode ?? null,
+              manualPairingCode: connection?.manualPairingCode ?? null,
+            };
+          } catch (error) {
+            this.exportedDevices.delete(key);
+            throw error;
+          }
+        }
+        this.exportedDevices.add(entityId);
+        await this.activateEntity(entityId);
+        await this.saveExportedDevices();
+        this.log.notice(
+          `Manually exported bridged endpoint for ${entityId}${isMultiSwitch ? " (multi-switch: independent QR)" : ""}`,
+        );
+        const ep = this.matterbridgeDevices.get(entityId);
+        const connection = ep ? this.getMatterConnectionInfo(ep) : null;
+        return {
+          success: true,
+          pairingCode: connection?.pairingCode ?? null,
+          manualPairingCode: connection?.manualPairingCode ?? null,
+        };
+      } catch (err) {
+        this.exportedDevices.delete(entityId);
+        this.log.error(`Failed to manually register ${entityId}: ${err}`);
+        this.recordEntityDiagnostic(
+          entityId,
+          `No se pudo publicar manualmente: ${String(err)}`,
+        );
+        return { success: false, error: String(err) };
+      }
+    });
   }
 
   /**
@@ -4356,72 +4415,77 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   public async manualUnregister(
     entityId: string,
   ): Promise<{ success: boolean; error?: string }> {
-    const previousSelection = new Set(this.exportedDevices);
-    const affectedSelections = new Set<string>([entityId]);
-    const candidateDeviceId =
-      this.compositeMembership.get(entityId) ??
-      this.getCompositeCandidate(entityId)?.deviceId;
-    if (candidateDeviceId) {
-      affectedSelections.add(this.compositeStorageKey(candidateDeviceId));
-      for (const member of this.getCompositeCandidate(entityId)?.members ?? [])
-        affectedSelections.add(member.entityId);
-    }
-    try {
-      if (entityId.startsWith("camera.")) {
-        const camera = this.entities.get(entityId) as CameraEntity | undefined;
-        if (camera?.homekitAccessory) await camera.homekitAccessory.unpublish();
-        const record = this.homekitCameraRecords.get(entityId);
-        if (record) {
-          record.published = false;
-          await this.saveHomeKitCameraRecords();
-        }
-      } else if (!entityId.startsWith("mqtt.")) {
-        const deviceId =
-          this.compositeMembership.get(entityId) ??
-          this.getCompositeCandidate(entityId)?.deviceId;
-        if (deviceId) {
-          const candidate = this.getCompositeCandidate(entityId);
-          await this.disposeCompositeNode(deviceId);
-          this.exportedDevices.delete(this.compositeStorageKey(deviceId));
-          candidate?.members.forEach((member) =>
-            this.exportedDevices.delete(member.entityId),
-          );
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      const previousSelection = new Set(this.exportedDevices);
+      const affectedSelections = new Set<string>([entityId]);
+      const candidateDeviceId =
+        this.compositeMembership.get(entityId) ??
+        this.getCompositeCandidate(entityId)?.deviceId;
+      if (candidateDeviceId) {
+        affectedSelections.add(this.compositeStorageKey(candidateDeviceId));
+        for (const member of this.getCompositeCandidate(entityId)?.members ??
+          [])
+          affectedSelections.add(member.entityId);
+      }
+      try {
+        if (entityId.startsWith("camera.")) {
+          const camera = this.entities.get(entityId) as
+            CameraEntity | undefined;
+          if (camera?.homekitAccessory)
+            await camera.homekitAccessory.unpublish();
+          const record = this.homekitCameraRecords.get(entityId);
+          if (record) {
+            record.published = false;
+            await this.saveHomeKitCameraRecords();
+          }
+        } else if (!entityId.startsWith("mqtt.")) {
+          const deviceId =
+            this.compositeMembership.get(entityId) ??
+            this.getCompositeCandidate(entityId)?.deviceId;
+          if (deviceId) {
+            const candidate = this.getCompositeCandidate(entityId);
+            await this.disposeCompositeNode(deviceId);
+            this.exportedDevices.delete(this.compositeStorageKey(deviceId));
+            candidate?.members.forEach((member) =>
+              this.exportedDevices.delete(member.entityId),
+            );
+          } else {
+            const endpoint = this.matterbridgeDevices.get(entityId);
+            if (endpoint)
+              await this.unregisterDeviceBounded(
+                endpoint,
+                `manual unregister ${entityId}`,
+              );
+            this.matterbridgeDevices.delete(entityId);
+          }
         } else {
           const endpoint = this.matterbridgeDevices.get(entityId);
           if (endpoint)
             await this.unregisterDeviceBounded(
               endpoint,
-              `manual unregister ${entityId}`,
+              `manual MQTT unregister ${entityId}`,
             );
           this.matterbridgeDevices.delete(entityId);
         }
-      } else {
-        const endpoint = this.matterbridgeDevices.get(entityId);
-        if (endpoint)
-          await this.unregisterDeviceBounded(
-            endpoint,
-            `manual MQTT unregister ${entityId}`,
-          );
-        this.matterbridgeDevices.delete(entityId);
+        this.exportedDevices.delete(entityId);
+        await this.saveExportedDevices();
+        return { success: true };
+      } catch (error) {
+        for (const entry of affectedSelections) {
+          if (previousSelection.has(entry)) this.exportedDevices.add(entry);
+          else this.exportedDevices.delete(entry);
+        }
+        if (
+          !this.matterbridgeDevices.has(entityId) &&
+          previousSelection.has(entityId)
+        ) {
+          this.deferRestore(entityId);
+          this.schedulePendingRestore(entityId);
+        }
+        this.log.error(`Failed to manually unregister ${entityId}: ${error}`);
+        return { success: false, error: String(error) };
       }
-      this.exportedDevices.delete(entityId);
-      await this.saveExportedDevices();
-      return { success: true };
-    } catch (error) {
-      for (const entry of affectedSelections) {
-        if (previousSelection.has(entry)) this.exportedDevices.add(entry);
-        else this.exportedDevices.delete(entry);
-      }
-      if (
-        !this.matterbridgeDevices.has(entityId) &&
-        previousSelection.has(entityId)
-      ) {
-        this.deferRestore(entityId);
-        this.schedulePendingRestore(entityId);
-      }
-      this.log.error(`Failed to manually unregister ${entityId}: ${error}`);
-      return { success: false, error: String(error) };
-    }
+    });
   }
 
   /**

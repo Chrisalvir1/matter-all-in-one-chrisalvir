@@ -53,6 +53,10 @@ async function main() {
   }
 
   const mode = isLab ? "laboratory" : "home-assistant";
+  if (isLab || process.env.MIAO_HA_OS_CONTRACT_TEST === "1") {
+    const { assertDisposableNativeData } = await import("./native-services.mjs");
+    await assertDisposableNativeData();
+  }
   let config;
   if (process.argv.length === 3) {
     const configPath = await realpath(process.argv[2]);

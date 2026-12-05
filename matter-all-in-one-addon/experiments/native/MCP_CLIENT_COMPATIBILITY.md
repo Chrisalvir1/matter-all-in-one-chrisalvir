@@ -36,6 +36,25 @@ Herramientas disponibles: miao_runtime_status, miao_health y miao_diagnostics. E
 ## Límites pendientes
 
 - OAuth, discovery de autorización, audience, PKCE y renovación deben implementarse o integrarse con un proveedor compatible antes de afirmar integración con superficies que los requieran.
-- Los tokens actuales son valores estáticos configurados. Caducidad, revocación individual, permisos por cliente y auditoría administrativa todavía necesitan un almacén y API propios.
+- `mcp_credentials` permite asignar un ID, una fecha UTC de caducidad y una lista de herramientas a cada token. `mcp_tokens` conserva el comportamiento anterior para instalaciones existentes. La revocación en memoria ya se aplica a las peticiones nuevas, pero todavía falta conectarla a una API administrativa con persistencia y auditoría. Para retirar una credencial de la configuración se elimina su entrada y se reinicia el servicio con la nueva configuración.
 - La exposición HTTPS/tunnel necesita una ruta autorizada del host. Esta auditoría no cambia listeners públicos ni la instalación real.
 - El SDK verifica el protocolo. La matriz documenta rutas posibles y conserva pendientes las pruebas de cuenta de cada cliente.
+
+
+### Credenciales de alcance limitado
+
+Ejemplo para las opciones del add-on. Sustituye el valor ilustrativo por un secreto aleatorio independiente. El secreto de diagnóstico configura la llamada interna y nunca debe entregarse al cliente remoto.
+
+```yaml
+mcp_enabled: true
+mcp_port: 8290
+mcp_credentials:
+  - id: status-reader
+    token: "SUSTITUIR_POR_UN_SECRETO_ALEATORIO_INDEPENDIENTE"
+    expiresAt: "2027-01-01T00:00:00Z"
+    tools:
+      - miao_runtime_status
+      - miao_health
+```
+
+El catálogo HTTP muestra únicamente las herramientas autorizadas. El gateway comprueba además el permiso en cada llamada y rechaza credenciales caducadas. El modo stdio mantiene su contrato local de diagnóstico. No se han probado cuentas reales de asistentes externos.

@@ -31,8 +31,19 @@ test("diagnostics rejects unauthorized requests and reports incomplete topology 
   assert.equal(request({pathname,method:"DELETE"}).code,405);
   const r=request({pathname,host:{status:()=>({...status,lifecycle:"prepared",commissioned:false,endpointCount:0})}});
   assert.equal(r.code,200);
-  assert.deepEqual(r.body.issues,["HOST_NOT_RUNNING","TOPOLOGY_INCOMPLETE","NOT_COMMISSIONED"]);
+  assert.deepEqual(r.body.issues,["HOST_NOT_RUNNING","TOPOLOGY_INCOMPLETE"]);
   assert.ok(r.body.metrics.rssBytes>0);
   assert.ok(r.body.metrics.cpuUserMicros>=0);
   assert.ok(!JSON.stringify(r.body).includes("must-not-leak"));
+});
+
+
+test("a fresh empty runtime is healthy and reports only aggregate handles",()=>{
+  const r=request({pathname:"/api/v1/diagnostics",host:{status:()=>({
+    lifecycle:"running",commissioned:false,fabricCount:0,endpointCount:0,expectedEndpointCount:0,
+  })}});
+  assert.equal(r.code,200);
+  assert.deepEqual(r.body.issues,[]);
+  assert.deepEqual(Object.keys(r.body.resources).sort(),["childProcesses","tcpHandles","timers","udpHandles"]);
+  assert.ok(Object.values(r.body.resources).every(Number.isSafeInteger));
 });

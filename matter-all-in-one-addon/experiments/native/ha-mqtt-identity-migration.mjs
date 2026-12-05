@@ -6,6 +6,8 @@
  *  3) rollback: restore legacy ServerNode from same storage, reconnect SAME controller without re-pairing
  */
 import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { realpathSync, existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -49,7 +51,7 @@ const { getHaDeviceManufacturer, getHaDeviceModel } = await import("./dist/utils
 const vendorName = getHaDeviceManufacturer(undefined, legacyExportId);
 const productName = getHaDeviceModel(undefined, legacyExportId, onOffPlugInUnit.name);
 
-Logger.level = LogLevel.ERROR;
+Logger.level = process.env.MIAO_CASE_TRACE === "1" ? LogLevel.INFO : LogLevel.ERROR;
 
 async function until(condition, label = "condition") {
   for (let i = 0; i < 400; i++) {
@@ -59,6 +61,85 @@ async function until(condition, label = "condition") {
   throw Error(`Timed out waiting for ${label}`);
 }
 
+async function exerciseController(number, verify) {
+  if (process.env.MIAO_CASE_CONTROLLER_MODE === "same-process") {
+    await runController(number, verify);
+    return;
+  }
+  const child = fork(fileURLToPath(import.meta.url), [phase], {
+    env: { ...process.env, MIAO_MIGRATION_CONTROLLER_WORKER: "1", MIAO_MIGRATION_ENDPOINT: String(number) },
+    stdio: ["inherit", "inherit", "inherit", "ipc"],
+  });
+  let verificationError;
+  child.on("message", async (message) => {
+    if (message?.type !== "verify-command") return;
+    try {
+      await verify(message.enabled);
+      child.send({ type: "verified", enabled: message.enabled });
+    } catch (error) {
+      verificationError = error;
+      child.kill("SIGTERM");
+    }
+  });
+  await new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code, signal) => {
+      if (verificationError) reject(verificationError);
+      else if (code === 0) resolve();
+      else reject(new Error(`Controller process exited with code=${code} signal=${signal}`));
+    });
+  });
+}
+
+async function runController(number, verify) {
+  // A controller owns independent transport/session services, like a separate Home hub.
+  const controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
+    id: "migration-controller",
+    network: { port: 5552 },
+  });
+  try {
+    let peer = controller.peers.get("migration-peer");
+    if (phase === "legacy") {
+      assert.equal(peer, undefined);
+      peer = await controller.peers.commission({ id: "migration-peer", passcode: 20202021, discriminator: 2576 });
+    } else {
+      assert.ok(peer, "Existing commissioned peer required, without re-pairing");
+    }
+    console.log("MIAO_MIGRATION_CONTROLLER_START", phase);
+    await peer.start();
+    try {
+      await until(() => peer.lifecycle.isConnected, "peer connected");
+    } catch (error) {
+      console.error("MIAO_CASE_READINESS_FAILED", phase, {
+        connected: peer.lifecycle.isConnected,
+        endpointCount: [...peer.parts].length,
+        networkInterfaces: Object.keys((await import("node:os")).networkInterfaces()),
+      });
+      throw error;
+    }
+    console.log("MIAO_MIGRATION_CONTROLLER_CONNECTED", phase);
+    const remote = peer.parts.get(number);
+    assert.ok(remote);
+    for (const enabled of [true, false]) {
+      await remote.commandsOf(OnOffClient)[enabled ? "on" : "off"]();
+      await verify(enabled);
+    }
+  } finally {
+    await controller.close();
+  }
+}
+if (process.env.MIAO_MIGRATION_CONTROLLER_WORKER === "1") {
+  await runController(Number(process.env.MIAO_MIGRATION_ENDPOINT), (enabled) => new Promise((resolve) => {
+    const onMessage = (message) => {
+      if (message?.type === "verified" && message.enabled === enabled) {
+        process.off("message", onMessage);
+        resolve();
+      }
+    };
+    process.on("message", onMessage);
+    process.send({ type: "verify-command", enabled });
+  }));
+} else {
 if (phase === "legacy" || phase === "rollback") {
   const isRollback = phase === "rollback";
   const previous = isRollback ? JSON.parse(readFileSync(snapshotPath, "utf8")) : undefined;
@@ -122,28 +203,10 @@ if (phase === "legacy" || phase === "rollback") {
   ep.serverNode = server;
   await server.start();
 
-  const controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
-    id: "migration-controller",
-    network: { port: 5552 },
-  });
   try {
-    let peer = controller.peers.get("migration-peer");
-    if (!isRollback) {
-      assert.equal(peer, undefined);
-      peer = await controller.peers.commission({
-        id: "migration-peer",
-        passcode: 20202021,
-        discriminator: 2576,
-      });
-    } else {
-      assert.ok(peer, "Rollback must reuse existing commissioned peer without re-pairing");
-    }
-    await peer.start();
-    await until(() => peer.lifecycle.isConnected, "peer connected");
-    const remote = peer.parts.get(ep.number);
-    assert.ok(remote);
-    await remote.commandsOf(OnOffClient).on();
-    await remote.commandsOf(OnOffClient).off();
+    await exerciseController(ep.number, async (enabled) => {
+      assert.equal(ep.state.onOff.onOff, enabled);
+    });
     assert.deepEqual(commands, ["on", "off"]);
 
     const identity = nodeIdentity(server, ep);
@@ -156,9 +219,10 @@ if (phase === "legacy" || phase === "rollback") {
       console.log("MIAO_REAL_CONTROLLER_LEGACY_OK");
     }
   } finally {
-    await controller.close();
     await server.close();
     await env.close();
+    console.log("MIAO_MIGRATION_HOST_CLOSED",phase);
+    await Environment.default.close();
   }
 } else {
 
@@ -369,21 +433,9 @@ try {
     },
   );
 
-  controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
-    id: "migration-controller",
-    network: { port: 5552 },
+  await exerciseController(registered.number, async (enabled) => {
+    await until(() => registered.state.onOff.onOff === enabled, "HA command feedback");
   });
-  const peer = controller.peers.get("migration-peer");
-  assert.ok(peer, "Previously commissioned peer must reconnect without re-pairing");
-  await peer.start();
-  await until(() => peer.lifecycle.isConnected, "migrated peer connected");
-
-  const remote = peer.parts.get(registered.number);
-  assert.ok(remote);
-  await remote.commandsOf(OnOffClient).on();
-  await until(() => registered.state.onOff.onOff === true);
-  await remote.commandsOf(OnOffClient).off();
-  await until(() => registered.state.onOff.onOff === false);
   assert.deepEqual(calls, [
     { service: "turn_on", entityId: targetHaEntityId },
     { service: "turn_off", entityId: targetHaEntityId },
@@ -398,4 +450,6 @@ try {
   await runtime?.close();
   ws.close();
 }
+}
+
 }

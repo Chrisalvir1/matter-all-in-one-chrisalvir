@@ -134,3 +134,51 @@ test("Native MCP stays opt-in and rejects reused HA/admin credentials", async ()
     /independent/,
   );
 });
+
+test("scoped credentials filter tools, expire and can be revoked while listening", async () => {
+  const port = await unusedPort();
+  const scoped = "synthetic_scoped_" + "s".repeat(40);
+  const expired = "synthetic_expired_" + "e".repeat(40);
+  const tools = ["miao_runtime_status"];
+  const service = await startNativeMcp({
+    enabled: true,
+    port,
+    diagnosticToken,
+    remoteTokens: [
+      { id: "reader", token: scoped, tools, expiresAt: "2099-01-01T00:00:00Z" },
+      { id: "expired", token: expired, tools, expiresAt: "2000-01-01T00:00:00Z" },
+    ],
+  });
+  const url = new URL("http://127.0.0.1:" + port + "/mcp");
+  const client = new Client({ name: "scoped-test", version: "1.0.0" });
+  const request = (token, method, params = {}) =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(url, {
+      requestInit: { headers: { Authorization: "Bearer " + scoped } },
+    }));
+    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), tools);
+    const forbidden = await request(scoped, "tools/call", { name: "miao_diagnostics" });
+    assert.equal(forbidden.status, 403);
+    await forbidden.body.cancel();
+    const stale = await request(expired, "tools/list");
+    assert.equal(stale.status, 401);
+    await stale.body.cancel();
+    assert.equal(service.revoke("reader"), true);
+    assert.equal(service.revoke("reader"), false);
+    const revoked = await request(scoped, "tools/list");
+    assert.equal(revoked.status, 401);
+    await revoked.body.cancel();
+  } finally {
+    await client.close();
+    await service.close();
+  }
+});
