@@ -1,0 +1,70 @@
+/** Legacy wrapper -> independent native nodes -> legacy rollback, synthetic CI only. */
+import assert from "node:assert/strict";
+import {realpathSync,existsSync,readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+import {Endpoint,ServerNode,Logger,LogLevel} from "@matter/main";
+import {OnOffClient} from "@matter/main/behaviors/on-off";
+import {StandaloneHost,labEnvironment,createStandaloneNode,standaloneIdentity} from "./standalone-host.mjs";
+Logger.level=LogLevel.ERROR;
+const storage=realpathSync(process.env.MATTER_STORAGE_PATH??"");
+assert.ok(storage.startsWith("/tmp/miao-native-"));assert.equal(process.env.MATTER_PATH_ROOT,storage);assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
+const phase=process.argv[2],snapshot=join(storage,"standalone-contract.json");
+assert.ok(["legacy","native","rollback"].includes(phase));assert.equal(existsSync(snapshot),phase!=="legacy");
+const previous=phase==="legacy"?null:JSON.parse(readFileSync(snapshot,"utf8"));
+const plans=[{storeId:"LabSwitchOne",deviceName:"Lab Switch One",endpointId:"lab_switch_one",uniqueId:"lab-switch-one",serialNumber:"lab-switch-one",port:5551,discriminator:3811,number:1},{storeId:"LabSwitchTwo",deviceName:"Lab Switch Two",endpointId:"lab_switch_two",uniqueId:"lab-switch-two",serialNumber:"lab-switch-two",port:5552,discriminator:3812,number:1}];
+const {MatterbridgeEndpoint,onOffLight}=await import(phase==="native"?"@miao/native-endpoints":"matterbridge");
+const endpoints=plans.map(p=>{
+ const ep=new MatterbridgeEndpoint(onOffLight,{id:p.endpointId,mode:"server"});
+ ep.createDefaultBridgedDeviceBasicInformationClusterServer(p.deviceName,p.serialNumber,0xfff1,"MIAO lab",p.deviceName);
+ ep.createDefaultOnOffClusterServer(false);ep.addRequiredClusterServers();
+ p.uniqueId=ep.uniqueId;p.deviceType=ep.deviceType;
+ assert.equal(ep.deviceName,p.deviceName);assert.equal(ep.serialNumber,p.serialNumber);assert.equal(ep.id,p.endpointId);
+ return ep;
+});
+const servers=[];let host,controller;const commands=[[],[]];
+try{
+ for(let i=0;i<endpoints.length;i++){
+  endpoints[i].addCommandHandler("on",async()=>commands[i].push("on"));
+  endpoints[i].addCommandHandler("off",async()=>commands[i].push("off"));
+ }
+ if(previous)for(let i=0;i<plans.length;i++)Object.assign(plans[i],previous[i]);
+ if(phase==="native"){
+   host=await StandaloneHost.restore(storage,plans);
+   const {NativePlatformAdapter}=await import("@miao/native-endpoints");
+   const platform=new NativePlatformAdapter(host,{},{name:"miao-standalone-fixture"});
+   // Incomplete topology must not go online.
+   await assert.rejects(host.start(),/Incomplete standalone topology/);
+   for(const ep of endpoints)await platform.registerDevice(ep);
+   await assert.rejects(StandaloneHost.restore(storage,plans));
+   await host.start();
+   for(const ep of endpoints)servers.push(ep.serverNode);
+   assert.equal(host.status().endpointCount,2);assert.equal(host.status().fabricCount,2);
+   assert.equal(platform.getDevices().length,2);
+   await assert.rejects(platform.unregisterDevice(endpoints[0]),/Removal disabled/);
+ }else{
+   const env=await labEnvironment(storage);
+   for(let i=0;i<plans.length;i++){
+     const node=await createStandaloneNode(env,plans[i]);servers.push(node);
+     await node.add(endpoints[i]);endpoints[i].serverNode=node;
+     await node.start();
+   }
+ }
+ controller=await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast,{id:"standalone-controller",network:{port:5553}});
+ const identities=[];
+ for(let i=0;i<plans.length;i++){
+   const node=servers[i],ep=endpoints[i],id="standalone-peer-"+i;
+   let peer=controller.peers.get(id);
+   if(phase==="legacy"){assert.equal(peer,undefined);peer=await controller.peers.commission({id,pairingCode:node.state.commissioning.pairingCodes.manualPairingCode});}
+   else assert.ok(peer,"Existing peer required; no re-pairing");
+   await peer.start();
+   const remote=peer.parts.get(ep.number);assert.ok(remote);
+   await remote.commandsOf(OnOffClient).on();assert.equal(ep.state.onOff.onOff,true);
+   await remote.commandsOf(OnOffClient).off();assert.equal(ep.state.onOff.onOff,false);
+   assert.deepEqual(commands[i],["on","off"]);
+   const identity=standaloneIdentity(node,ep);assert.equal(identity.fabrics.length,1);
+   identities.push({...plans[i],...identity});
+ }
+ if(previous)assert.deepEqual(identities,previous);
+ else writeFileSync(snapshot,JSON.stringify(identities));
+ console.log("STANDALONE_"+phase.toUpperCase()+"_OK");
+}finally{try{await controller?.close();}finally{if(host)await host.close();else await Promise.all(servers.map(n=>n.close()));}}
