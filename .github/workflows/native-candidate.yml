@@ -36,6 +36,14 @@ jobs:
           cd ../.private-native/candidate
           npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-fund --no-audit
           npm ci --legacy-peer-deps --no-fund --no-audit
+          # Format only the generated disposable copy after import remapping.
+          # This does not change source files or test assertions in the repository.
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const paths=JSON.parse(readFileSync('native-transformations.json')).files.map(f=>f.file);
+          execFileSync('node_modules/.bin/prettier',['--write',...paths],{stdio:'inherit'});
+          JS
           npm run typecheck
           npm run lint
           npm run build
