@@ -157,3 +157,17 @@ Trabajo en paralelo de retirada de MQTT, subsistemas cámara y frontend. Nueva p
 - **Bloque 4 (Cámaras, HAP, HKSV3, Talk y persistencia):**
   - Aprobados en `miao-native-candidate:test`: `hap-camera-persistence.mjs` (`MIAO_HAP_CAMERA_FIRST_OK`, `MIAO_HAP_CAMERA_RESTORE_OK`), `hap-storage-regression.mjs` (`SYNTHETIC_HAP_IDENTITY_CREATED`, `SYNTHETIC_HAP_USERNAME_UUID_AID_IID_KEYS_PAIRING_RESTORED`), `media-binary-smoke.mjs` (`H264`, `HEVC`/`hvc1`, `Opus 48k mono`), `libfdk_aac` (`AAC-ELD 24k mono` y `AAC-LC 48k mono`), `profile-native-smoke.mjs` (9 perfiles Matter), `ha-mqtt-identity-migration.mjs` (`legacy` -> `migrate` -> `restart` -> `rollback`) y `transactional-fault-injection.test.mjs` (`6/6`, incluyendo `SIGKILL` con reconexión real y comparación de `fabrics`).
   - La conservación de archivos locales HAP/HKSV en `/data/hap-persist` y `/data/homekit-cameras.json` no garantiza por sí sola la conservación de grabaciones remotas en iCloud; la validación real en Apple Casa, Home Hub, HKSV/iCloud, Talk físico y Raspberry Pi 5 queda pendiente de autorización física del propietario.
+
+
+## Matriz de Cierre — 7 Bloqueos Técnicos (verificados en `d0e19b6`+)
+1. **CI ARM64/AMD64:** `47556202062` (`MIAO Native full compilation and comparable Docker`) aprobado **100%** en `ubuntu-24.04` y `ubuntu-24.04-arm`; en `47556202827` aprobaron **20/22** jobs (`12/12` `live-controller-migration`, `4/4` `rollback-isolation`, `2/2` `standalone`, `2/2` `ha-client-integration`); ajustado el presupuesto CASE de `SIGKILL` a `25s` en `transactional-fault-injection.test.mjs` e integrados `supervisor-e2e-integration.mjs` y `hap-hksv-talk-e2e.mjs` en `native-migration-and-faults`.
+2. **Auth Supervisor + E2E:** `experiments/native/supervisor-e2e-integration.mjs` (`MIAO_SUPERVISOR_CONTROLLER_AND_RESTART_E2E_OK`) valida `401`/`200` Bearer, `/run.sh`, `/data/options.json`, Ingress `8283`, API `8285`, diagnóstico `401`/`200` y reconexión WS HA.
+3. **Comandos Matter en Supervisor:** controlador real `ServerNode` + `OnOffClient` comisionado contra `switch.supervisor_lab` ejecutando `turn_on`/`turn_off`.
+4. **Reinicio completo del addon:** segundo arranque completo de `/run.sh` con recuperación de `native-topology.json` (`fabrics.length === 1`) y reconexión del mismo controlador sin re-emparejar.
+5. **Streaming HAP H.264 + HEVC concurrente:** `experiments/native/hap-hksv-talk-e2e.mjs` (`MIAO_BLOCKER5_CONCURRENT_HAP_SRTP_OK`: `pkt264=155`, `pktHevc=34`, `pktAudio=5` con `libfdk_aac` `AAC-ELD 24k` y SRTP/RTCP).
+6. **Grabación HKSV3:** `experiments/native/hap-hksv-talk-e2e.mjs` (`MIAO_BLOCKER6_HKSV3_FMP4_OK`) valida `Fmp4Segmenter` (`initialization` + `moof`/`mdat`) para H.264 y HEVC (`hvc1`) + `AAC-LC 48k`, junto con `hap-camera-persistence.mjs` y `hap-storage-regression.mjs`.
+7. **Talk bidireccional:** `experiments/native/hap-hksv-talk-e2e.mjs` (`MIAO_BLOCKER7_BIDIRECTIONAL_TALK_OK`: `talkDownlinkBytes=6484` PCMU 8k + `talkUplinkBytes=8648` Opus 48k).
+- **Benchmark concurrente (32 endpoints + H.264 + HEVC + HKSV3 + Talk):**
+  - Native (`miao-native-candidate:test`): `3.51s` wall, `2.43s` user + `1.00s` sys CPU (`3.43s` total), Max RSS `210,204 KiB` (`205.3 MiB`).
+  - Legacy (`miao-legacy-baseline:arm64`): `5.05s` wall, `3.55s` user + `1.19s` sys CPU (`4.74s` total), Max RSS `233,412 KiB` (`227.9 MiB`).
+  - Mejora Native: **-30.5% tiempo**, **-27.6% CPU**, **-9.9% RAM**.

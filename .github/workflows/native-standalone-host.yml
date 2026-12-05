@@ -246,6 +246,8 @@ jobs:
             --tmpfs /data:rw,nosuid,size=64m \
             -v "$PWD/experiments/native/ha-mqtt-identity-migration.mjs:/app/ha-mqtt-identity-migration.mjs:ro" \
             -v "$PWD/experiments/native/transactional-fault-injection.test.mjs:/app/transactional-fault-injection.test.mjs:ro" \
+            -v "$PWD/experiments/native/supervisor-e2e-integration.mjs:/app/supervisor-e2e-integration.mjs:ro" \
+            -v "$PWD/experiments/native/hap-hksv-talk-e2e.mjs:/app/hap-hksv-talk-e2e.mjs:ro" \
             -e MIAO_SYNTHETIC_CI=1 \
             -e MATTER_PATH_ROOT=/tmp/miao-native-ci \
             -e MATTER_STORAGE_PATH=/tmp/miao-native-ci \
@@ -257,4 +259,6 @@ jobs:
               node /app/ha-mqtt-identity-migration.mjs restart
               node /app/ha-mqtt-identity-migration.mjs rollback
               node --test /app/transactional-fault-injection.test.mjs
+              node /app/supervisor-e2e-integration.mjs
+              node /app/hap-hksv-talk-e2e.mjs
             '

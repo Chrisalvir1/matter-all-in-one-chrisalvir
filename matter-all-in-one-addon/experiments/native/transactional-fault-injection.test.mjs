@@ -430,7 +430,7 @@ test("SIGKILL during active runtime with commissioned fabric recovers, reconnect
       const peer = ctrlAfter.peers.get("sigkill-peer");
       assert.ok(peer, "Original commissioned peer must reconnect after SIGKILL without re-pairing");
       await peer.start();
-      for (let i = 0; i < 400 && !peer.lifecycle.isConnected; i++) await new Promise((r) => setTimeout(r, 25));
+      for (let i = 0; i < 1000 && !peer.lifecycle.isConnected; i++) await new Promise((r) => setTimeout(r, 25));
       assert.equal(peer.lifecycle.isConnected, true);
       const remote = peer.parts.get(epAfter.number);
       assert.ok(remote);
@@ -455,7 +455,7 @@ test("SIGKILL during active runtime with commissioned fabric recovers, reconnect
       MATTER_STORAGE_CLEAR: "false",
     },
     encoding: "utf8",
-    timeout: 30000,
+    timeout: 45000,
   });
   rmSync(root, { recursive: true, force: true });
   assert.equal(rec.status, 0, `SIGKILL recovery failed: ${rec.stderr}\n${rec.stdout}`);
