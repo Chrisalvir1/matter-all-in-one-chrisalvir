@@ -9,6 +9,7 @@ describe("HA IoT Restoration, Camera Filtering, Retired Camera.UI/Scrypted, and 
   let platform: HomeAssistantPlatform;
 
   beforeEach(() => {
+    vi.stubEnv("MATTER_AIO_ADMIN_TOKEN", "synthetic-admin-test-token-".repeat(2));
     vi.clearAllMocks();
     platform = new HomeAssistantPlatform(
       mockMatterbridge as any,
@@ -234,6 +235,7 @@ describe("HA IoT Restoration, Camera Filtering, Retired Camera.UI/Scrypted, and 
             port,
             path: "/api/custom/restart",
             method: "POST",
+            headers: { "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2) },
           },
           (res) => {
             let data = "";
