@@ -63,15 +63,23 @@ function resolveHaCameraEntityId(
   if (cam.id?.startsWith("camera.") && (!haStates || haStates.has(cam.id))) {
     return cam.id;
   }
-  if (!haStates || !cam.name)
-    return cam.id?.startsWith("camera.") ? cam.id : undefined;
-  const target = cam.name.trim().toLowerCase();
-  for (const [eid, state] of haStates.entries()) {
-    if (!eid.startsWith("camera.")) continue;
-    const fn = String(state?.attributes?.friendly_name || "")
-      .trim()
-      .toLowerCase();
-    if (fn && fn === target) return eid;
+  if (Array.isArray(cam.realEntities)) {
+    for (const rel of cam.realEntities) {
+      const candidate =
+        typeof rel === "string"
+          ? rel
+          : typeof (rel as any)?.entityId === "string"
+            ? (rel as any).entityId
+            : typeof (rel as any)?.entity_id === "string"
+              ? (rel as any).entity_id
+              : undefined;
+      if (
+        candidate?.startsWith("camera.") &&
+        (!haStates || haStates.has(candidate))
+      ) {
+        return candidate;
+      }
+    }
   }
   return undefined;
 }
@@ -975,35 +983,11 @@ export class HomeKitCameraAccessory {
     const states = this.platform?.ha?.hassStates;
     if (!states) return result;
 
-    const cameraBase = (this.record.name || this.entityId)
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "_")
-      .replace(/_+/g, "_")
-      .replace(/^_|_$/g, "");
-
-    const words = cameraBase.split("_").filter((w: string) => w.length >= 3);
-
-    const matchesName = (entityId: string, friendlyName?: string) => {
-      const idLower = entityId.toLowerCase();
-      const fnLower = (friendlyName || "").toLowerCase();
-      if (idLower.includes(cameraBase) || fnLower.includes(cameraBase))
-        return true;
-      const modelKeywords = words.filter((w: string) =>
-        /^[a-z]+\d+|\d+[a-z]+|vimtag|tapo|wyze|reolink|nest/i.test(w),
-      );
-      if (
-        modelKeywords.length > 0 &&
-        modelKeywords.some(
-          (k: string) => idLower.includes(k) || fnLower.includes(k),
-        )
-      ) {
-        return true;
-      }
-      const matchingWords = words.filter(
-        (w: string) => idLower.includes(w) || fnLower.includes(w),
-      );
-      return matchingWords.length >= Math.min(2, words.length);
-    };
+    const cameraEntitySlug = (
+      (this.record as any).sourceCameraEntityId || this.entityId
+    )
+      .replace(/^camera\./, "")
+      .toLowerCase();
 
     const haCameraEntityId =
       (this.record as any).sourceCameraEntityId ||
@@ -1026,36 +1010,16 @@ export class HomeKitCameraAccessory {
     for (const [entityId, state] of states.entries()) {
       const entry = registry?.get(entityId);
       const isSameDevice = Boolean(deviceId && entry?.device_id === deviceId);
-      const fn = state?.attributes?.friendly_name;
 
-      const isExplicitModelMatch =
-        (/(?:\bc120\b|tapo[-_ ]?c120\b|tapo[-_ ]?spot\b|\bspot\b)/i.test(
-          `${entityId} ${fn || ""}`,
-        ) &&
-          /(?:\bc120\b|tapo[-_ ]?c120\b|tapo[-_ ]?spot\b|\bspot\b)/i.test(
-            `${this.entityId} ${this.record.name || ""}`,
-          )) ||
-        (/(?:\bc402\b|tapo[-_ ]?c402\b|frente[-_ ]?de[-_ ]?calle|tapo[-_ ]?frente)/i.test(
-          `${entityId} ${fn || ""}`,
-        ) &&
-          /(?:\bc402\b|tapo[-_ ]?c402\b|frente[-_ ]?de[-_ ]?calle|tapo[-_ ]?frente)/i.test(
-            `${this.entityId} ${this.record.name || ""}`,
-          ));
-
-      // CRITICAL: If the camera is a registered HA device (has deviceId), ONLY accept
-      // entities physically belonging to that exact same hardware (entry.device_id === deviceId),
-      // EXCEPT when explicit camera model tokens match.
-      // Never link room fixtures or ambient household bulbs to the camera!
-      if (deviceId && !isExplicitModelMatch) {
+      // Strictly require HA device_id parity when the camera is registered on a device.
+      // When no device_id exists in the registry, match only by exact entity_id slug.
+      if (deviceId) {
         if (!isSameDevice) continue;
-      } else if (!deviceId) {
-        // Cameras without a HA device: strictly exclude room fixtures
-        const isRoomFixture =
-          /ventilador|fan|techo|ceiling|plafon|plafón|arbotante|aplique|lampara|lámpara|tira|strip|hexágono|hexagon|neon|neón|tv|pantalla|mesa|escritorio|buró|buro|noche|velador|veladora|piso|floor|doble_spot|chandelier|segment/i.test(
-            `${entityId} ${fn || ""}`,
-          );
-        if (isRoomFixture) continue;
-        if (!matchesName(entityId, fn)) continue;
+      } else {
+        const entitySlug = entityId.replace(/^[^.]+\./, "").toLowerCase();
+        if (!cameraEntitySlug || !entitySlug.startsWith(cameraEntitySlug)) {
+          continue;
+        }
       }
 
       const domain = entityId.split(".")[0];
@@ -1081,10 +1045,10 @@ export class HomeKitCameraAccessory {
       if (
         !result.light &&
         (domain === "light" || domain === "switch") &&
-        (isSameDevice ||
-          /spotlight|floodlight|reflector|flash|status_light|indicador|luz_estado|foco_camara|luz_camara/i.test(
-            `${entityId} ${fn || ""}`,
-          ))
+        isSameDevice &&
+        /spotlight|floodlight|reflector|flash|status_light|indicador|luz_estado|foco_camara|luz_camara/i.test(
+          entityId,
+        )
       ) {
         result.light = entityId;
       }
@@ -1094,9 +1058,7 @@ export class HomeKitCameraAccessory {
           (domain === "switch" &&
             (entityId.includes("siren") ||
               entityId.includes("alarm") ||
-              entityId.includes("alarma") ||
-              (fn || "").toLowerCase().includes("sirena") ||
-              (fn || "").toLowerCase().includes("alarma"))))
+              entityId.includes("alarma"))))
       ) {
         result.siren = entityId;
       }

@@ -11,6 +11,10 @@ import { BrowserPreview } from "./camera/browser-preview.js";
 import "./utils/log-buffer.js";
 import { getLogs, clearLogs, getCameraLogs } from "./utils/log-buffer.js";
 import { NodeIdentityStore } from "./utils/node-identity.js";
+import {
+  reconcileHistoricalExports,
+  type HaIdentityBinding,
+} from "./utils/ha-identity-reconciliation.js";
 import { AtomicJsonStore } from "./utils/atomic-json-store.js";
 import {
   MatterbridgeDynamicPlatform,
@@ -195,6 +199,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   public mqttEntities = new Map<string, MqttEntity>();
   public ptzManager: PtzZonesManager = PtzZonesManager.getInstance();
   public ptzMqttPublisher: null = null;
+  public haIdentityBindings: HaIdentityBinding[] = [];
   private uiServer?: http.Server;
   /** Port the UI HTTP server will bind to. Override in tests with 0 to get an OS-assigned port. */
   protected _uiPort = 8285;
@@ -283,6 +288,37 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       await this.atomicJsonStore.write("/data/homekit-cameras.json", list);
     } catch (err) {
       this.log.debug(`Failed to save homekit-cameras.json: ${err}`);
+    }
+  }
+
+  public async loadHaIdentityBindings(): Promise<void> {
+    try {
+      const raw = await fs.readFile("/data/ha-identity-bindings.json", "utf8");
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        this.haIdentityBindings = parsed.filter(
+          (b): b is HaIdentityBinding =>
+            Boolean(b) &&
+            typeof b.exportId === "string" &&
+            typeof b.entityId === "string" &&
+            typeof b.uniqueId === "string" &&
+            typeof b.platform === "string" &&
+            typeof b.deviceId === "string",
+        );
+      }
+    } catch {
+      // No persisted identity bindings yet.
+    }
+  }
+
+  public async saveHaIdentityBindings(): Promise<void> {
+    try {
+      await this.atomicJsonStore.write(
+        "/data/ha-identity-bindings.json",
+        this.haIdentityBindings,
+      );
+    } catch (err) {
+      this.log.debug(`Failed to save ha-identity-bindings.json: ${err}`);
     }
   }
 
@@ -2751,6 +2787,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
     // Load persisted camera configurations so existing HA camera PINs, MACs, and ports are preserved
     await this.loadHomeKitCameraRecords();
+    // Load explicit historical->HA identity bindings (never matched by name)
+    await this.loadHaIdentityBindings();
     // Load persisted HAP generic accessory configurations (humidifiers, TVs, valves, etc.)
     await this.loadHapAccessoryRecords();
     this.cameraAiDetector = CameraAiDetector.getInstance(
@@ -3525,9 +3563,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
               return;
             }
             if (exportedId.startsWith("mqtt.")) {
-              if (this.mqttEntities.has(exportedId)) {
-                await this.activateMqttEntity(exportedId);
-              }
+              await this.activateMqttEntity(exportedId);
+              this.pendingRestore.delete(exportedId);
               return;
             }
             if (!this.entities.has(exportedId)) {
@@ -3997,11 +4034,45 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
   }
 
-  /** Preserve legacy selections until an explicit identity mapping is approved. */
+  /**
+   * Migrate and activate a historical MQTT export onto its bound Home Assistant entity
+   * without changing its persisted Matter/HAP identity. Fails closed when unbound or ambiguous.
+   */
   public async activateMqttEntity(entityId: string): Promise<void> {
-    throw new Error(
-      `Legacy MQTT accessory ${entityId} requires an explicit Home Assistant identity migration.`,
-    );
+    const historicalName = this.nodeIdentities.get(entityId);
+    const entities = Array.from(this.ha?.hassEntities?.values() ?? []);
+    const [plan] = reconcileHistoricalExports({
+      historical: [
+        {
+          exportId: entityId,
+          identity: { pinnedName: historicalName ?? entityId },
+        },
+      ],
+      bindings: this.haIdentityBindings,
+      entities,
+    });
+    if (!plan || plan.status !== "bound" || !plan.entityId) {
+      throw new Error(
+        `Legacy MQTT accessory ${entityId} requires an explicit Home Assistant identity migration (${plan?.status ?? "requires-binding"}).`,
+      );
+    }
+    const targetEntityId = plan.entityId;
+    if (historicalName) {
+      this.nodeIdentities.pin(targetEntityId, historicalName);
+    }
+    if (!this.entities.has(targetEntityId)) {
+      const haState = this.ha?.hassStates?.get(targetEntityId);
+      if (haState) {
+        await this.registerHAEntity(haState);
+      }
+    }
+    if (!this.entities.has(targetEntityId)) {
+      throw new Error(
+        `Bound Home Assistant entity ${targetEntityId} for legacy ${entityId} is not currently available.`,
+      );
+    }
+    this.exportedDevices.add(targetEntityId);
+    await this.activateEntity(targetEntityId);
   }
 
   /**
@@ -5505,6 +5576,74 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             "Content-Type": "application/json; charset=utf-8",
           });
           res.end(JSON.stringify({ success: true }));
+          return;
+        }
+
+        if (
+          req.method === "GET" &&
+          pathname === "/api/custom/identity-bindings"
+        ) {
+          res.writeHead(200, {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+          res.end(JSON.stringify({ bindings: this.haIdentityBindings }));
+          return;
+        }
+
+        if (
+          req.method === "POST" &&
+          pathname === "/api/custom/identity-bindings"
+        ) {
+          try {
+            const rawBody = await this.readRequestBody(req);
+            const parsed = rawBody ? JSON.parse(rawBody) : {};
+            const list = Array.isArray(parsed.bindings) ? parsed.bindings : [];
+            const valid = list.filter(
+              (b: any): b is HaIdentityBinding =>
+                Boolean(b) &&
+                typeof b.exportId === "string" &&
+                b.exportId.length > 0 &&
+                typeof b.entityId === "string" &&
+                b.entityId.length > 0 &&
+                typeof b.uniqueId === "string" &&
+                b.uniqueId.length > 0 &&
+                typeof b.platform === "string" &&
+                b.platform.length > 0 &&
+                typeof b.deviceId === "string" &&
+                b.deviceId.length > 0,
+            );
+            if (valid.length !== list.length) {
+              res.writeHead(400, {
+                "Content-Type": "application/json; charset=utf-8",
+              });
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error:
+                    "Each binding requires non-empty exportId, entityId, uniqueId, platform, and deviceId.",
+                }),
+              );
+              return;
+            }
+            this.haIdentityBindings = valid;
+            await this.saveHaIdentityBindings();
+            res.writeHead(200, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                success: true,
+                bindings: this.haIdentityBindings,
+              }),
+            );
+          } catch {
+            res.writeHead(400, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({ success: false, error: "Invalid JSON body" }),
+            );
+          }
           return;
         }
 

@@ -1,0 +1,36 @@
+# MIAO Native — Procedimiento de Migración y Rollback (Cero Pérdida de Identidad)
+
+> **Estado:** documento operativo para cuando se autorice la transición desde producción (`main`). El PR #45 permanece en borrador y el guard de producción (`exit 78`) continúa activo.
+
+## 1. Artefactos de identidad que deben conservarse íntegros
+
+| Componente | Ruta persistente | Identidades protegidas |
+|---|---|---|
+| Matter.js / Fabrics | `/data/.matterbridge/matterstorage/<storeId>/` | Fabrics comisionados, certificados operacionales, Node IDs, Endpoint IDs, claves |
+| Anclaje de nombres Matter | `/data/node-identities.json` | Mapeo inmutable `entityId -> pinnedName (storeId)` |
+| Enlaces explícitos HA | `/data/ha-identity-bindings.json` | Mapeo verificable `exportId -> (entityId, uniqueId, platform, deviceId)` |
+| Cámaras HomeKit / HKSV | `/data/homekit-cameras.json` | `entityId`, `port`, `pincode`, `setupId`, UUID, MAC virtual |
+| Persistencia HAP | `/data/hap-persist/` | `AccessoryInfo.<MAC>.json`, `IdentifierCache.<MAC>.json` (AID/IID, pares iOS/Home Hub) |
+| Exportación y overrides | `/data/exported-devices.json`, `/data/device-overrides.json`, `/data/hap-accessories.json` | Lista exacta de dispositivos activos y configuraciones |
+
+## 2. Reglas de oro antes de migrar
+1. **Nunca ejecutar ambos motores simultáneamente** sobre el mismo almacenamiento (`/data`).
+2. **Nunca igualar por `friendly_name` o IP:** toda migración de un ID histórico (`mqtt.*` u otro prefijo legado) hacia una entidad HA requiere un registro explícito en `ha-identity-bindings.json` con `entityId`, `uniqueId`, `platform` y `deviceId` verificados contra el registro de entidades de Home Assistant.
+3. **Respaldo obligatorio previo:** copiar `/data` completo (tar/snapshot de Supervisor) con el add-on detenido antes de cambiar de imagen.
+
+## 3. Procedimiento de migración (cuando se autorice)
+1. **Detener el add-on actual** en Home Assistant Supervisor y crear un respaldo completo (`/data`).
+2. **Auditar identidades en copia desechable** usando `experiments/native/standalone-storage-audit.mjs` (solo lectura sobre copia, nunca sobre `/data` en vivo).
+3. **Preparar enlaces explícitos (`ha-identity-bindings.json`)** si existen entradas históricas `mqtt.*` en `exported-devices.json`, validando con `reconcileHistoricalExports` que todas queden en estado `"bound"` (ninguna `"requires-binding"` ni `"ambiguous"`).
+4. **Iniciar MIAO Native** y verificar en logs:
+   - Restauración de `node-identities.json`, `homekit-cameras.json` y `/data/hap-persist`.
+   - Cero re-emparejamientos y mantenimiento de fabrics y puertos HAP (`51830+`).
+5. **Validación física en Apple Casa:**
+   - Control ON/OFF/regulación de accesorios Matter existentes.
+   - Live View, grabación HKSV/iCloud, sensores y Talk en cámaras existentes.
+
+## 4. Procedimiento de Rollback (sin re-emparejar)
+1. **Detener el add-on MIAO Native** completamente (esperar liberación del lease de kernel y cierre limpio de Matter/HAP).
+2. **Restaurar el respaldo exacto de `/data`** tomado en el paso 1 de la migración (garantiza que contadores/claves de sesión Matter y HAP coincidan exactamente con la versión anterior).
+3. **Reinstalar la imagen anterior fijada por digest** (`main` estable).
+4. **Arrancar y confirmar** en logs que los fabrics y accesorios HAP reconectan sin solicitar nuevo código de emparejamiento.
