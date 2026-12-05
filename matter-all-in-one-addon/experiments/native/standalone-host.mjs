@@ -13,7 +13,7 @@ import {ServerNode,VendorId} from "@matter/main";
 const validId=id=>typeof id==="string"&&/^[A-Za-z0-9_-]{1,64}$/.test(id);
 export function validateStandalonePlans(plans){
   assert.ok(Array.isArray(plans)&&plans.length>0,"Explicit standalone identities required");
-  const stores=new Set(),ids=new Set(),ports=new Set();
+  const stores=new Set(),ids=new Set(),ports=new Set(),discriminators=new Set();
   for(const p of plans){
     assert.ok(validId(p.storeId)&&validId(p.endpointId),"Invalid stored identifier");
     assert.ok(typeof p.deviceName==="string"&&p.deviceName.replace(/[ .]/g,"")===p.storeId,"Store ID must match pinned device name");
@@ -21,8 +21,9 @@ export function validateStandalonePlans(plans){
     assert.ok(Number.isInteger(p.number)&&p.number>=1&&p.number<=65534,"Invalid endpoint number");
     assert.ok(Number.isInteger(p.port)&&p.port>=1024&&p.port<=65535,"Invalid port");
     assert.ok(Number.isInteger(p.deviceType)&&p.deviceType>0,"Invalid device type");
-    assert.ok(!stores.has(p.storeId)&&!ids.has(p.uniqueId)&&!ports.has(p.port),"Conflicting standalone identity or port");
-    stores.add(p.storeId);ids.add(p.uniqueId);ports.add(p.port);
+    assert.ok(Number.isInteger(p.discriminator)&&p.discriminator>=0&&p.discriminator<=4095,"Invalid discriminator");
+    assert.ok(!stores.has(p.storeId)&&!ids.has(p.uniqueId)&&!ports.has(p.port)&&!discriminators.has(p.discriminator),"Conflicting standalone identity, port or discriminator");
+    stores.add(p.storeId);ids.add(p.uniqueId);ports.add(p.port);discriminators.add(p.discriminator);
   }
 }
 export async function labEnvironment(root){

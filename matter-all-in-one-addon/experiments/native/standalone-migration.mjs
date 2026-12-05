@@ -11,7 +11,7 @@ assert.ok(storage.startsWith("/tmp/miao-native-"));assert.equal(process.env.MATT
 const phase=process.argv[2],snapshot=join(storage,"standalone-contract.json");
 assert.ok(["legacy","native","rollback"].includes(phase));assert.equal(existsSync(snapshot),phase!=="legacy");
 const previous=phase==="legacy"?null:JSON.parse(readFileSync(snapshot,"utf8"));
-const plans=[{storeId:"LabSwitchOne",deviceName:"Lab Switch One",endpointId:"lab_switch_one",uniqueId:"lab-switch-one",serialNumber:"lab-switch-one",port:5551,discriminator:3811,number:1},{storeId:"LabSwitchTwo",deviceName:"Lab Switch Two",endpointId:"lab_switch_two",uniqueId:"lab-switch-two",serialNumber:"lab-switch-two",port:5552,discriminator:3812,number:1}];
+const plans=[{storeId:"LabSwitchOne",deviceName:"Lab Switch One",endpointId:"lab_switch_one",uniqueId:"lab-switch-one",serialNumber:"lab-switch-one",port:5551,discriminator:2576,number:1},{storeId:"LabSwitchTwo",deviceName:"Lab Switch Two",endpointId:"lab_switch_two",uniqueId:"lab-switch-two",serialNumber:"lab-switch-two",port:5552,discriminator:2848,number:1}];
 const {MatterbridgeEndpoint,onOffLight}=await import(phase==="native"?"@miao/native-endpoints":"matterbridge");
 const endpoints=plans.map(p=>{
  const ep=new MatterbridgeEndpoint(onOffLight,{id:p.endpointId,mode:"server"});
@@ -54,7 +54,7 @@ try{
  for(let i=0;i<plans.length;i++){
    const node=servers[i],ep=endpoints[i],id="standalone-peer-"+i;
    let peer=controller.peers.get(id);
-   if(phase==="legacy"){assert.equal(peer,undefined);peer=await controller.peers.commission({id,pairingCode:node.state.commissioning.pairingCodes.manualPairingCode});}
+   if(phase==="legacy"){console.log("Commissioning synthetic node "+(i+1));assert.equal(peer,undefined);peer=await controller.peers.commission({id,passcode:20202021,discriminator:plans[i].discriminator});}
    else assert.ok(peer,"Existing peer required; no re-pairing");
    await peer.start();
    const remote=peer.parts.get(ep.number);assert.ok(remote);
