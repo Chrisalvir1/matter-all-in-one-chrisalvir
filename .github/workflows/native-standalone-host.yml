@@ -1,0 +1,217 @@
+name: MIAO Native standalone host and rollback
+on:
+  push:
+    branches: [experiment/miao-native-host-runtime]
+  pull_request:
+    branches: [experiment/miao-native-continuation, main]
+    paths: ['matter-all-in-one-addon/experiments/native/**', '.github/workflows/native-standalone-host.yml']
+permissions:
+  contents: read
+jobs:
+  standalone:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Isolated standalone identity, real commands and rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
+          NET="miao-standalone-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
+          cp matter-all-in-one-addon/experiments/native/standalone-{host,migration,host.test,storage-audit,storage-audit.test}.mjs "$LAB/"
+          cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
+          printf '%s\n' '{"name":"miao-standalone-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1","matterbridge":"3.11.6","@miao/native-endpoints":"file:./compat"},"overrides":{"ws":"8.23.1","werift":"0.29.3"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
+          docker build -t miao-standalone:ci "$LAB"
+          docker network create --internal --ipv6 "$NET"
+          docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 miao-standalone:ci sh -ec 'node --test standalone-host.test.mjs standalone-storage-audit.test.mjs && node standalone-migration.mjs legacy && mv node_modules/matterbridge /tmp/legacy-matterbridge && mv node_modules/@matterbridge /tmp/legacy-scope && node standalone-migration.mjs native && mv /tmp/legacy-matterbridge node_modules/matterbridge && mv /tmp/legacy-scope node_modules/@matterbridge && node standalone-migration.mjs rollback' | tee "$LAB/results.log"
+          for phase in LEGACY NATIVE ROLLBACK; do grep -q "^STANDALONE_${phase}_OK$" "$LAB/results.log"; done
+      - name: Unchanged legacy control (three restarts, no package replacement)
+        if: always()
+        run: |
+          set -euo pipefail
+          NET="miao-control-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal --ipv6 "$NET"
+          docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --env MIAO_LEGACY_CONTROL=1 miao-standalone:ci sh -ec 'node standalone-migration.mjs legacy && node standalone-migration.mjs native && node standalone-migration.mjs rollback' | tee legacy-control.log
+          for phase in LEGACY NATIVE ROLLBACK; do grep -q "^STANDALONE_${phase}_OK$" legacy-control.log; done
+  ha-client-integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - name: Native lease recovery and proxy lifecycle
+        run: node --test matter-all-in-one-addon/experiments/native/native-lease.test.mjs matter-all-in-one-addon/experiments/native/native-services.test.mjs
+      - name: Build guarded native candidate without Matterbridge runtime
+        working-directory: matter-all-in-one-addon
+        run: |
+          set -euo pipefail
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          node experiments/native/tools/assemble-candidate.mjs
+          cd ../.private-native/candidate
+          npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-fund --no-audit
+          docker build -t miao-ha-native-lab:ci .
+          docker run --rm --network none --entrypoint node miao-ha-native-lab:ci verify-native-image.mjs
+      - name: Real compiled HA client and entity via isolated synthetic Matter controller
+        run: |
+          set -euo pipefail
+          NET="miao-ha-native-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal --ipv6 "$NET"
+          docker run --rm --network "$NET" --mount "type=bind,src=$PWD/matter-all-in-one-addon/experiments/native/ha-native-integration.mjs,dst=/app/ha-native-integration.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-ha/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ha/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-ha/storage; node ha-native-integration.mjs' | tee ha-native.log
+          grep -q '^MIAO_REAL_HA_CLIENT_NATIVE_ENTITY_OK$' ha-native.log
+      - name: Full platform startup and restart with restored synthetic identity and existing API
+        run: |
+          set -euo pipefail
+          NET="miao-platform-native-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal --ipv6 "$NET"
+          LAB="$PWD/matter-all-in-one-addon/experiments/native"
+          docker run --rm --network "$NET" --tmpfs /data:rw,nosuid,nodev,size=32m --mount "type=bind,src=$LAB/full-platform-integration.mjs,dst=/app/full-platform-integration.mjs,readonly" --mount "type=bind,src=$LAB/platform-runtime.mjs,dst=/app/platform-runtime.mjs,readonly" --mount "type=bind,src=$LAB/runtime-api.mjs,dst=/app/runtime-api.mjs,readonly" --mount "type=bind,src=$LAB/runtime-diagnostics.mjs,dst=/app/runtime-diagnostics.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-platform/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-platform/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-platform/storage; timeout 120 node full-platform-integration.mjs first; timeout 120 node full-platform-integration.mjs restore' | tee full-platform.log
+          for phase in FIRST RESTORE; do grep -q "^MIAO_FULL_PLATFORM_${phase}_OK$" full-platform.log; grep -q "^MIAO_FULL_PLATFORM_CLOSED_${phase}$" full-platform.log; done
+          grep -q "^MIAO_NATIVE_EXECUTABLE_RESTORE_OK$" full-platform.log
+      - name: Home Assistant MQTT registry controls native accessories without a broker client
+        run: |
+          set -euo pipefail
+          NET="miao-ha-mqtt-native-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal --ipv6 "$NET"
+          LAB="$PWD/matter-all-in-one-addon/experiments/native"
+          docker run --rm --network "$NET" --tmpfs /data:rw,nosuid,nodev,size=32m --mount "type=bind,src=$LAB/ha-mqtt-platform-integration.mjs,dst=/app/ha-mqtt-platform-integration.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-ha-mqtt/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ha-mqtt/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-ha-mqtt/storage; timeout -k 5 120 node ha-mqtt-platform-integration.mjs first; timeout -k 5 120 node ha-mqtt-platform-integration.mjs restore' | tee ha-mqtt-platform.log
+          for phase in FIRST RESTORE; do grep -q "^MIAO_HA_MQTT_PLATFORM_${phase}_OK$" ha-mqtt-platform.log; done
+          grep -q "^MIAO_NATIVE_EXECUTABLE_RESTORE_OK$" ha-mqtt-platform.log
+      - name: Grouped fan and light preserve nested endpoints and commissioned controller
+        run: |
+          set -euo pipefail
+          NET="miao-composite-native-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal --ipv6 "$NET"
+          LAB="$PWD/matter-all-in-one-addon/experiments/native"
+          docker run --rm --network "$NET" --tmpfs /data:rw,nosuid,nodev,size=32m --mount "type=bind,src=$LAB/composite-platform-integration.mjs,dst=/app/composite-platform-integration.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-composite/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-composite/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-composite/storage; timeout -k 5 120 node composite-platform-integration.mjs first; timeout -k 5 120 node composite-platform-integration.mjs restore' | tee composite-platform.log
+          for phase in FIRST RESTORE; do grep -q "^MIAO_COMPOSITE_${phase}_OK$" composite-platform.log; done
+      - name: Multi-node barrier, independent control, restart and missing-node refusal
+        run: |
+          set -euo pipefail
+          NET="miao-multi-native-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal --ipv6 "$NET"
+          LAB="$PWD/matter-all-in-one-addon/experiments/native"
+          docker run --rm --network "$NET" --tmpfs /data:rw,nosuid,nodev,size=32m --mount "type=bind,src=$LAB/multi-platform-integration.mjs,dst=/app/multi-platform-integration.mjs,readonly" --mount "type=bind,src=$LAB/platform-runtime.mjs,dst=/app/platform-runtime.mjs,readonly" --mount "type=bind,src=$LAB/runtime-api.mjs,dst=/app/runtime-api.mjs,readonly" --mount "type=bind,src=$LAB/runtime-diagnostics.mjs,dst=/app/runtime-diagnostics.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-multi/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-multi/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-multi/storage; timeout 120 node multi-platform-integration.mjs first; timeout 120 node multi-platform-integration.mjs restore' | tee multi-platform.log
+          for phase in FIRST RESTORE; do grep -q "^MIAO_MULTI_PLATFORM_${phase}_OK$" multi-platform.log; grep -q "^MIAO_MULTI_PLATFORM_CLOSED_${phase}$" multi-platform.log; done
+          docker run --rm --network "$NET" --tmpfs /data:rw,nosuid,nodev,size=32m --mount "type=bind,src=$LAB/multi-platform-integration.mjs,dst=/app/multi-platform-integration.mjs,readonly" --mount "type=bind,src=$LAB/platform-runtime.mjs,dst=/app/platform-runtime.mjs,readonly" --mount "type=bind,src=$LAB/runtime-api.mjs,dst=/app/runtime-api.mjs,readonly" --mount "type=bind,src=$LAB/runtime-diagnostics.mjs,dst=/app/runtime-diagnostics.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-multi/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-multi/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-multi/storage; timeout 120 node multi-platform-integration.mjs missing' | tee missing-topology.log
+          grep -q '^MIAO_TOPOLOGY_MISSING_REJECTED_OK$' missing-topology.log
+  rollback-isolation:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        variant: [wrapper-only, host-only]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Isolate wrapper substitution from host lifecycle change
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
+          NET="miao-isolate-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
+          cp matter-all-in-one-addon/experiments/native/standalone-{host,migration}.mjs "$LAB/"
+          cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
+          printf '%s\n' '{"name":"miao-isolation-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1","matterbridge":"3.11.6","@miao/native-endpoints":"file:./compat"},"overrides":{"ws":"8.23.1","werift":"0.29.3"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
+          docker build -t miao-rollback-isolation:ci "$LAB"
+          docker network create --internal --ipv6 "$NET"
+          docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --env MIAO_MIGRATION_VARIANT="$VARIANT" --env MIAO_CASE_TRACE=1 miao-rollback-isolation:ci sh -ec 'node standalone-migration.mjs legacy; if [ "$MIAO_MIGRATION_VARIANT" = wrapper-only ]; then mv node_modules/matterbridge /tmp/legacy-matterbridge; mv node_modules/@matterbridge /tmp/legacy-scope; fi; node standalone-migration.mjs native; if [ "$MIAO_MIGRATION_VARIANT" = wrapper-only ]; then mv /tmp/legacy-matterbridge node_modules/matterbridge; mv /tmp/legacy-scope node_modules/@matterbridge; fi; node standalone-migration.mjs rollback' | tee "$LAB/results.log"
+          for phase in LEGACY NATIVE ROLLBACK; do grep -q "^STANDALONE_${phase}_OK$" "$LAB/results.log"; done
+  live-controller-migration:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        controller: [continuous, restarted, case-25s, controller-first, alternate-client-ip, shared-network-namespace]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Host migration and rollback with separate controller
+        env:
+          CONTROLLER_MODE: ${{ matrix.controller }}
+        run: |
+          set -euo pipefail
+          LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
+          NET="miao-live-${GITHUB_RUN_ID}"
+          CLIENT="miao-live-controller-${GITHUB_RUN_ID}"
+          cleanup() {
+            docker logs "$CLIENT" 2>&1 || true
+            docker rm -f "$CLIENT" >/dev/null 2>&1 || true
+            docker network rm "$NET" >/dev/null 2>&1 || true
+            sudo rm -rf "$LAB"
+          }
+          trap cleanup EXIT
+          cp matter-all-in-one-addon/experiments/native/standalone-host.mjs matter-all-in-one-addon/experiments/native/standalone-live-*.mjs "$LAB/"
+          cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
+          printf '%s\n' '{"name":"miao-live-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1","matterbridge":"3.11.6","@miao/native-endpoints":"file:./compat"},"overrides":{"ws":"8.23.1","werift":"0.29.3"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' > "$LAB/Dockerfile"
+          docker build -t miao-live-migration:ci "$LAB"
+          mkdir -m 700 "$LAB/shared"
+          mkdir -m 700 "$LAB/shared/"{server,controller,signals}
+          docker network create --internal --ipv6 --subnet 172.30.77.0/24 --subnet fd42:77::/64 "$NET"
+          common=(--network "$NET" --mount "type=bind,src=$LAB/shared,dst=/tmp/miao-native-live" --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1)
+          client_addresses=(--ip 172.30.77.3 --ip6 fd42:77::3)
+          case_budget=45000
+          close_first=0
+          case "$CONTROLLER_MODE" in
+            case-25s) case_budget=25000 ;;
+            controller-first) close_first=1 ;;
+            alternate-client-ip) client_addresses=(--ip 172.30.77.4 --ip6 fd42:77::4) ;;
+          esac
+          common+=(--env "MIAO_CASE_BUDGET_MS=$case_budget" --env "MIAO_CONTROLLER_CLOSE_FIRST=$close_first")
+          start_controller() {
+            docker run -d --name "$CLIENT" "${common[@]}" "${client_addresses[@]}" --env MATTER_PATH_ROOT=/tmp/miao-native-live/controller --env MATTER_STORAGE_PATH=/tmp/miao-native-live/controller miao-live-migration:ci node standalone-live-controller.mjs "$@"
+          }
+          finish_controller() {
+            local status
+            status="$(docker wait "$CLIENT")"
+            docker logs "$CLIENT" >> "$LAB/controller.log" 2>&1
+            test "$status" -eq 0
+            docker rm "$CLIENT"
+          }
+          if [ "$CONTROLLER_MODE" = continuous ]; then start_controller; fi
+          for phase in legacy native rollback; do
+            if [ "$CONTROLLER_MODE" != continuous ]; then start_controller "$phase"; fi
+            server_network=(--network "$NET" --ip 172.30.77.2 --ip6 fd42:77::2 --mac-address 02:42:ac:1e:4d:02)
+            server_common=("${common[@]:2}")
+            if [ "$CONTROLLER_MODE" = shared-network-namespace ]; then
+              server_network=(--network "container:$CLIENT")
+            fi
+            docker run --rm "${server_network[@]}" "${server_common[@]}" --env MATTER_PATH_ROOT=/tmp/miao-native-live/server --env MATTER_STORAGE_PATH=/tmp/miao-native-live/server --env PHASE="$phase" miao-live-migration:ci sh -ec 'if [ "$PHASE" = native ]; then rm -rf node_modules/matterbridge node_modules/@matterbridge; fi; node standalone-live-server.mjs "$PHASE"' | tee "$LAB/$phase.log"
+            grep -q "^MIAO_LIVE_HOST_${phase^^}_OK$" "$LAB/$phase.log"
+            if [ "$CONTROLLER_MODE" != continuous ]; then finish_controller; fi
+          done
+          if [ "$CONTROLLER_MODE" = continuous ]; then finish_controller; fi
+          cat "$LAB/controller.log"
+          for phase in LEGACY NATIVE ROLLBACK; do grep -q "^MIAO_LIVE_CONTROLLER_${phase}_OK$" "$LAB/controller.log"; done

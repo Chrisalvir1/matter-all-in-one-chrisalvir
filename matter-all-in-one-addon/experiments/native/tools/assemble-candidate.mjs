@@ -40,12 +40,31 @@ async function walk(dir) {
   const before=await readFile(p,'utf8');let after=before;
   for(const [from,to]of replacements)after=after.replaceAll('"'+from+'"','"'+to+'"').replaceAll("'"+from+"'","'"+to+"'");
   if(relative(output,p)==='src/utils/matter-protocol.ts')after='// Native candidate owns one direct ESM protocol identity.\nexport async function loadBridgeProtocol(): Promise<typeof import("@matter/protocol")> { return import("@matter/protocol"); }\n';
+  if(relative(output,p)==='src/platform.ts'&&!after.includes('Explicit removal hook')&&!after.includes('host.authorizeRemoval?.(endpoint)')){
+    const removal='const result = await this.runMatterAccessoryOperation(entityId, () =>\n            this.manualUnregister(entityId),\n          );';
+    if(!after.includes(removal))throw Error('Explicit removal hook missing');
+    after=after.replace(removal, `const result = await this.runMatterAccessoryOperation(entityId, async () => {
+            const host = this.matterbridge as any;
+            const endpoint = this.matterbridgeDevices.get(entityId);
+            if (endpoint) host.authorizeRemoval?.(endpoint);
+            try { return await this.manualUnregister(entityId); }
+            finally { if (endpoint) host.revokeRemoval?.(endpoint); }
+          });`);
+    const marker='      const adminToken = process.env.MATTER_AIO_ADMIN_TOKEN;';
+    if(!after.includes(marker))throw Error('Native API hook point missing');
+    // Every original node-start call must go through the synthetic topology barrier.
+    const starts=/await (sn|serverNode|existingEndpoint\.serverNode)\.start\(\);/g;
+    if([...after.matchAll(starts)].length!==8)throw Error('Native startup hook count changed; audit required');
+    after=after.replace(starts,(_,node)=>'if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.('+node+'))) { await '+node+'.start(); }');
+
+    after=after.replace(marker,'      // Experimental native host API: disabled outside the synthetic laboratory.\n      if (process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.handleRuntimeApi?.(pathname, req, res)) return;\n\n'+marker);
+  }
   if(after!==before){await writeFile(p,after);evidence.push({file:relative(output,p),sourceSha256:createHash('sha256').update(before).digest('hex'),candidateSha256:createHash('sha256').update(after).digest('hex')});}
  }
 }
 await walk(join(output,'src'));
 await walk(join(output,'test'));
 await writeFile(join(output,'native-transformations.json'),JSON.stringify({scope:'Compilation candidate only; production entrypoint and migration not validated',files:evidence},null,2)+'\n');
-for(const file of ['Dockerfile.native','verify-native-image.mjs','native-entry-guard.mjs']) await cp(join(addon,'experiments/native',file),join(output,file==='Dockerfile.native'?'Dockerfile':file));
+for(const file of ['Dockerfile.native','verify-native-image.mjs','native-entry-guard.mjs','native-launch.mjs','native-services.mjs','native-network.mjs','platform-runtime.mjs','native-lease.mjs','runtime-api.mjs','runtime-diagnostics.mjs']) await cp(join(addon,'experiments/native',file),join(output,file==='Dockerfile.native'?'Dockerfile':file));
 await writeFile(join(output,'.dockerignore'),'node_modules\ntest\n.git\n*.log\n');
 console.log(JSON.stringify({candidate:relative(repo,output),rewrittenFiles:evidence.length,compatibilityArchive:packed}));

@@ -14,7 +14,6 @@ import { MqttEntity } from "../src/mqtt/mqtt.entity.js";
 import { normalizeMqttDiscoveryConfig } from "../src/mqtt/mqtt-client.js";
 import { HomeAssistantPlatform } from "../src/platform.js";
 import { mockMatterbridge, mockLog } from "./mocks/matterbridge.mock.js";
-import { CameraUiStorage } from "../src/camera/cameraui/cameraui-storage.js";
 
 /** True when the OS allows binding a TCP server on loopback (false in sandboxed runners). */
 let networkAvailable = false;
@@ -30,15 +29,11 @@ describe("HomeAssistantPlatform", () => {
   let platform: HomeAssistantPlatform;
 
   beforeEach(() => {
+    vi.stubEnv(
+      "MATTER_AIO_ADMIN_TOKEN",
+      "synthetic-admin-test-token-".repeat(2),
+    );
     vi.clearAllMocks();
-    // Platform tests exercise HA/Matter registration. Do not let the host's
-    // persisted Camera.UI cameras publish HAP listeners during those tests.
-    // This is test isolation only; production storage and HAP behavior remain
-    // untouched.
-    vi.spyOn(CameraUiStorage, "load").mockResolvedValue({
-      config: { ...CameraUiStorage.getDefaultStore().config, enabled: false },
-      cameras: [],
-    });
     platform = new HomeAssistantPlatform(
       mockMatterbridge as any,
       mockLog as any,
@@ -58,51 +53,32 @@ describe("HomeAssistantPlatform", () => {
     await platform.onShutdown("test-teardown");
   });
 
-  it("reattaches a rediscovered Camera.UI light to its paired endpoint", async () => {
-    const publishCommand = vi.fn().mockResolvedValue(undefined);
-    const manager = { publishCommand, deviceStates: new Map<string, string>() };
-    const makeLight = (stateTopic: string, commandTopic: string) =>
-      new MqttEntity(platform, manager as any, {
-        topic: "homeassistant/light/patio/config",
-        component: "light",
-        config: normalizeMqttDiscoveryConfig({
-          unique_id: "cameraui_sensor_patio",
-          name: "Patio light",
-          command_topic: commandTopic,
-          state_topic: stateTopic,
-          state_value_template: "{{ value }}",
-          payload_on: "true",
-          payload_off: "false",
-          availability: [{ topic: "cameraui/status" }],
-        }),
-      });
-
-    const oldLight = makeLight("old/state", "old/set");
-    const endpoint = await oldLight.createEndpoint();
-    platform.matterbridgeDevices.set(oldLight.entityId, endpoint);
-    const light = makeLight("new/state", "new/set");
-    platform.mqttEntities.set(light.entityId, light);
-    manager.deviceStates.set("new/state", "true");
-    await Promise.all([
-      platform.activateMqttEntity(light.entityId),
-      platform.activateMqttEntity(light.entityId),
-    ]);
-
-    expect(light.endpoint).toBe(endpoint);
-    expect(light.availabilityTopic).toBe("cameraui/status");
-    expect(light.getStateString()).toBe("true");
-    expect(endpoint.getAttribute(0x0006 as any, "onOff")).toBe(true);
-    light.handleStateUpdate("null");
-    expect(endpoint.getAttribute(0x0006 as any, "onOff")).toBe(true);
-    await (endpoint as any).invokeCommand("off", {});
-    expect(publishCommand).toHaveBeenNthCalledWith(1, "new/set", "false");
-    expect(light.getStateString()).toBe("true");
-    light.handleStateUpdate("false");
-    expect(endpoint.getAttribute(0x0006 as any, "onOff")).toBe(false);
-    await (endpoint as any).invokeCommand("on", {});
-    expect(publishCommand).toHaveBeenNthCalledWith(2, "new/set", "true");
-    light.handleStateUpdate("true");
-    expect(endpoint.getAttribute(0x0006 as any, "onOff")).toBe(true);
+  it("preserves legacy MQTT pairing while requiring an explicit HA identity binding", async () => {
+    const manager = {
+      publishCommand: vi.fn(),
+      deviceStates: new Map<string, string>(),
+    };
+    const legacy = new MqttEntity(platform, manager as any, {
+      topic: "homeassistant/light/patio/config",
+      component: "light",
+      config: normalizeMqttDiscoveryConfig({
+        unique_id: "cameraui_sensor_patio",
+        name: "Patio light",
+        command_topic: "old/set",
+        state_topic: "old/state",
+      }),
+    });
+    const endpoint = await legacy.createEndpoint();
+    platform.matterbridgeDevices.set(legacy.entityId, endpoint);
+    platform.exportedDevices.add(legacy.entityId);
+    await expect(platform.activateMqttEntity(legacy.entityId)).rejects.toThrow(
+      "explicit Home Assistant identity migration",
+    );
+    const result = await platform.manualRegister(legacy.entityId);
+    expect(result.success).toBe(false);
+    expect(platform.matterbridgeDevices.get(legacy.entityId)).toBe(endpoint);
+    expect(platform.exportedDevices.has(legacy.entityId)).toBe(true);
+    expect(manager.publishCommand).not.toHaveBeenCalled();
   });
 
   it("refreshes an exported vacuum when its linked battery sensor changes", async () => {
@@ -380,6 +356,35 @@ describe("HomeAssistantPlatform", () => {
     );
   });
 
+  it("rejects administrative mutations without a valid independent token", async (ctx) => {
+    if (!networkAvailable) {
+      ctx.skip();
+      return;
+    }
+    const refresh = vi.spyOn(platform, "refreshHomeAssistantDevices");
+    await (platform as any).startUiServer();
+    const url = `http://127.0.0.1:${platform.uiServerPort}/api/custom/sync-devices`;
+    for (const configured of [
+      "",
+      "short",
+      "synthetic-admin-test-token-".repeat(2),
+    ]) {
+      vi.stubEnv("MATTER_AIO_ADMIN_TOKEN", configured);
+      for (const supplied of [
+        "",
+        "diagnostic-token-".repeat(3),
+        "mcp-token-".repeat(3),
+      ]) {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "x-matter-aio-token": supplied },
+        });
+        expect(response.status).toBe(403);
+      }
+    }
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("exposes the full device refresh through the UI API", async (ctx) => {
     if (!networkAvailable) {
       ctx.skip();
@@ -392,7 +397,12 @@ describe("HomeAssistantPlatform", () => {
 
     const response = await fetch(
       `http://127.0.0.1:${platform.uiServerPort}/api/custom/sync-devices`,
-      { method: "POST" },
+      {
+        method: "POST",
+        headers: {
+          "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2),
+        },
+      },
     );
 
     expect(response.status).toBe(200);
@@ -1358,7 +1368,12 @@ describe("HomeAssistantPlatform", () => {
 
     const res = await fetch(
       `http://127.0.0.1:${platform.uiServerPort}/api/custom/open-commissioning/light.living_room`,
-      { method: "POST" },
+      {
+        method: "POST",
+        headers: {
+          "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2),
+        },
+      },
     );
     expect(res.status).toBe(200);
     const json = (await res.json()) as any;
@@ -1393,7 +1408,12 @@ describe("HomeAssistantPlatform", () => {
     const unregister = vi.spyOn(platform as any, "unregisterDevice");
     const res = await fetch(
       `http://127.0.0.1:${platform.uiServerPort}/api/custom/reset-accessory/fan.test_fan`,
-      { method: "POST" },
+      {
+        method: "POST",
+        headers: {
+          "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2),
+        },
+      },
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({

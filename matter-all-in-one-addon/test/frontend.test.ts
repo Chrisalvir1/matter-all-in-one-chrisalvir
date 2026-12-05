@@ -101,7 +101,7 @@ describe("frontend accessibility contract", () => {
 
     // Verified FilterBar no longer has redundant filter chips
     expect(filterBar).not.toContain("filter-chip");
-    expect(filterBar).toContain("scrypted-header-bar");
+    expect(filterBar).toContain("camera-header-bar");
   });
 
   it("provides an expansive horizontal Liquid Glass service settings modal with full live log console", async () => {

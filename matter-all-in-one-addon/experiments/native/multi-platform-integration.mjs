@@ -1,0 +1,135 @@
+/** Full original platform lifecycle inside a disposable container only.
+ * No production data, no external HA, no published ports, no Matterbridge runtime.
+ */
+import assert from "node:assert/strict";
+import {realpathSync,existsSync,readdirSync,readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+import {once} from "node:events";
+import {setTimeout as sleep} from "node:timers/promises";
+import {WebSocketServer} from "ws";
+assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
+const root=realpathSync(process.env.MATTER_STORAGE_PATH??"");
+assert.ok(root.startsWith("/tmp/miao-native-"));
+assert.equal(process.env.MATTER_PATH_ROOT,root);
+assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");
+assert.ok(!process.env.SUPERVISOR_TOKEN&&!process.env.HASSIO_TOKEN);
+assert.ok(readFileSync("/proc/self/mountinfo","utf8").split("\n").some(l=>l.split(" ")[4]==="/data"&&l.includes(" - tmpfs ")),"/data must be a fresh disposable tmpfs");
+const phase=process.argv[2],marker="/data/.miao-synthetic-platform",snapshot="/data/synthetic-platform-identity.json";
+assert.ok(["first","restore","missing"].includes(phase));
+if(phase!=="restore"){
+ assert.deepEqual(readdirSync("/data"),[]);
+ writeFileSync(marker,"synthetic-only",{flag:"wx",mode:0o600});
+ writeFileSync("/data/exported-devices.json",JSON.stringify(["switch.synthetic_lab","switch.synthetic_second"]));
+ writeFileSync("/data/node-identities.json",JSON.stringify({"switch.synthetic_lab":"Lab Switch","switch.synthetic_second":"Lab Second"}));
+}else assert.equal(readFileSync(marker,"utf8"),"synthetic-only");
+const previous=phase==="restore"?JSON.parse(readFileSync(snapshot,"utf8")):undefined;
+const {HomeAssistantPlatform}=await import("./dist/platform.js");
+const {ServerNode,VendorId,Logger,LogLevel}=await import("@matter/main");
+const {OnOffClient}=await import("@matter/main/behaviors/on-off");
+const {PlatformRuntime,nodeIdentity}=await import("./platform-runtime.mjs");
+Logger.level=LogLevel.ERROR;
+const entityId="switch.synthetic_lab",secondId="switch.synthetic_second",token="synthetic-ha-token-only";
+const state=(value,id=entityId)=>({entity_id:id,state:value,attributes:{friendly_name:id===entityId?"Lab Switch":"Lab Second"},last_changed:new Date().toISOString(),last_updated:new Date().toISOString(),context:{id:"synthetic",parent_id:null,user_id:null}});
+let current=state("off"),second=state("off",secondId),clientSocket,subscription,server,controller,platform;
+const calls=[];
+const ws=new WebSocketServer({host:"127.0.0.1",port:0});
+await once(ws,"listening");
+function publish(value,id=entityId){
+ const old=id===entityId?current:second;const next=state(value,id);if(id===entityId)current=next;else second=next;
+ assert.ok(clientSocket&&subscription);
+ clientSocket.send(JSON.stringify({id:subscription,type:"event",event:{event_type:"state_changed",data:{entity_id:id,old_state:old,new_state:next},origin:"LOCAL",time_fired:new Date().toISOString(),context:current.context}}));
+}
+ws.on("connection",socket=>{
+ let authorized=false;
+ socket.send(JSON.stringify({type:"auth_required",ha_version:"2026.12.0"}));
+ socket.on("message",raw=>{
+  const msg=JSON.parse(raw.toString());
+  if(!authorized){
+   if(msg.type!=="auth"||msg.access_token!==token){socket.close();return;}
+   authorized=true;clientSocket=socket;
+   socket.send(JSON.stringify({type:"auth_ok",ha_version:"2026.12.0"}));return;
+  }
+  const result=(value)=>socket.send(JSON.stringify({id:msg.id,type:"result",success:true,result:value}));
+  switch(msg.type){
+   case "get_config":result({state:"RUNNING"});break;
+   case "get_services":result({switch:{turn_on:{},turn_off:{}}});break;
+   case "config/device_registry/list":result([{id:"lab-device",manufacturer:"MIAO Lab",model:"Lab Switch",serial_number:"lab-serial"},{id:"lab-device-2",manufacturer:"MIAO Lab",model:"Lab Switch",serial_number:"lab-serial-2"}]);break;
+   case "config/entity_registry/list":result([{id:"lab-entity",entity_id:entityId,device_id:"lab-device",platform:"synthetic"},{id:"lab-entity-2",entity_id:secondId,device_id:"lab-device-2",platform:"synthetic"}]);break;
+   case "get_states":result(phase==="missing"?[current]:[current,second]);break;
+   case "config/area_registry/list":case "config/label_registry/list":result([]);break;
+   case "subscribe_events":if(msg.event_type==="state_changed")subscription=msg.id;result(null);break;
+   case "ping":socket.send(JSON.stringify({id:msg.id,type:"pong"}));break;
+   case "call_service":
+    if(msg.domain!=="switch"||![entityId,secondId].includes(msg.target?.entity_id)||!["turn_on","turn_off"].includes(msg.service)){
+     socket.send(JSON.stringify({id:msg.id,type:"result",success:false,error:{code:"invalid",message:"fixture only"}}));break;
+    }
+    calls.push([msg.target.entity_id,msg.service]);result({context:current.context,response:null});publish(msg.service==="turn_on"?"on":"off",msg.target.entity_id);break;
+   default:socket.send(JSON.stringify({id:msg.id,type:"result",success:false,error:{code:"unsupported",message:"fixture only"}}));
+  }
+ });
+});
+
+const diagnosticToken="synthetic-diagnostics-token-".repeat(2);
+process.env.MATTER_AIO_ADMIN_TOKEN="synthetic-admin-token-".repeat(2);
+const log={info(){},debug(){},notice(){},warn(){},error(){}};
+let registered,runtime;
+const base="http://127.0.0.1:8285";
+async function until(condition){
+ for(let i=0;i<300;i++){if(await condition())return;await sleep(25);}
+ throw Error("Full platform state did not converge");
+}
+async function get(path,options={}){const response=await fetch(base+path,{...options,signal:AbortSignal.timeout(2500)});return {status:response.status,body:await response.json()};}
+try{
+ const specs=[{name:"Lab Switch",storeId:"LabSwitch",endpointId:"switch_synthetic_lab",port:5551,discriminator:2576},{name:"Lab Second",storeId:"LabSecond",endpointId:"switch_synthetic_second",port:5554,discriminator:2848}];
+ const plans=specs.map((p,i)=>({...p,previous:previous?.[i]}));
+ runtime=await PlatformRuntime.create({root,plans,token:diagnosticToken});
+ const launch=()=>runtime.start(HomeAssistantPlatform,log,{name:"miao-native-full-platform-lab",host:"http://127.0.0.1:"+ws.address().port,token,groupByDeviceId:false,group_by_device_id:false});
+ if(phase==="missing"){
+   await assert.rejects(launch(),/topology did not become ready|Registration failed before publication/);
+   assert.equal(runtime.publicationCount,0);
+   assert.equal(runtime.status().lifecycle,"closed");
+   console.log("MIAO_TOPOLOGY_MISSING_REJECTED_OK");
+ }else{
+   platform=await launch();
+   assert.equal(runtime.publicationCount,2);
+   assert.equal(platform.getDevices().length,2);
+   assert.equal((await get("/api/custom/status")).body.inventoryReady,true);
+   assert.deepEqual(calls,[]);
+   controller=await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast,{id:"full-platform-controller",network:{port:5552,autoStartCommissionedPeers:false}});
+   const identities=[];
+   for(let i=0;i<plans.length;i++){
+     const p=plans[i],id=[entityId,secondId][i],ep=platform.getDevices().find(e=>e.id===p.endpointId);
+     assert.ok(ep);assert.equal(platform.exportedDevices.has(id),true);
+     let peer=controller.peers.get("full-platform-peer-"+i);
+     if(previous)assert.ok(peer,"Existing peer required");
+     else{assert.equal(peer,undefined);peer=await controller.peers.commission({id:"full-platform-peer-"+i,passcode:20202021,discriminator:p.discriminator});}
+     await peer.start();
+     const remote=peer.parts.get(ep.number);assert.ok(remote);
+     await remote.commandsOf(OnOffClient).on();
+     await until(()=>ep.state.onOff.onOff===true&&platform.ha.hassStates.get(id).state==="on");
+     await remote.commandsOf(OnOffClient).off();
+     await until(()=>ep.state.onOff.onOff===false&&platform.ha.hassStates.get(id).state==="off");
+     publish("on",id);await until(()=>ep.state.onOff.onOff===true);
+     publish("unavailable",id);await until(()=>ep.serverNode.state.basicInformation.reachable===false);
+     publish("off",id);await until(()=>ep.state.onOff.onOff===false&&ep.serverNode.state.basicInformation.reachable===true);
+     const actual=nodeIdentity(ep.serverNode,ep);assert.equal(actual.fabrics.length,1);identities.push(actual);
+   }
+   assert.deepEqual(calls,[[entityId,"turn_on"],[entityId,"turn_off"],[secondId,"turn_on"],[secondId,"turn_off"]]);
+   const devices=await get("/api/custom/devices");assert.equal(devices.status,200);
+   for(const [i,id] of [entityId,secondId].entries()){
+     const device=devices.body.find(d=>d.entityId===id);assert.ok(device);assert.equal(device.exported,true);assert.equal(device.nodeDiagnostics.nodeOnline,true);assert.equal(device.nodeDiagnostics.pinnedName,plans[i].name);
+   }
+   const headers={Authorization:"Bearer "+diagnosticToken};
+   assert.equal((await get("/api/v1/diagnostics")).status,401);
+   const health=await get("/api/v1/system/health",{headers});assert.equal(health.status,200);assert.equal(health.body.fabricCount,2);assert.equal(health.body.productionReady,false);
+   const diag=await get("/api/v1/diagnostics",{headers});assert.equal(diag.status,200);assert.equal(diag.body.status.endpointCount,2);assert.deepEqual(diag.body.issues,[]);
+   assert.equal((await get("/api/custom/factoryreset",{method:"POST",headers})).status,403);
+   if(previous)assert.deepEqual(identities,previous);else writeFileSync(snapshot,JSON.stringify(identities),{mode:0o600,flag:"wx"});
+   assert.deepEqual(JSON.parse(readFileSync("/data/exported-devices.json","utf8")),[entityId,secondId]);
+   console.log("MIAO_MULTI_PLATFORM_"+phase.toUpperCase()+"_OK");
+ }
+}finally{
+ try{await controller?.close();}
+ finally{try{await runtime?.close();}finally{for(const socket of ws.clients)socket.terminate();await new Promise(resolve=>ws.close(resolve));}}
+ console.log("MIAO_MULTI_PLATFORM_CLOSED_"+phase.toUpperCase());
+}

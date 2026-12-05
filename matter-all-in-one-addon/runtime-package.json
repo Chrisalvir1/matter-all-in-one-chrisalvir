@@ -28,7 +28,15 @@
     "undici": "^8.14.0",
     "werift": "0.29.3",
     "ws": "8.23.1",
-    "matterbridge": "3.11.6"
+    "@miao/native-endpoints": "file:experiments/native/compat",
+    "@matter/main": "0.18.1",
+    "@matter/general": "0.18.1",
+    "@matter/model": "0.18.1",
+    "@matter/node": "0.18.1",
+    "@matter/nodejs": "0.18.1",
+    "@matter/protocol": "0.18.1",
+    "@matter/types": "0.18.1",
+    "node-ansi-logger": "3.3.2"
   },
   "scripts": {
     "clean": "node scripts/clean-dist.mjs",
@@ -79,5 +87,6 @@
   "allowScripts": {
     "fsevents": false,
     "esbuild": true
-  }
+  },
+  "private": true
 }

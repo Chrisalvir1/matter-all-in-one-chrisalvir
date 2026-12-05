@@ -32,6 +32,7 @@ COPY vendor/ ./vendor/
 RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
 RUN jq 'del(.devDependencies, .peerDependencies)' package.json > package.json.tmp && mv package.json.tmp package.json
 COPY --from=builder /app/dist ./dist
-COPY verify-native-image.mjs native-entry-guard.mjs ./
-RUN node verify-native-image.mjs
-CMD ["node", "native-entry-guard.mjs"]
+COPY verify-native-image.mjs native-entry-guard.mjs native-launch.mjs native-services.mjs native-network.mjs platform-runtime.mjs native-lease.mjs runtime-api.mjs runtime-diagnostics.mjs ./
+COPY scripts/verify-runtime.mjs ./scripts/verify-runtime.mjs
+RUN node verify-native-image.mjs && node scripts/verify-runtime.mjs
+ENTRYPOINT ["node", "native-launch.mjs"]

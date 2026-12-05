@@ -1,11 +1,4 @@
-import {
-  CameraRecord,
-  CameraUiCameraItem,
-  CameraUiConfigResponse,
-  EntityRecord,
-  ScryptedConfigResponse,
-  StatusResponse,
-} from "../types";
+import { CameraRecord, EntityRecord, StatusResponse } from "../types";
 
 const API_BASE = "./api/custom";
 
@@ -51,59 +44,11 @@ export const api = {
       method: "POST",
       signal: AbortSignal.timeout(45000),
     }),
-  getCameras: () => request<CameraRecord[]>("/cameras"),
-  getScryptedConfig: () => request<ScryptedConfigResponse>("/scrypted/config"),
-  saveScryptedConfig: (data: any) =>
-    request("/scrypted/config", { method: "POST", body: JSON.stringify(data) }),
-  deleteScryptedConfig: () => request("/scrypted/config", { method: "DELETE" }),
-  testScryptedConnection: (data: any) =>
-    request("/scrypted/connection-test", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-  syncCameras: () =>
-    request<CameraRecord[]>("/scrypted/load-cameras", { method: "POST" }),
-
-  // Camera.UI endpoints
-  getCameraUiConfig: () => request<CameraUiConfigResponse>("/cameraui/config"),
-  saveCameraUiConfig: (data: any) =>
-    request("/cameraui/config", { method: "POST", body: JSON.stringify(data) }),
-  testCameraUiConnection: (data: any) =>
-    request("/cameraui/test-connection", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-  syncCameraUiCameras: (data?: any) =>
-    request<{
-      success: boolean;
-      totalCameras: number;
-      newCameras: number;
-      cameras: CameraUiCameraItem[];
-    }>(
-      "/cameraui/sync",
-      data
-        ? { method: "POST", body: JSON.stringify(data) }
-        : { method: "POST" },
-    ),
-  getCameraUiCameras: () => request<CameraUiCameraItem[]>("/cameraui/cameras"),
-  toggleCameraUiHomeKit: (cameraId: string) =>
-    request(
-      `/cameraui/cameras/${encodeURIComponent(cameraId)}/toggle-homekit`,
-      { method: "POST" },
-    ),
   toggleCameraHomeKit: (cameraId: string) =>
     request<{ success: boolean; homeKitEnabled?: boolean; error?: string }>(
       `/cameras/${encodeURIComponent(cameraId)}/toggle-homekit`,
       { method: "POST" },
     ),
-  resetCameraUiPairing: (cameraId: string) =>
-    request<{ success: boolean }>(
-      `/cameraui/cameras/${encodeURIComponent(cameraId)}/reset-pairing`,
-      {
-        method: "POST",
-      },
-    ),
-
   verifyCameraStream: (
     cameraId: string,
     streamUrl: string,
@@ -250,14 +195,6 @@ export const api = {
         method: "DELETE",
       },
     ),
-
-  getMqttConfig: () => request<any>("/mqtt-config"),
-
-  saveMqttConfig: (data: any) =>
-    request("/mqtt-config", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
 
   restartService: () => request("/restart", { method: "POST" }),
 

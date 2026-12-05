@@ -42,23 +42,39 @@ import {
 } from "./hevc/types.js";
 import crypto from "node:crypto";
 import os from "node:os";
-import { ScryptedStorage } from "../scrypted/scrypted-storage.js";
 import { getHaEntitySearchText } from "../../utils/ha-entity-names.js";
 import {
   HAP_FIRMWARE_REVISION,
   HAP_SOFTWARE_REVISION,
 } from "../../utils/hap-firmware.js";
-import type { CameraRecord } from "../scrypted/scrypted-types.js";
-import { CameraUiStorage } from "../cameraui/cameraui-storage.js";
 import {
   detectPrimaryNetworkInterface,
   probeCameraSource,
   supportsFdkAac,
 } from "./ffmpeg-helper.js";
 import { NestCameraAdapter } from "../nest/nest-camera-adapter.js";
-import { resolveHaCameraEntityId } from "../cameraui/ha-camera-entity.js";
 import { FfmpegMotionDetector } from "../motion/ffmpeg-motion-detector.js";
 import { hasTwoWayAudio } from "./tuya-hap-talkback.js";
+
+function resolveHaCameraEntityId(
+  cam: { id?: string; name?: string; realEntities?: unknown[] },
+  haStates?: Map<string, any>,
+): string | undefined {
+  if (cam.id?.startsWith("camera.") && (!haStates || haStates.has(cam.id))) {
+    return cam.id;
+  }
+  if (!haStates || !cam.name)
+    return cam.id?.startsWith("camera.") ? cam.id : undefined;
+  const target = cam.name.trim().toLowerCase();
+  for (const [eid, state] of haStates.entries()) {
+    if (!eid.startsWith("camera.")) continue;
+    const fn = String(state?.attributes?.friendly_name || "")
+      .trim()
+      .toLowerCase();
+    if (fn && fn === target) return eid;
+  }
+  return undefined;
+}
 
 /** Generate a fresh, HAP-valid setup PIN for an explicit pairing reset. */
 export function generateFreshHomeKitPin(previous?: string): string {
@@ -1538,25 +1554,6 @@ export class HomeKitCameraAccessory {
         this.platform?.log?.notice?.(
           `[HomeKitCamera][${this.entityId}] Probed capabilities: codec=${probe.videoCodec} ${probe.width}x${probe.height}@${probe.fps}fps hasAudio=${probe.hasAudio} -> strategy=${this.capabilities.strategy}`,
         );
-
-        if (this.entityId.includes("cameraui")) {
-          const cuiId =
-            this.record.cameraUiCameraId ||
-            this.entityId
-              .replace(/^camera\.cameraui_/, "")
-              .replace(/^camera\./, "");
-          void CameraUiStorage.updateCamera(cuiId, (cam) => {
-            cam.videoCodec = this.capabilities.videoCodec;
-            cam.strategy = this.capabilities.strategy as any;
-            if (probe.hasAudio !== undefined) cam.hasAudio = probe.hasAudio;
-            if (probe.width && probe.height) {
-              cam.width = probe.width;
-              cam.height = probe.height;
-            }
-            if (probe.fps) cam.fps = probe.fps;
-            return cam;
-          });
-        }
       }
     } catch {}
   }
@@ -1564,37 +1561,10 @@ export class HomeKitCameraAccessory {
   private notifyPairingStateChanged(paired: boolean): void {
     try {
       const homeName = this.getPairedHomeName();
-      if (this.entityId.startsWith("scrypted.")) {
-        const scryptedId = this.entityId.replace(/^scrypted\./, "");
-        void ScryptedStorage.updateCamera(scryptedId, (cam: CameraRecord) => {
-          cam.identity = {
-            ...cam.identity,
-            homeKitPairingState: paired ? "paired" : "not_paired",
-            homeKitPairedHome: homeName,
-          };
-          return cam;
-        });
-      }
-
-      // Update Camera.UI storage if applicable
-      const cuiId =
-        this.record.cameraUiCameraId ||
-        this.entityId
-          .replace(/^camera\.cameraui_/, "")
-          .replace(/^camera\./, "");
-      void CameraUiStorage.updateCamera(cuiId, (cam) => {
-        cam.isPaired = paired;
-        return cam;
-      });
-
       this.platform?.broadcastSseMessage?.("camera_pairing_updated", {
         entityId: this.entityId,
         isPaired: paired,
         homeName,
-      });
-      this.platform?.broadcastSseMessage?.("cameraui_updated", {
-        entityId: this.entityId,
-        isPaired: paired,
       });
       this.platform?.broadcastSseMessage?.("state_change", {
         entityId: this.entityId,
@@ -1684,21 +1654,13 @@ export class HomeKitCameraAccessory {
       .slice(0, 4);
     this.record.pincode = generateFreshHomeKitPin(this.record.pincode);
 
-    // Pick next free port across both HomeKit records and Camera.UI store
+    // Pick next free port across HomeKit records
     const usedPorts = new Set<number>();
     if (this.platform?.homekitCameraRecords) {
       for (const r of this.platform.homekitCameraRecords.values() as Iterable<HomeKitCameraStorageRecord>) {
         if (r.port && r.port !== this.record.port) usedPorts.add(r.port);
       }
     }
-    try {
-      const cuiStore = CameraUiStorage.getCachedStore();
-      if (cuiStore) {
-        for (const c of cuiStore.cameras) {
-          if (c.port && c.port !== this.record.port) usedPorts.add(c.port);
-        }
-      }
-    } catch {}
     let nextPort = 51830;
     while (usedPorts.has(nextPort)) nextPort++;
     this.record.port = nextPort;

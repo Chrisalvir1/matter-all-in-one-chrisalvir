@@ -290,7 +290,7 @@ describe("HomeKitCameraStreamingDelegate", () => {
     (platform.ha as any).fetchSnapshot = fetchSnapshot;
     const delegate = new HomeKitCameraStreamingDelegate(
       platform,
-      "camera.backyard",
+      "camera.snapshot_coalescing_" + process.hrtime.bigint(),
       capabilities,
       rtspSource,
     );

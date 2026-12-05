@@ -1,4 +1,4 @@
-import type { MatterbridgeEndpoint } from "matterbridge";
+import type { MatterbridgeEndpoint } from "@miao/native-endpoints";
 
 /** Matter protocol version implemented by this build of the add-on. */
 export const MATTER_PROTOCOL_VERSION = "1.6.1";

@@ -20,9 +20,11 @@ interface SettingsModalProps {
 
 function getLogSeverity(line: string): "error" | "warn" | "info" | "default" {
   const lower = line.toLowerCase();
-  if (/\b(error|failed|failure|exception|unable|crash|fatal)\b/.test(lower)) return "error";
+  if (/\b(error|failed|failure|exception|unable|crash|fatal)\b/.test(lower))
+    return "error";
   if (/\b(warn|warning|timeout|retry|deprecated)\b/.test(lower)) return "warn";
-  if (/\b(info|notice|debug|connected|registered|online)\b/.test(lower)) return "info";
+  if (/\b(info|notice|debug|connected|registered|online)\b/.test(lower))
+    return "info";
   return "default";
 }
 
@@ -35,17 +37,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRefresh,
   onRestart,
 }) => {
-  const [mqttHost, setMqttHost] = useState("");
-  const [mqttPort, setMqttPort] = useState(1883);
-  const [mqttUser, setMqttUser] = useState("");
-  const [mqttPass, setMqttPass] = useState("");
-  const [hasMqttPassword, setHasMqttPassword] = useState(false);
-  const [clearMqttPassword, setClearMqttPassword] = useState(false);
-  const [isSavingMqtt, setIsSavingMqtt] = useState(false);
-
   const [systemLogs, setSystemLogs] = useState<string[]>([]);
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
-  const [logFilter, setLogFilter] = useState<"all" | "error" | "warn" | "info">("all");
+  const [logFilter, setLogFilter] = useState<"all" | "error" | "warn" | "info">(
+    "all",
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
 
@@ -65,21 +61,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-
-    // Fetch existing MQTT config
-    api
-      .getMqttConfig()
-      .then((cfg) => {
-        if (cfg) {
-          setMqttHost(cfg.host || "");
-          setMqttPort(cfg.port || 1883);
-          setMqttUser(cfg.username || cfg.user || "");
-          setHasMqttPassword(Boolean(cfg.hasPassword));
-          setMqttPass("");
-          setClearMqttPassword(false);
-        }
-      })
-      .catch(() => {});
 
     // Automatically load logs when modal opens
     handleLoadLogs();
@@ -115,42 +96,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Auto-scroll when logs change if autoScroll is active
   useEffect(() => {
     if (autoScroll && logsContainerRef.current) {
-      logsContainerRef.current.scrollTop = logsContainerRef.current.scrollHeight;
+      logsContainerRef.current.scrollTop =
+        logsContainerRef.current.scrollHeight;
     }
   }, [filteredLogs, autoScroll]);
 
   if (!isOpen) return null;
 
-  const handleSaveMqtt = async () => {
-    setIsSavingMqtt(true);
-    try {
-      await api.saveMqttConfig({
-        host: mqttHost,
-        port: Number(mqttPort),
-        user: mqttUser,
-        username: mqttUser,
-        password: mqttPass,
-        clearPassword: clearMqttPassword,
-      });
-      if (clearMqttPassword) {
-        setHasMqttPassword(false);
-        setClearMqttPassword(false);
-      } else if (mqttPass) {
-        setHasMqttPassword(true);
-        setMqttPass("");
-      }
-      showToast("✓ Configuración MQTT guardada");
-      if (onRefresh) onRefresh();
-    } catch (err: any) {
-      showToast(err.message || "Error al guardar MQTT", true);
-    } finally {
-      setIsSavingMqtt(false);
-    }
-  };
-
   const handleFactoryReset = async () => {
     const ok = confirm(
-      "¿Restablecer todos los accesorios Matter de este add-on? Se borrarán sus vínculos con los controladores y tendrás que volver a emparejarlos."
+      "¿Restablecer todos los accesorios Matter de este add-on? Se borrarán sus vínculos con los controladores y tendrás que volver a emparejarlos.",
     );
     if (!ok) return;
     try {
@@ -181,7 +136,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleClearLogs = async () => {
-    if (!confirm("¿Deseas vaciar el historial de registros del Add-on?")) return;
+    if (!confirm("¿Deseas vaciar el historial de registros del Add-on?"))
+      return;
     try {
       await api.clearLogs();
       setSystemLogs([]);
@@ -216,7 +172,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span className="settings-sparkle">⚙️</span>
             <div>
               <div className="settings-header-badge-row">
-                <span className="settings-badge-eyebrow">MANTENIMIENTO & SISTEMA</span>
+                <span className="settings-badge-eyebrow">
+                  MANTENIMIENTO & SISTEMA
+                </span>
                 <span className="settings-ha-status-pill">
                   {status?.haStatus === "conectado" ? (
                     <span className="pill-healthy">✓ HA Conectado</span>
@@ -224,7 +182,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span className="pill-warning">⚠️ HA Desconectado</span>
                   )}
                 </span>
-                <span className="settings-version-pill">v{status?.version || "1.5.76"}</span>
+                <span className="settings-version-pill">
+                  v{status?.version || "1.5.76"}
+                </span>
               </div>
               <h2 id="settings-title">Ajustes del Servicio & Registros</h2>
             </div>
@@ -233,7 +193,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Dual-column horizontal layout */}
         <div className="settings-grid-layout">
-          {/* Left Column: Telemetry, MQTT, Operations & Danger Zone */}
+          {/* Service telemetry and operations */}
           <div className="settings-left-col">
             {/* Card 1: System Telemetry */}
             <div className="settings-card-glass">
@@ -243,7 +203,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="settings-telemetry-grid">
                 <div className="telemetry-item">
                   <span className="telemetry-label">Servicio Bridge</span>
-                  <strong className="telemetry-value" title={status?.bridgeName}>
+                  <strong
+                    className="telemetry-value"
+                    title={status?.bridgeName}
+                  >
                     {status?.bridgeName || "Matter All-in-One"}
                   </strong>
                 </div>
@@ -276,7 +239,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span>📡</span> Inventario MQTT (Home Assistant)
               </div>
               <p className="settings-card-desc">
-                El add-on utiliza exclusivamente las entidades MQTT ya descubiertas y registradas en Home Assistant. No requiere configurar credenciales directas de broker ni conexiones externas de Camera.UI o Scrypted.
+                Las entidades MQTT se descubren y configuran en Home Assistant y
+                aparecen en este inventario con sus controles habituales.
               </p>
             </div>
 
@@ -308,8 +272,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <div className="operations-row">
                 <div>
-                  <strong className="text-red">Restablecimiento de fábrica</strong>
-                  <p>Elimina toda la configuración y obligará a volver a emparejar.</p>
+                  <strong className="text-red">
+                    Restablecimiento de fábrica
+                  </strong>
+                  <p>
+                    Elimina toda la configuración y obligará a volver a
+                    emparejar.
+                  </p>
                 </div>
                 <button
                   className="button button-danger"
@@ -332,7 +301,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span className="terminal-dot red" />
                   <span className="terminal-dot yellow" />
                   <span className="terminal-dot green" />
-                  <span className="terminal-title-text">REGISTROS DEL SISTEMA (CONSOLE LOGS)</span>
+                  <span className="terminal-title-text">
+                    REGISTROS DEL SISTEMA (CONSOLE LOGS)
+                  </span>
                 </div>
 
                 <div className="terminal-header-actions">
@@ -360,7 +331,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className={`terminal-action-btn ${autoScroll ? "active" : ""}`}
                     type="button"
                     onClick={() => setAutoScroll(!autoScroll)}
-                    title={autoScroll ? "Auto-scroll activado" : "Auto-scroll pausado"}
+                    title={
+                      autoScroll
+                        ? "Auto-scroll activado"
+                        : "Auto-scroll pausado"
+                    }
                   >
                     {autoScroll ? "⬇ Auto-scroll" : "⏸ Pausado"}
                   </button>
@@ -417,18 +392,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className={`filter-tab-pill pill-warn ${logFilter === "warn" ? "active" : ""}`}
                   onClick={() => setLogFilter("warn")}
                 >
-                  ⚠️ Advertencias <span className="pill-count">{counts.warns}</span>
+                  ⚠️ Advertencias{" "}
+                  <span className="pill-count">{counts.warns}</span>
                 </button>
                 <button
                   type="button"
                   className={`filter-tab-pill pill-info ${logFilter === "info" ? "active" : ""}`}
                   onClick={() => setLogFilter("info")}
                 >
-                  ℹ️ Info / Eventos <span className="pill-count">{counts.infos}</span>
+                  ℹ️ Info / Eventos{" "}
+                  <span className="pill-count">{counts.infos}</span>
                 </button>
 
                 <span className="terminal-status-counter">
-                  Mostrando: <strong>{filteredLogs.length}</strong> de {systemLogs.length}
+                  Mostrando: <strong>{filteredLogs.length}</strong> de{" "}
+                  {systemLogs.length}
                 </span>
               </div>
 
