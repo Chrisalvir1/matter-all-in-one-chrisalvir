@@ -11,7 +11,7 @@ import {handleRuntimeApi} from "./runtime-api.mjs";
 const fabrics=node=>Object.values(node?.state?.commissioning?.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
 export const nodeIdentity=(node,ep)=>({storeId:node.id,endpointId:ep.id,number:ep.number,uniqueId:node.state.basicInformation.uniqueId,serialNumber:node.state.basicInformation.serialNumber,nodeLabel:node.state.basicInformation.nodeLabel,fabrics:fabrics(node)});
 export class PlatformRuntime {
- #root;#lease;#plans;#nodes=new Map();#platform;#state="prepared";#queue=Promise.resolve();#closing;#token;#publicationCount=0;
+ #root;#lease;#plans;#nodes=new Map();#platform;#state="prepared";#queue=Promise.resolve();#closing;#token;#publicationCount=0;#removals=new Set();
  constructor(root,lease,plans,token){
    this.#root=root;this.#lease=lease;this.#plans=new Map(plans.map(p=>[p.endpointId,p]));this.#token=token;
    this.matterbridgeDirectory="/data/.matterbridge";this.matterbridgeVersion="3.11.6";this.bridgeMode="bridge";
@@ -88,7 +88,7 @@ export class PlatformRuntime {
  get publicationCount(){return this.#publicationCount;}
  registerEndpoint(ep){return this.#serialize(async()=>{
    try{
-   assert.equal(this.#state,"starting");
+   assert.ok(["starting","running"].includes(this.#state),"Host is not accepting devices");
    const p=this.#plans.get(ep.id);assert.ok(p&&ep.mode==="server"&&ep.deviceName===p.name,"Unexpected endpoint");
    assert.ok(!this.#nodes.has(ep.id),"Duplicate registration");
    assert.ok(![...this.#nodes.values()].some(x=>x.endpoint.uniqueId===ep.uniqueId),"Duplicate unique identity");
@@ -99,9 +99,38 @@ export class PlatformRuntime {
    this.#nodes.set(ep.id,{node,endpoint:ep});
    await node.add(ep);
    if(p.previous)assert.deepEqual(nodeIdentity(node,ep),p.previous,"Stored identity mismatch; no start");
-   ep.serverNode=node;}catch(error){if(!this.#closing)this.#state="failed";throw error;}
+   ep.serverNode=node;
+   if(this.#state==="running"){
+     await node.start();
+     this.#publicationCount++;
+   }
+   }catch(error){
+     const owned=this.#nodes.get(ep.id);
+     if(owned){
+       await owned.node.close();
+       this.#nodes.delete(ep.id);
+     }
+     if(this.#state==="starting"&&!this.#closing)this.#state="failed";
+     throw error;
+   }
  });}
- unregisterEndpoint(){return Promise.reject(Error("Removal forbidden in migration laboratory"));}
+ authorizeRemoval(endpoint){
+   assert.equal(this.#state,"running");
+   assert.equal(this.#nodes.get(endpoint.id)?.endpoint,endpoint,"Unknown endpoint");
+   this.#removals.add(endpoint);
+ }
+ revokeRemoval(endpoint){this.#removals.delete(endpoint);}
+ unregisterEndpoint(endpoint){return this.#serialize(async()=>{
+   assert.equal(this.#state,"running");
+   assert.ok(this.#removals.delete(endpoint),"Explicit removal authorization required");
+   const owned=this.#nodes.get(endpoint.id);
+   assert.equal(owned?.endpoint,endpoint,"Unknown endpoint");
+   const identity=nodeIdentity(owned.node,endpoint);
+   await owned.node.close();
+   const plan=this.#plans.get(endpoint.id);
+   plan.previous=identity;
+   this.#nodes.delete(endpoint.id);
+ });}
  status(){
    if(this.#state==="closed")return {lifecycle:"closed",commissioned:false,fabricCount:0,endpointCount:0,expectedEndpointCount:this.#plans.size};
    const nodes=[...this.#nodes.values()];

@@ -41,6 +41,15 @@ async function walk(dir) {
   for(const [from,to]of replacements)after=after.replaceAll('"'+from+'"','"'+to+'"').replaceAll("'"+from+"'","'"+to+"'");
   if(relative(output,p)==='src/utils/matter-protocol.ts')after='// Native candidate owns one direct ESM protocol identity.\nexport async function loadBridgeProtocol(): Promise<typeof import("@matter/protocol")> { return import("@matter/protocol"); }\n';
   if(relative(output,p)==='src/platform.ts'){
+    const removal='const result = await this.runMatterAccessoryOperation(entityId, () =>\n            this.manualUnregister(entityId),\n          );';
+    if(!after.includes(removal))throw Error('Explicit removal hook missing');
+    after=after.replace(removal, `const result = await this.runMatterAccessoryOperation(entityId, async () => {
+            const host = this.matterbridge as any;
+            const endpoint = this.matterbridgeDevices.get(entityId);
+            if (endpoint) host.authorizeRemoval?.(endpoint);
+            try { return await this.manualUnregister(entityId); }
+            finally { if (endpoint) host.revokeRemoval?.(endpoint); }
+          });`);
     const marker='      const adminToken = process.env.MATTER_AIO_ADMIN_TOKEN;';
     if(!after.includes(marker))throw Error('Native API hook point missing');
     // Every original node-start call must go through the synthetic topology barrier.
