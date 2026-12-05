@@ -1,0 +1,79 @@
+name: MIAO Native full compilation and comparable Docker
+on:
+  pull_request:
+    branches: [main]
+    paths: ['matter-all-in-one-addon/experiments/native/**', '.github/workflows/native-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - name: Build comparable legacy image on same machine and base
+        working-directory: matter-all-in-one-addon
+        run: |
+          set -euo pipefail
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          npm run check:toolchain
+          docker build -t miao-reference:ci .
+          docker run --rm --network none --entrypoint node miao-reference:ci scripts/verify-runtime.mjs
+      - name: Assemble full candidate and execute original tests
+        working-directory: matter-all-in-one-addon
+        run: |
+          set -euo pipefail
+          node experiments/native/tools/assemble-candidate.mjs
+          cd ../.private-native/candidate
+          npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-fund --no-audit
+          npm ci --legacy-peer-deps --no-fund --no-audit
+          # Format only the generated disposable copy after import remapping.
+          # This does not change source files or test assertions in the repository.
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const paths=JSON.parse(readFileSync('native-transformations.json')).files.map(f=>f.file);
+          execFileSync('node_modules/.bin/prettier',['--write',...paths],{stdio:'inherit'});
+          JS
+          npm run typecheck
+          npm run lint
+          npm run build
+          npm test
+          npm audit --omit=dev --audit-level=high
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const lock=JSON.parse(readFileSync('package-lock.json')).packages;
+          for(const n of ['werift','ws']){
+            const key='node_modules/'+n;
+            assert.deepEqual(Object.keys(lock).filter(k=>k===key||k.endsWith('/'+key)),[key]);
+            assert.equal(lock[key].version,n==='werift'?'0.29.3':'8.23.1');
+          }
+          for(const [k,v] of Object.entries(lock)) if(/node_modules\/(matterbridge|@matterbridge\/)/.test(k))assert.equal(v.dev,true,k+' must remain dev-only');
+          JS
+          docker build -t miao-native-candidate:ci .
+          docker run --rm --network none --entrypoint node miao-native-candidate:ci verify-native-image.mjs
+          set +e
+          docker run --rm --network none miao-native-candidate:ci
+          status=$?
+          set -e
+          test "$status" -eq 78
+      - name: Compare image sizes and production package inventories
+        run: |
+          set -euo pipefail
+          for tag in miao-reference:ci miao-native-candidate:ci; do
+            echo "IMAGE=$tag"
+            docker image inspect "$tag" --format 'IMAGE_BYTES={{.Size}}'
+            docker history "$tag" --no-trunc
+            docker run --rm --network none --entrypoint sh "$tag" -c 'du -sk /app/node_modules /app/dist /usr/lib /usr/local/bin /usr/local/lib/node_modules; du -sk /app/node_modules/* /app/node_modules/@*/* 2>/dev/null | sort -nr | head -40'
+          done
+          echo 'Compilation and guard verification only: no autonomous host or physical pairing claim'

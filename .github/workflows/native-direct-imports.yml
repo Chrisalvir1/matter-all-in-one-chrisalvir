@@ -1,0 +1,55 @@
+name: MIAO direct Matter API boundary
+on:
+  push:
+    branches: [experiment/miao-native-foundation]
+    paths: ['matter-all-in-one-addon/experiments/native/direct-imports.mjs', '.github/workflows/native-direct-imports.yml']
+permissions:
+  contents: read
+jobs:
+  direct:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: matter-all-in-one-addon
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - name: Apply and validate pure Matter.js import migration in disposable checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          node experiments/native/direct-imports.mjs
+          npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-fund --no-audit
+          node scripts/sync-runtime-lock.mjs
+          npm ci --legacy-peer-deps --no-fund --no-audit
+          npm run check:toolchain
+          npm run typecheck
+          npx --no-install prettier --write test/camera-composite.test.ts
+          npm run lint
+          npm run build
+          npm test
+          npm audit --omit=dev
+          npm audit --audit-level=high
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          for(const [oldName,newName] of [["matterbridge/matter/clusters","@matter/types/clusters"],["matterbridge/matter/types","@matter/types"],["matterbridge/matter/devices","@matter/node/devices"],["matterbridge/matter/model","@matter/main/model"]]){
+            const old=await import(oldName), current=await import(newName);
+            for(const k of Object.keys(old)) assert.equal(old[k],current[k],oldName+":"+k);
+          }
+          console.log("DIRECT_MATTER_EXPORT_IDENTITIES_OK");
+          JS
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            echo DIRECT_DIFF_BEGIN
+            git diff --no-color -- src test package.json package-lock.json runtime-package.json runtime-package-lock.json
+            echo DIRECT_DIFF_END
+          fi

@@ -1,0 +1,19 @@
+import {safeStatus,safeDiagnostics} from "../runtime-diagnostics.mjs";
+const routes=Object.freeze({miao_runtime_status:"/api/v1/runtime/status",miao_diagnostics:"/api/v1/diagnostics",miao_health:"/api/v1/system/health"});
+export const toolNames=Object.freeze(Object.keys(routes));
+export function createReader({port=8285,token}){
+  port=Number(port);
+  if(!Number.isInteger(port)||port<1||port>65535||typeof token!=="string"||token.length<32||/[\r\n]/.test(token))throw Error("Explicit local port and diagnostic token required");
+  return async name=>{
+    if(!Object.hasOwn(routes,name))throw Error("Unknown tool");
+    const response=await fetch("http://127.0.0.1:"+port+routes[name],{method:"GET",headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(4000)});
+    if(!response.ok&&!(name==="miao_health"&&response.status===503)){await response.body?.cancel();throw Error("Local API unavailable");}
+    if(!response.headers.get("content-type")?.startsWith("application/json")){await response.body?.cancel();throw Error("Invalid response");}
+    const stream=response.body.getReader();let chunks=[],size=0;
+    try{while(true){const {done,value}=await stream.read();if(done)break;size+=value.byteLength;if(size>16384)throw Error("Response too large");chunks.push(value);}}
+    finally{await stream.cancel().catch(()=>{});stream.releaseLock();}
+    const data=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if(data.apiVersion!=="1"&&data.status?.apiVersion!=="1")throw Error("Unsupported API response");
+    return name==="miao_diagnostics"?safeDiagnostics(data):safeStatus(data);
+  };
+}

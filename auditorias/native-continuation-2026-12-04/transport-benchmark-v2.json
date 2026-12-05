@@ -1,0 +1,1648 @@
+{
+  "scope": "Transport microbenchmark only. No camera, HA, MQTT, network latency, full native runtime, Docker or Pi inference.",
+  "shapeEquivalent": false,
+  "method": "Five alternating rounds; 512 warmup writes and GC in each subprocess; 1024 measured writes; monitorEventLoopDelay resolution 1ms; no async hook in primary results",
+  "cpuModel": "Apple M2",
+  "runs": [
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          29,
+          57,
+          6,
+          3,
+          4,
+          98
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 244383744,
+        "heapTotal": 154730496,
+        "heapUsed": 74017120,
+        "external": 4793428,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 241762304,
+        "heapTotal": 154992640,
+        "heapUsed": 79791216,
+        "external": 4793468,
+        "arrayBuffers": 217206
+      },
+      "eventLoopLagMs": {
+        "mean": 1.166756694214876,
+        "max": 6.369279,
+        "p50": 1.272831,
+        "p95": 1.797119,
+        "p99": 2.127871
+      },
+      "heapUsedBytes": 79791216,
+      "heapTotalBytes": 154992640,
+      "workUserCpuMs": 740.394,
+      "workSystemCpuMs": 777.524,
+      "localWriteP99Ms": 9.364166999999725,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "legacy-wrapper",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 1657.347042,
+      "startupCpuMs": 1614.872,
+      "workMs": 4518.915209,
+      "workCpuMs": 1517.918,
+      "rssBytes": 241762304,
+      "maxRssKiB": 238848,
+      "localWriteP50Ms": 4.196791999999732,
+      "localWriteP95Ms": 6.409708000000137,
+      "idleCpuPercent": 0.6534440859624122,
+      "round": 1
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 211910656,
+        "heapTotal": 127205376,
+        "heapUsed": 54744224,
+        "external": 4783402,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 204832768,
+        "heapTotal": 129564672,
+        "heapUsed": 56929552,
+        "external": 4848700,
+        "arrayBuffers": 217206
+      },
+      "eventLoopLagMs": {
+        "mean": 1.17130524967183,
+        "max": 3.950591,
+        "p50": 1.274879,
+        "p95": 1.734655,
+        "p99": 2.076671
+      },
+      "heapUsedBytes": 56929552,
+      "heapTotalBytes": 129564672,
+      "workUserCpuMs": 667.437,
+      "workSystemCpuMs": 811.6,
+      "localWriteP99Ms": 8.526332999999795,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-generic",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 985.4796670000001,
+      "startupCpuMs": 1151.659,
+      "workMs": 4462.543375,
+      "workCpuMs": 1479.037,
+      "rssBytes": 204832768,
+      "maxRssKiB": 217120,
+      "localWriteP50Ms": 4.179082999999991,
+      "localWriteP95Ms": 5.967792000000372,
+      "idleCpuPercent": 0.2213618505309864,
+      "round": 1
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 225558528,
+        "heapTotal": 127991808,
+        "heapUsed": 54756056,
+        "external": 4783402,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 203866112,
+        "heapTotal": 129826816,
+        "heapUsed": 56774712,
+        "external": 4783199,
+        "arrayBuffers": 217305
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1718927962431516,
+        "max": 11.124735,
+        "p50": 1.272831,
+        "p95": 1.730559,
+        "p99": 2.164735
+      },
+      "heapUsedBytes": 56774712,
+      "heapTotalBytes": 129826816,
+      "workUserCpuMs": 607.012,
+      "workSystemCpuMs": 745.691,
+      "localWriteP99Ms": 9.218417000000045,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-direct-state",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 972.310458,
+      "startupCpuMs": 1119.706,
+      "workMs": 4492.7463339999995,
+      "workCpuMs": 1352.703,
+      "rssBytes": 203866112,
+      "maxRssKiB": 220368,
+      "localWriteP50Ms": 4.151958000000377,
+      "localWriteP95Ms": 6.3920420000004015,
+      "idleCpuPercent": 0.3447116583109368,
+      "round": 1
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 225525760,
+        "heapTotal": 127467520,
+        "heapUsed": 54761088,
+        "external": 4784760,
+        "arrayBuffers": 217594
+      },
+      "memoryAfter": {
+        "rss": 204849152,
+        "heapTotal": 129564672,
+        "heapUsed": 56944480,
+        "external": 4848700,
+        "arrayBuffers": 217206
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1752868199389623,
+        "max": 10.829823,
+        "p50": 1.273855,
+        "p95": 1.746943,
+        "p99": 2.191359
+      },
+      "heapUsedBytes": 56944480,
+      "heapTotalBytes": 129564672,
+      "workUserCpuMs": 670.991,
+      "workSystemCpuMs": 811.297,
+      "localWriteP99Ms": 10.005750000000262,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-direct-state",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 985.788833,
+      "startupCpuMs": 1171.151,
+      "workMs": 4623.344084,
+      "workCpuMs": 1482.288,
+      "rssBytes": 204849152,
+      "maxRssKiB": 220272,
+      "localWriteP50Ms": 4.242000000000189,
+      "localWriteP95Ms": 6.655917000000045,
+      "idleCpuPercent": 0.3552720773563514,
+      "round": 2
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 211877888,
+        "heapTotal": 132710400,
+        "heapUsed": 54785232,
+        "external": 4783358,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 210616320,
+        "heapTotal": 132186112,
+        "heapUsed": 56919208,
+        "external": 4848700,
+        "arrayBuffers": 217206
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1558281804826862,
+        "max": 6.459391,
+        "p50": 1.271807,
+        "p95": 1.712127,
+        "p99": 2.031615
+      },
+      "heapUsedBytes": 56919208,
+      "heapTotalBytes": 132186112,
+      "workUserCpuMs": 569.85,
+      "workSystemCpuMs": 712.852,
+      "localWriteP99Ms": 8.908583000000363,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-generic",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 1269.88075,
+      "startupCpuMs": 1239.533,
+      "workMs": 4407.080375,
+      "workCpuMs": 1282.702,
+      "rssBytes": 210616320,
+      "maxRssKiB": 207040,
+      "localWriteP50Ms": 4.134541999999783,
+      "localWriteP95Ms": 5.936208000000079,
+      "idleCpuPercent": 0.048374730971548235,
+      "round": 2
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          29,
+          57,
+          6,
+          3,
+          4,
+          98
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 236732416,
+        "heapTotal": 155516928,
+        "heapUsed": 74058272,
+        "external": 4793527,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 237617152,
+        "heapTotal": 155516928,
+        "heapUsed": 80281592,
+        "external": 4794764,
+        "arrayBuffers": 217854
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1676686469846076,
+        "max": 7.409663,
+        "p50": 1.273855,
+        "p95": 1.724415,
+        "p99": 2.093055
+      },
+      "heapUsedBytes": 80281592,
+      "heapTotalBytes": 155516928,
+      "workUserCpuMs": 743.183,
+      "workSystemCpuMs": 796.805,
+      "localWriteP99Ms": 9.350291999999172,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "legacy-wrapper",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 1223.699042,
+      "startupCpuMs": 1542.786,
+      "workMs": 4628.602708,
+      "workCpuMs": 1539.988,
+      "rssBytes": 237617152,
+      "maxRssKiB": 241184,
+      "localWriteP50Ms": 4.326791999999841,
+      "localWriteP95Ms": 6.286957999999686,
+      "idleCpuPercent": 0.041808881152033725,
+      "round": 2
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          29,
+          57,
+          6,
+          3,
+          4,
+          98
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 249200640,
+        "heapTotal": 154992640,
+        "heapUsed": 74051336,
+        "external": 4859028,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 227295232,
+        "heapTotal": 153419776,
+        "heapUsed": 81116696,
+        "external": 4797010,
+        "arrayBuffers": 220748
+      },
+      "eventLoopLagMs": {
+        "mean": 1.139846916209867,
+        "max": 11.223039,
+        "p50": 1.268735,
+        "p95": 1.712127,
+        "p99": 2.092031
+      },
+      "heapUsedBytes": 81116696,
+      "heapTotalBytes": 153419776,
+      "workUserCpuMs": 633.65,
+      "workSystemCpuMs": 660.431,
+      "localWriteP99Ms": 9.10924999999952,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "legacy-wrapper",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 1110.747125,
+      "startupCpuMs": 1511.736,
+      "workMs": 4368.204292,
+      "workCpuMs": 1294.081,
+      "rssBytes": 227295232,
+      "maxRssKiB": 243456,
+      "localWriteP50Ms": 4.0656669999998485,
+      "localWriteP95Ms": 6.03650000000016,
+      "idleCpuPercent": 0.035238431790241706,
+      "round": 3
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 225017856,
+        "heapTotal": 126418944,
+        "heapUsed": 54957880,
+        "external": 4787041,
+        "arrayBuffers": 219798
+      },
+      "memoryAfter": {
+        "rss": 195493888,
+        "heapTotal": 131399680,
+        "heapUsed": 68033840,
+        "external": 4817284,
+        "arrayBuffers": 251390
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1517254148130043,
+        "max": 9.142271,
+        "p50": 1.269759,
+        "p95": 1.728511,
+        "p99": 2.146303
+      },
+      "heapUsedBytes": 68033840,
+      "heapTotalBytes": 131399680,
+      "workUserCpuMs": 638.942,
+      "workSystemCpuMs": 754.148,
+      "localWriteP99Ms": 9.472541000000092,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-generic",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 956.5594169999999,
+      "startupCpuMs": 1106.053,
+      "workMs": 4713.169666,
+      "workCpuMs": 1393.09,
+      "rssBytes": 195493888,
+      "maxRssKiB": 219984,
+      "localWriteP50Ms": 4.378125000000182,
+      "localWriteP95Ms": 6.674708000000464,
+      "idleCpuPercent": 0.4680791188383445,
+      "round": 3
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 212795392,
+        "heapTotal": 126943232,
+        "heapUsed": 55003224,
+        "external": 4789000,
+        "arrayBuffers": 222096
+      },
+      "memoryAfter": {
+        "rss": 203587584,
+        "heapTotal": 130613248,
+        "heapUsed": 64197704,
+        "external": 4799407,
+        "arrayBuffers": 233513
+      },
+      "eventLoopLagMs": {
+        "mean": 1.218760772749712,
+        "max": 17.727487,
+        "p50": 1.276927,
+        "p95": 1.733631,
+        "p99": 2.140159
+      },
+      "heapUsedBytes": 64197704,
+      "heapTotalBytes": 130613248,
+      "workUserCpuMs": 727.871,
+      "workSystemCpuMs": 789.145,
+      "localWriteP99Ms": 24.394459000000097,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-direct-state",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 953.000583,
+      "startupCpuMs": 1128.486,
+      "workMs": 7407.262374999999,
+      "workCpuMs": 1517.016,
+      "rssBytes": 203587584,
+      "maxRssKiB": 219872,
+      "localWriteP50Ms": 5.013542000000598,
+      "localWriteP95Ms": 16.626500000000306,
+      "idleCpuPercent": 1.0148957978913855,
+      "round": 3
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 226017280,
+        "heapTotal": 128516096,
+        "heapUsed": 54878832,
+        "external": 4783798,
+        "arrayBuffers": 217854
+      },
+      "memoryAfter": {
+        "rss": 206094336,
+        "heapTotal": 130351104,
+        "heapUsed": 62056816,
+        "external": 4858236,
+        "arrayBuffers": 225093
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1650654901601831,
+        "max": 4.939775,
+        "p50": 1.270783,
+        "p95": 1.736703,
+        "p99": 2.107391
+      },
+      "heapUsedBytes": 62056816,
+      "heapTotalBytes": 130351104,
+      "workUserCpuMs": 666.081,
+      "workSystemCpuMs": 758.278,
+      "localWriteP99Ms": 9.877999999999702,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-direct-state",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 1266.997,
+      "startupCpuMs": 1186.973,
+      "workMs": 5092.007708000001,
+      "workCpuMs": 1424.359,
+      "rssBytes": 206094336,
+      "maxRssKiB": 220880,
+      "localWriteP50Ms": 4.8113329999996495,
+      "localWriteP95Ms": 7.663583000000472,
+      "idleCpuPercent": 0.05947142537042821,
+      "round": 4
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 218349568,
+        "heapTotal": 132186112,
+        "heapUsed": 54837576,
+        "external": 4784621,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 212697088,
+        "heapTotal": 131661824,
+        "heapUsed": 57234568,
+        "external": 4848700,
+        "arrayBuffers": 217206
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1926822550739165,
+        "max": 17.285119,
+        "p50": 1.271807,
+        "p95": 1.761279,
+        "p99": 2.412543
+      },
+      "heapUsedBytes": 57234568,
+      "heapTotalBytes": 131661824,
+      "workUserCpuMs": 569.01,
+      "workSystemCpuMs": 729.502,
+      "localWriteP99Ms": 11.350374999999985,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-generic",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 1405.278125,
+      "startupCpuMs": 1186.72,
+      "workMs": 4760.783667000001,
+      "workCpuMs": 1298.512,
+      "rssBytes": 212697088,
+      "maxRssKiB": 215056,
+      "localWriteP50Ms": 4.341207999999824,
+      "localWriteP95Ms": 7.008958000000348,
+      "idleCpuPercent": 0.11598446756559569,
+      "round": 4
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          29,
+          57,
+          6,
+          3,
+          4,
+          98
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 239927296,
+        "heapTotal": 152633344,
+        "heapUsed": 73959920,
+        "external": 4793428,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 236961792,
+        "heapTotal": 152895488,
+        "heapUsed": 80242216,
+        "external": 4793468,
+        "arrayBuffers": 217206
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1596815825914937,
+        "max": 4.431871,
+        "p50": 1.269759,
+        "p95": 1.684479,
+        "p99": 2.040831
+      },
+      "heapUsedBytes": 80242216,
+      "heapTotalBytes": 152895488,
+      "workUserCpuMs": 592.626,
+      "workSystemCpuMs": 696.942,
+      "localWriteP99Ms": 9.822666000000027,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "legacy-wrapper",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 1483.075708,
+      "startupCpuMs": 1597.099,
+      "workMs": 4691.316875,
+      "workCpuMs": 1289.568,
+      "rssBytes": 236961792,
+      "maxRssKiB": 234464,
+      "localWriteP50Ms": 4.286833999998635,
+      "localWriteP95Ms": 7.005374999999731,
+      "idleCpuPercent": 0.26045232168639865,
+      "round": 4
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          29,
+          57,
+          6,
+          3,
+          4,
+          98
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 243089408,
+        "heapTotal": 153681920,
+        "heapUsed": 74016160,
+        "external": 4793428,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 233619456,
+        "heapTotal": 153681920,
+        "heapUsed": 79764264,
+        "external": 4793468,
+        "arrayBuffers": 217206
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1557908281016442,
+        "max": 7.602175,
+        "p50": 1.268735,
+        "p95": 1.743871,
+        "p99": 2.063359
+      },
+      "heapUsedBytes": 79764264,
+      "heapTotalBytes": 153681920,
+      "workUserCpuMs": 644.696,
+      "workSystemCpuMs": 694.486,
+      "localWriteP99Ms": 10.777374999999665,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "legacy-wrapper",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 1218.15875,
+      "startupCpuMs": 1531.986,
+      "workMs": 4641.446999999999,
+      "workCpuMs": 1339.182,
+      "rssBytes": 233619456,
+      "maxRssKiB": 247088,
+      "localWriteP50Ms": 4.224416999999448,
+      "localWriteP95Ms": 6.7862080000004426,
+      "idleCpuPercent": 0.29639180238438984,
+      "round": 5
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 226164736,
+        "heapTotal": 126418944,
+        "heapUsed": 54738672,
+        "external": 4783592,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 202375168,
+        "heapTotal": 129564672,
+        "heapUsed": 57122144,
+        "external": 4848700,
+        "arrayBuffers": 217206
+      },
+      "eventLoopLagMs": {
+        "mean": 1.17213862447466,
+        "max": 12.599295,
+        "p50": 1.272831,
+        "p95": 1.750015,
+        "p99": 2.160639
+      },
+      "heapUsedBytes": 57122144,
+      "heapTotalBytes": 129564672,
+      "workUserCpuMs": 658.988,
+      "workSystemCpuMs": 816.909,
+      "localWriteP99Ms": 10.158042000000023,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-generic",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 1106.106,
+      "startupCpuMs": 1155.533,
+      "workMs": 4742.305666,
+      "workCpuMs": 1475.897,
+      "rssBytes": 202375168,
+      "maxRssKiB": 220912,
+      "localWriteP50Ms": 4.437457999999424,
+      "localWriteP95Ms": 6.5691249999999854,
+      "idleCpuPercent": 0.9195602918703866,
+      "round": 5
+    },
+    {
+      "format": 2,
+      "warmupWrites": 512,
+      "measuredWrites": 1024,
+      "traceEnabled": false,
+      "shape": {
+        "types": [
+          {
+            "deviceType": 256,
+            "revision": 4
+          },
+          {
+            "deviceType": 19,
+            "revision": 3
+          }
+        ],
+        "servers": [
+          3,
+          4,
+          6,
+          98,
+          57,
+          29
+        ],
+        "features": [
+          {
+            "id": 3,
+            "features": {}
+          },
+          {
+            "id": 4,
+            "features": {
+              "groupNames": true
+            }
+          },
+          {
+            "id": 6,
+            "features": {
+              "lighting": true,
+              "deadFrontBehavior": false,
+              "offOnly": false
+            }
+          },
+          {
+            "id": 29,
+            "features": {
+              "tagList": false
+            }
+          },
+          {
+            "id": 57,
+            "features": {
+              "bridgedIcdSupport": false
+            }
+          },
+          {
+            "id": 98,
+            "features": {
+              "sceneNames": true
+            }
+          }
+        ]
+      },
+      "asyncCounts": {},
+      "memoryBefore": {
+        "rss": 150503424,
+        "heapTotal": 132710400,
+        "heapUsed": 54869576,
+        "external": 4783204,
+        "arrayBuffers": 217206
+      },
+      "memoryAfter": {
+        "rss": 154157056,
+        "heapTotal": 131923968,
+        "heapUsed": 57311656,
+        "external": 4783328,
+        "arrayBuffers": 217434
+      },
+      "eventLoopLagMs": {
+        "mean": 1.1714466616352202,
+        "max": 9.142271,
+        "p50": 1.268735,
+        "p95": 1.785855,
+        "p99": 2.121727
+      },
+      "heapUsedBytes": 57311656,
+      "heapTotalBytes": 131923968,
+      "workUserCpuMs": 468.905,
+      "workSystemCpuMs": 624.272,
+      "localWriteP99Ms": 13.90954199999942,
+      "scope": "32 synthetic on/off endpoints, 1024 local attribute writes, not full runtime",
+      "mode": "native-direct-state",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v26.14.0",
+      "startupMs": 3883.6095,
+      "startupCpuMs": 1322.366,
+      "workMs": 4657.241542000001,
+      "workCpuMs": 1093.177,
+      "rssBytes": 154157056,
+      "maxRssKiB": 209680,
+      "localWriteP50Ms": 4.155791999999565,
+      "localWriteP95Ms": 7.203083000000333,
+      "idleCpuPercent": 0.12150244747757917,
+      "round": 5
+    }
+  ],
+  "medians": {
+    "legacy-wrapper": {
+      "startupMs": 1223.699042,
+      "startupCpuMs": 1542.786,
+      "workMs": 4628.602708,
+      "workCpuMs": 1339.182,
+      "rssBytes": 236961792,
+      "maxRssKiB": 241184,
+      "localWriteP50Ms": 4.224416999999448,
+      "localWriteP95Ms": 6.409708000000137,
+      "idleCpuPercent": 0.26045232168639865,
+      "heapUsedBytes": 80242216,
+      "heapTotalBytes": 153681920,
+      "workUserCpuMs": 644.696,
+      "workSystemCpuMs": 696.942,
+      "localWriteP99Ms": 9.364166999999725
+    },
+    "native-generic": {
+      "startupMs": 1106.106,
+      "startupCpuMs": 1155.533,
+      "workMs": 4713.169666,
+      "workCpuMs": 1393.09,
+      "rssBytes": 204832768,
+      "maxRssKiB": 217120,
+      "localWriteP50Ms": 4.341207999999824,
+      "localWriteP95Ms": 6.5691249999999854,
+      "idleCpuPercent": 0.2213618505309864,
+      "heapUsedBytes": 57122144,
+      "heapTotalBytes": 131399680,
+      "workUserCpuMs": 638.942,
+      "workSystemCpuMs": 754.148,
+      "localWriteP99Ms": 9.472541000000092
+    },
+    "native-direct-state": {
+      "startupMs": 985.788833,
+      "startupCpuMs": 1171.151,
+      "workMs": 4657.241542000001,
+      "workCpuMs": 1424.359,
+      "rssBytes": 203866112,
+      "maxRssKiB": 220272,
+      "localWriteP50Ms": 4.242000000000189,
+      "localWriteP95Ms": 7.203083000000333,
+      "idleCpuPercent": 0.3447116583109368,
+      "heapUsedBytes": 57311656,
+      "heapTotalBytes": 130351104,
+      "workUserCpuMs": 666.081,
+      "workSystemCpuMs": 758.278,
+      "localWriteP99Ms": 10.005750000000262
+    }
+  }
+}
