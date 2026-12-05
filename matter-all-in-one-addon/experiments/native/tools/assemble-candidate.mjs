@@ -2,13 +2,17 @@
  * It is not a production migration or launcher. Preserve every application module.
  */
 import { readFile, writeFile, mkdir, cp, readdir, realpath } from 'node:fs/promises';
-import { resolve, join, relative } from 'node:path';
+import { resolve, join, relative, dirname, basename } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 const addon=await realpath(process.cwd()),repo=resolve(addon,'..');
-const output=resolve(process.argv[2]??join(repo,'.private-native/candidate'));
-if(!output.startsWith(join(repo,'.private-native/') )||relative(join(repo,'.private-native'),output).startsWith('..'))throw Error('Candidate must stay in the ignored private laboratory');
-await mkdir(output,{recursive:false});
+const privateRoot=join(repo,'.private-native');
+const requested=resolve(process.argv[2]??join(privateRoot,'candidate'));
+await mkdir(privateRoot,{recursive:true,mode:0o700});
+if(await realpath(privateRoot)!==privateRoot)throw Error('Private laboratory must not be a symlink');
+if(dirname(requested)!==privateRoot)throw Error('Candidate must be a direct child of the private laboratory');
+const output=join(privateRoot,basename(requested));
+await mkdir(output,{recursive:false,mode:0o700});
 await mkdir(join(output,'vendor'));
 const pack=spawnSync(process.env.npm_execpath?process.execPath:'npm',process.env.npm_execpath?[process.env.npm_execpath,'pack','--ignore-scripts','--json','--pack-destination',join(output,'vendor')]:['pack','--ignore-scripts','--json','--pack-destination',join(output,'vendor')],{cwd:join(addon,'experiments/native/compat'),encoding:'utf8'});
 if(pack.status!==0)throw Error('Compatibility packaging failed: '+pack.stderr);
