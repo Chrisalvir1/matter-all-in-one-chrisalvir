@@ -105,3 +105,6 @@ Ante cualquier anomalía durante la validación física controlada:
 4. **Verificar** en logs y en Apple Home que todos los accesorios Matter y cámaras HAP reconectan sin requerir nuevo emparejamiento.
 
 > Referencia detallada de identidades: `experiments/native/MIGRATION_ROLLBACK.md`.
+
+## Validación de perfiles y MCP de la actualización
+Registrar el commit y los digests de ambas arquitecturas tras CI antes de usar este procedimiento. Las matrices de perfiles enumeran implementaciones y referencias. Confirmar en iOS 27 la presentación y las acciones por perfil, incluida la continuidad de grabaciones. Probar Multi-Admin sobre el mismo accesorio y verificar que ambos fabrics persisten tras reiniciar. MCP HTTP de laboratorio usa tokens independientes y loopback. La interoperabilidad con un cliente remoto se valida por separado con su transporte y autenticación admitidos.

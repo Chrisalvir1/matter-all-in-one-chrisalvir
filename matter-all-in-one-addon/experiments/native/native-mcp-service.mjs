@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+
+/** The existing MCP gateway remains read-only and binds loopback only. */
+export async function startNativeMcp({
+  enabled = false,
+  apiPort = 8285,
+  port = 8290,
+  diagnosticToken,
+  remoteTokens = [],
+  publicOrigin,
+  forbiddenTokens = [],
+} = {}) {
+  if (!enabled) return undefined;
+  assert.equal(enabled, true, "MCP must be explicitly enabled");
+  assert.ok(
+    Number.isInteger(port) && port >= 1024 && port <= 65535,
+    "Invalid MCP listener port",
+  );
+  assert.ok(
+    typeof diagnosticToken === "string" && diagnosticToken.length >= 32,
+    "Dedicated diagnostic credential required",
+  );
+  assert.ok(
+    !forbiddenTokens.filter(Boolean).includes(diagnosticToken),
+    "Diagnostic credential must be independent",
+  );
+  assert.ok(
+    Array.isArray(remoteTokens) && remoteTokens.length > 0,
+    "Dedicated MCP credentials required",
+  );
+  assert.ok(
+    remoteTokens.every(
+      (token) => !forbiddenTokens.filter(Boolean).includes(token),
+    ),
+    "MCP credential must be independent",
+  );
+  const { createGateway } = await import("./mcp/http-gateway.mjs");
+  const gateway = createGateway({
+    apiPort,
+    apiToken: diagnosticToken,
+    remoteTokens,
+    publicOrigin,
+  });
+  let closed = false;
+  let resolveExit;
+  const exited = new Promise((resolve) => {
+    resolveExit = resolve;
+  });
+  gateway.server.once("close", () => {
+    closed = true;
+    resolveExit({ reason: "closed" });
+  });
+  gateway.server.on("error", () => {
+    resolveExit({ reason: "listener-error" });
+  });
+  try {
+    await gateway.listen(port);
+  } catch (error) {
+    gateway.server.closeAllConnections();
+    throw error;
+  }
+  return {
+    port,
+    exited,
+    async close() {
+      if (closed || !gateway.server.listening) return;
+      const stopped = new Promise((resolve, reject) =>
+        gateway.server.close((error) => (error ? reject(error) : resolve())),
+      );
+      gateway.server.closeAllConnections();
+      await stopped;
+    },
+  };
+}

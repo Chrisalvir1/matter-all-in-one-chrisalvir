@@ -2,13 +2,33 @@ import { readFile, realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
-export async function startNativeLab({ root, plans, diagnosticToken, platformConfig, prepareStorage, mode = "laboratory" }, log = console) {
+export async function startNativeLab(
+  {
+    root,
+    plans,
+    diagnosticToken,
+    platformConfig,
+    prepareStorage,
+    mode = "laboratory",
+  },
+  log = console,
+) {
   if (mode === "laboratory") assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
   const { PlatformRuntime } = await import("./platform-runtime.mjs");
-  const runtime = await PlatformRuntime.create({ root, plans, token: diagnosticToken, prepareStorage, mode });
+  const runtime = await PlatformRuntime.create({
+    root,
+    plans,
+    token: diagnosticToken,
+    prepareStorage,
+    mode,
+  });
   try {
     const { HomeAssistantPlatform } = await import("./dist/platform.js");
-    const platform = await runtime.start(HomeAssistantPlatform, log, platformConfig);
+    const platform = await runtime.start(
+      HomeAssistantPlatform,
+      log,
+      platformConfig,
+    );
     return { runtime, platform };
   } catch (error) {
     await runtime.close();
@@ -21,8 +41,13 @@ async function main() {
   const isHaAuthorized =
     process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED === "1" ||
     process.env.MIAO_HA_OS_CONTRACT_TEST === "1";
-  if ((!isLab && !isHaAuthorized) || (process.argv.length !== 2 && process.argv.length !== 3)) {
-    console.error("MIAO Native: production deployment lock active (exit 78) or missing laboratory configuration.");
+  if (
+    (!isLab && !isHaAuthorized) ||
+    (process.argv.length !== 2 && process.argv.length !== 3)
+  ) {
+    console.error(
+      "MIAO Native: production deployment lock active (exit 78) or missing laboratory configuration.",
+    );
     process.exitCode = 78;
     return;
   }
@@ -35,7 +60,8 @@ async function main() {
     config = JSON.parse(await readFile(configPath, "utf8"));
   } else {
     const root = await realpath(
-      process.env.MATTER_STORAGE_PATH || (mode === "home-assistant" ? "/data/.matterbridge/matterstorage" : ""),
+      process.env.MATTER_STORAGE_PATH ||
+        (mode === "home-assistant" ? "/data/.matterbridge/matterstorage" : ""),
     );
     if (mode === "laboratory" || process.env.MIAO_HA_OS_CONTRACT_TEST === "1") {
       assert.ok(root.startsWith("/tmp/miao-native-"));
@@ -43,7 +69,9 @@ async function main() {
     const options = JSON.parse(await readFile("/data/options.json", "utf8"));
     let plans = [];
     try {
-      plans = JSON.parse(await readFile(`${root}/native-topology.json`, "utf8")).plans ?? [];
+      plans =
+        JSON.parse(await readFile(`${root}/native-topology.json`, "utf8"))
+          .plans ?? [];
     } catch {
       try {
         plans = JSON.parse(await readFile("/data/native-plans.json", "utf8"));
@@ -61,7 +89,7 @@ async function main() {
   }
   const { assertNativeExecutionMode } = await import("./native-services.mjs");
   assertNativeExecutionMode(config.mode || mode);
-  let services, proxy;
+  let services, proxy, mcp;
   if (config.optionsPath) {
     const { prepareNativeServices } = await import("./native-services.mjs");
     services = await prepareNativeServices({
@@ -73,7 +101,9 @@ async function main() {
     config.prepareStorage = services.prepareStorage;
   }
   let shutdown;
-  const stopping = new Promise(resolve => { shutdown = resolve; });
+  const stopping = new Promise((resolve) => {
+    shutdown = resolve;
+  });
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
   try {
@@ -85,17 +115,30 @@ async function main() {
       error: console.error.bind(console),
     });
     try {
-      if (services) proxy = await services.startProxy();
+      if (services) {
+        proxy = await services.startProxy();
+        mcp = await services.startMcp();
+      }
       console.log("MIAO_NATIVE_LAB_READY");
       if (proxy) {
         const reason = await Promise.race([
           stopping.then(() => "signal"),
           proxy.exited.then(() => "proxy-exit"),
+          ...(mcp ? [mcp.exited.then(() => "mcp-exit")] : []),
         ]);
-        if (reason === "proxy-exit") throw Error("Ingress proxy terminated unexpectedly");
+        if (reason !== "signal")
+          throw Error("Native service terminated unexpectedly: " + reason);
       } else await stopping;
     } finally {
-      try { await proxy?.close(); } finally { await runtime.close(); }
+      try {
+        await mcp?.close();
+      } finally {
+        try {
+          await proxy?.close();
+        } finally {
+          await runtime.close();
+        }
+      }
     }
   } finally {
     process.removeListener("SIGINT", shutdown);
@@ -103,9 +146,15 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   await main().catch((err) => {
-    console.error("MIAO Native startup or shutdown failed:", err?.message ?? err);
+    console.error(
+      "MIAO Native startup or shutdown failed:",
+      err?.message ?? err,
+    );
     process.exitCode = err?.exitCode ?? 1;
   });
 }

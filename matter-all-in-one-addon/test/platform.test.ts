@@ -1302,6 +1302,28 @@ describe("HomeAssistantPlatform", () => {
     );
   });
 
+  it("preserves a commissioned endpoint when a profile change needs migration", async () => {
+    const entityId = "switch.paired_profile";
+    const endpoint = {
+      serverNode: {
+        state: { commissioning: { fabrics: [{ fabricId: 1n, nodeId: 2n }] } },
+      },
+    };
+    (platform as any).entities.set(entityId, {
+      state: { attributes: {} },
+    });
+    (platform as any).matterbridgeDevices.set(entityId, endpoint);
+    platform.exportedDevices.add(entityId);
+    const remove = vi.spyOn(platform, "manualUnregister");
+    const result = await platform.setDeviceProfile(entityId, "onOffLight");
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("migration");
+    expect(remove).not.toHaveBeenCalled();
+    expect((platform as any).matterbridgeDevices.get(entityId)).toBe(endpoint);
+    expect(platform.exportedDevices.has(entityId)).toBe(true);
+    expect(platform.deviceOverrides[entityId]).toBeUndefined();
+  });
+
   it("opens Matter commissioning window for multi-admin pairing", async () => {
     let enterCalled = false;
     const mockEndpoint = {

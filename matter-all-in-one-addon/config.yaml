@@ -16,6 +16,9 @@ homeassistant_api: true
 hassio_role: homeassistant
 options:
   go2rtc_cameras: []
+  mcp_enabled: false
+  mcp_port: 8290
+  mcp_tokens: []
 schema:
   host: str?
   token: str?
@@ -28,8 +31,13 @@ schema:
       medium_stream: str?
       low_stream: str?
   # Optional, read-only camera diagnostics for a locally trusted MCP adapter.
-  # Disabled unless a separate secret of at least 24 characters is configured.
+  # Disabled unless a separate secret of at least 32 characters is configured.
   diagnostics_token: password?
+  mcp_enabled: bool?
+  mcp_port: port?
+  mcp_tokens:
+    - password
+  mcp_public_origin: url?
   # Kept only so existing user configuration remains valid. Matter's required
   # LAN-only IPv6 link-local transport is no longer disabled by this option.
   ipv4_only: bool?

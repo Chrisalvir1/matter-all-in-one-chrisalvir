@@ -42,3 +42,11 @@ Complete service/characteristic inventory for every MIAO profile, exact original
 The parent isolated Linux validation passed typecheck and 649 current tests, including the alarm mapping and compatibility evidence cases. The inherited Antigravity baseline has 649 tests after removal of external-subsystem suites. This count alone does not demonstrate preservation of the earlier 781-case coverage. An old-to-new equivalence matrix remains necessary before claiming the original coverage requirement satisfied.
 
 A targeted independent Node 26 Linux run recorded nine HAP alarm cases and two compatibility-evidence cases passing. Its combined device-registry invocation terminated with exit 0 before producing a per-file registry result, so that invocation is not treated as independent registry evidence.
+
+## Reproducible export-profile inventory
+
+Run the add-on build, then execute node scripts/generate-profile-audit.mjs from the add-on directory. It reads the registry, offered export profiles and HAP profile source. The generated artifact profiles.generated.json includes SHA-256 of every inspected source, 97 Matter registry/choice rows and 37 HAP profile rows (including the HAP camera choice). Registry fallbacks and explicit choices overlap; 97 is not a claim of 97 distinct Matter device types.
+
+HA domain/device-class values and Matter required/optional cluster lists are extracted from the existing implementation. HAP categories come from the existing profile map. Services and characteristics are source references across conditional branches, so they are a union and cannot be treated as unconditional advertised requirements. Unresolved device types are null. Capability requirements that depend on runtime HA state remain explicit validation dependencies. Every row preserves historical identities and marks controller-specific validation pending.
+
+coverage-transition.json maps the 18 removed external-subsystem test files from e6fa5ea to candidate HA/migration replacements. This is a review queue with equivalenceVerified=false. It identifies partial replacement and remaining browser/migration coverage rather than equating retired tests with passing modern tests.

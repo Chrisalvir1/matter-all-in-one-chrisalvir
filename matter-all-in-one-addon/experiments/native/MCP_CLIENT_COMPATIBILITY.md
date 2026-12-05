@@ -1,0 +1,41 @@
+# Compatibilidad de clientes MCP
+
+Consulta documental del 5 de diciembre de 2026. Las pruebas del repositorio ejercitan SDK MCP. Las conexiones con cuentas reales de los proveedores requieren validación autorizada.
+
+| Superficie | Transporte documentado | Credenciales documentadas | Estado MIAO |
+|---|---|---|---|
+| Codex CLI/app | stdio y Streamable HTTP | Entorno, bearer_token_env_var, headers y OAuth | Servidor stdio y gateway Bearer disponibles. Conexión de cuenta real pendiente. |
+| Gemini CLI | stdio, SSE, Streamable HTTP | Headers HTTP y OAuth remoto | Usa httpUrl y Authorization para el gateway. Gemini web queda sin validar. |
+| Claude Code | stdio y HTTP | Headers Bearer y OAuth | Configuración HTTP/stdio corresponde a la implementación. Conexión real pendiente. |
+| Claude web/Desktop, conector remoto | MCP remoto desde infraestructura Anthropic | Configuración del conector, habitualmente OAuth | Requiere alcance de red y autenticación de esa superficie. |
+| ChatGPT web, plugin personalizado | HTTPS remoto o Secure MCP Tunnel | Configuración del plugin y OAuth cuando corresponda | Falta ruta autenticada autorizada desde ChatGPT al listener local y prueba de cuenta. |
+| Grok API remote tools | Streaming HTTP y SSE | authorization y headers | Correspondencia de transporte/header. Endpoint alcanzable y credencial independiente requeridos. |
+| Grok Build | Comando local y URL remota | Entorno y headers remotos | Rutas stdio/HTTP documentadas. Configuración efectiva pendiente. |
+| Perplexity Mac | MCP remoto HTTP/SSE | Opciones de autenticación y acceso de red | La documentación excluye servidores personalizados locales por comando. Verificar conector remoto. |
+
+Codex documenta los transportes y la configuración de headers y variables de entorno. [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp)
+
+Gemini CLI selecciona stdio mediante command, Streamable HTTP mediante httpUrl y SSE mediante url. Documenta headers de autorización. [Gemini CLI MCP](https://geminicli.com/docs/tools/mcp-server/)
+
+Claude Code documenta HTTP con header Bearer y servidores stdio. Los conectores remotos de Claude requieren acceso desde la infraestructura Anthropic. [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Conectores remotos](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+
+ChatGPT documenta HTTPS o Secure MCP Tunnel, sujeto a permisos de cuenta y workspace. La autenticación de plugins describe OAuth y el enlace de cuenta. [Conexiones ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [Autenticación](https://developers.openai.com/plugins/build/auth)
+
+Grok API admite server_url, authorization y headers, con límites propios como ausencia del parámetro require_approval de OpenAI. Los permisos deben aplicarse en MIAO. Grok Build documenta comandos y headers remotos. [Grok API MCP](https://docs.grok.com/developers/tools/remote-mcp), [Grok Build MCP](https://grok.com/help/customization/mcp)
+
+Perplexity Mac permite configurar conectores remotos y señala la limitación de comandos locales personalizados. [Perplexity MCP](https://www.perplexity.ai/help-center/en/articles/11502712-local-and-remote-mcps-for-perplexity), [Conectores remotos](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors)
+
+## Implementación
+
+El add-on incorpora el SDK servidor 2.4.0 en su árbol de producción único. El bootstrap puede iniciar el gateway mediante la opción explícita mcp_enabled, usando mcp_port (8290 por defecto), mcp_tokens y mcp_public_origin opcional. La conexión interna usa diagnostics_token. El arranque rechaza reutilizar las credenciales HA o de administración como diagnóstico/MCP. El gateway escucha en loopback y valida Host, Origin y Bearer.
+
+El launcher supervisa el cierre del gateway y lo cierra junto con el proxy y runtime. La prueba de lifecycle usa un cliente SDK real, valida las tres herramientas de lectura y el rechazo de tokens internos y administrativos. Los archivos stdio se incluyen en /app/mcp/server.mjs. El cliente local los inicia con MIAO_API_PORT y MIAO_DIAGNOSTICS_TOKEN privados. El proceso stdio pertenece al cliente que lo inicia.
+
+Herramientas disponibles: miao_runtime_status, miao_health y miao_diagnostics. El gateway mantiene límites de cuerpo, frecuencia y concurrencia. La administración se mantiene separada de ese catálogo de lectura.
+
+## Límites pendientes
+
+- OAuth, discovery de autorización, audience, PKCE y renovación deben implementarse o integrarse con un proveedor compatible antes de afirmar integración con superficies que los requieran.
+- Los tokens actuales son valores estáticos configurados. Caducidad, revocación individual, permisos por cliente y auditoría administrativa todavía necesitan un almacén y API propios.
+- La exposición HTTPS/tunnel necesita una ruta autorizada del host. Esta auditoría no cambia listeners públicos ni la instalación real.
+- El SDK verifica el protocolo. La matriz documenta rutas posibles y conserva pendientes las pruebas de cuenta de cada cliente.

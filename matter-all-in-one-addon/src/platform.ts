@@ -5166,6 +5166,15 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       };
     }
 
+    if (this.deviceOverrides[entityId] === profileId) return { success: true };
+    const endpoint = this.matterbridgeDevices.get(entityId);
+    if (endpoint && this.getMatterConnectionInfo(endpoint).commissioned) {
+      return {
+        success: false,
+        error:
+          "This accessory is paired. A profile change requires an explicitly authorized identity migration.",
+      };
+    }
     const wasExported = this.exportedDevices.has(entityId);
     const state = entity.state;
     const previousOverride = this.deviceOverrides[entityId];

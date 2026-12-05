@@ -133,6 +133,9 @@ writeFileSync("/data/node-identities.json", JSON.stringify({ "switch.supervisor_
 writeFileSync("/data/options.json", JSON.stringify({
   host: `http://127.0.0.1:${simPort}`,
   diagnostics_token: diagToken,
+  mcp_enabled: true,
+  mcp_port: 8290,
+  mcp_tokens: ["synthetic_mcp_" + "m".repeat(40)],
   port: 5540,
   passcode: 20202021,
   discriminator: 3840,
@@ -206,6 +209,26 @@ try {
   const ingressResp = await fetch("http://127.0.0.1:8283/", { signal: AbortSignal.timeout(3000) });
   assert.equal(ingressResp.status, 200);
   assert.ok((await ingressResp.text()).toLowerCase().includes("<!doctype html"));
+
+  assert.equal((await fetch("http://127.0.0.1:8290/mcp", { method: "POST" })).status, 401);
+  const mcpInit = await fetch("http://127.0.0.1:8290/mcp", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer synthetic_mcp_" + "m".repeat(40),
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({jsonrpc:"2.0",id:1,method:"initialize",params:{
+      protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"miao-supervisor-test",version:"1"},
+    }}),
+  });
+  assert.equal(mcpInit.status,200);
+  const mcpBody = await mcpInit.text();
+  const mcpPayload = mcpInit.headers.get("content-type")?.includes("text/event-stream")
+    ? JSON.parse(mcpBody.split("\n").find(line => line.startsWith("data: "))?.slice(6) || "null")
+    : JSON.parse(mcpBody);
+  assert.ok(mcpPayload.result.serverInfo);
+  console.log("MIAO_SUPERVISOR_MCP_AUTHENTICATED_OK");
 
   const statusResp = await fetch("http://127.0.0.1:8285/api/custom/status", { signal: AbortSignal.timeout(3000) });
   assert.equal((await statusResp.json()).inventoryReady, true);

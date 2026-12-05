@@ -7,13 +7,18 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { nativeNetworkOptions } from "./native-network.mjs";
 
 export function assertNativeExecutionMode(mode) {
-  assert.ok(["laboratory", "home-assistant"].includes(mode), "Unknown Native execution mode");
+  assert.ok(
+    ["laboratory", "home-assistant"].includes(mode),
+    "Unknown Native execution mode",
+  );
   if (mode === "home-assistant") {
     const authorized =
       process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED === "1" ||
       process.env.MIAO_HA_OS_CONTRACT_TEST === "1";
     if (!authorized) {
-      const err = new Error("Home Assistant production runtime requires explicit owner authorization (deployment lock active)");
+      const err = new Error(
+        "Home Assistant production runtime requires explicit owner authorization (deployment lock active)",
+      );
       err.exitCode = 78;
       throw err;
     }
@@ -24,7 +29,9 @@ export async function configureNativeNetwork(interfaceName) {
   const opts = nativeNetworkOptions(interfaceName);
   const { Environment, VariableService } = await import("@matter/general");
   if (opts.interfaceName) {
-    Environment.default.get(VariableService).set("mdns.networkInterface", opts.interfaceName);
+    Environment.default
+      .get(VariableService)
+      .set("mdns.networkInterface", opts.interfaceName);
   }
   Environment.default.get(VariableService).set("mdns.ipv4", true);
   if (!opts.ipv6LinkLocalAvailable && opts.matterIpv6Limitation) {
@@ -32,13 +39,21 @@ export async function configureNativeNetwork(interfaceName) {
   }
   return opts;
 }
-export async function startIngressProxy({ script = "dist/proxy.js", url = "http://127.0.0.1:8283/api/custom/status" } = {}) {
+export async function startIngressProxy({
+  script = "dist/proxy.js",
+  url = "http://127.0.0.1:8283/api/custom/status",
+} = {}) {
   const proxy = spawn(process.execPath, [script], { stdio: "inherit" });
-  const exited = new Promise(resolve => proxy.once("exit", (code, signal) => resolve({code, signal})));
+  const exited = new Promise((resolve) =>
+    proxy.once("exit", (code, signal) => resolve({ code, signal })),
+  );
   let spawnError;
-  proxy.once("error", error => { spawnError = error; });
+  proxy.once("error", (error) => {
+    spawnError = error;
+  });
   const close = async () => {
-    if (spawnError || proxy.exitCode !== null || proxy.signalCode !== null) return;
+    if (spawnError || proxy.exitCode !== null || proxy.signalCode !== null)
+      return;
     proxy.kill("SIGTERM");
     await exited;
   };
@@ -46,13 +61,19 @@ export async function startIngressProxy({ script = "dist/proxy.js", url = "http:
     const deadline = performance.now() + 5000;
     while (true) {
       if (spawnError) throw spawnError;
-      assert.ok(proxy.exitCode === null && proxy.signalCode === null, "Ingress proxy exited before readiness");
+      assert.ok(
+        proxy.exitCode === null && proxy.signalCode === null,
+        "Ingress proxy exited before readiness",
+      );
       try {
-        const response = await fetch(url, {signal: AbortSignal.timeout(250)});
+        const response = await fetch(url, { signal: AbortSignal.timeout(250) });
         await response.arrayBuffer();
-        if (response.ok) return {proxy, exited, close};
+        if (response.ok) return { proxy, exited, close };
       } catch {}
-      assert.ok(performance.now() < deadline, "Ingress proxy did not reach the API");
+      assert.ok(
+        performance.now() < deadline,
+        "Ingress proxy did not reach the API",
+      );
       await sleep(50);
     }
   } catch (error) {
@@ -61,7 +82,11 @@ export async function startIngressProxy({ script = "dist/proxy.js", url = "http:
   }
 }
 
-export async function prepareNativeServices({ optionsPath = "/data/options.json", lab = false, mode = lab ? "laboratory" : "home-assistant" } = {}) {
+export async function prepareNativeServices({
+  optionsPath = "/data/options.json",
+  lab = false,
+  mode = lab ? "laboratory" : "home-assistant",
+} = {}) {
   assertNativeExecutionMode(mode);
   assert.equal(await realpath("/data"), "/data");
   assert.equal(process.env.MATTER_STORAGE_CLEAR, "false");
@@ -69,13 +94,25 @@ export async function prepareNativeServices({ optionsPath = "/data/options.json"
   if (mode === "laboratory") {
     assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
     const mounts = await readFile("/proc/self/mountinfo", "utf8");
-    assert.ok(mounts.split("\n").some(line => line.split(" ")[4] === "/data" && line.includes(" - tmpfs ")));
-    assert.equal(await readFile("/data/.miao-synthetic-platform", "utf8"), "synthetic-only");
+    assert.ok(
+      mounts
+        .split("\n")
+        .some(
+          (line) =>
+            line.split(" ")[4] === "/data" && line.includes(" - tmpfs "),
+        ),
+    );
+    assert.equal(
+      await readFile("/data/.miao-synthetic-platform", "utf8"),
+      "synthetic-only",
+    );
     root = await realpath(process.env.MATTER_STORAGE_PATH || "");
     assert.ok(root.startsWith("/tmp/miao-native-"));
     assert.equal(process.env.MATTER_PATH_ROOT, root);
   } else {
-    root = await realpath(process.env.MATTER_STORAGE_PATH || "/data/.matterbridge/matterstorage");
+    root = await realpath(
+      process.env.MATTER_STORAGE_PATH || "/data/.matterbridge/matterstorage",
+    );
     if (process.env.MIAO_HA_OS_CONTRACT_TEST === "1") {
       assert.ok(root.startsWith("/tmp/miao-native-"));
     }
@@ -83,29 +120,43 @@ export async function prepareNativeServices({ optionsPath = "/data/options.json"
     process.env.MATTER_PATH_ROOT = root;
   }
   const options = JSON.parse(await readFile(optionsPath, "utf8"));
-  const token = options.token || process.env.SUPERVISOR_TOKEN || process.env.HASSIO_TOKEN;
-  assert.ok(typeof token === "string" && token.length, "Home Assistant or Supervisor credential required");
+  const token =
+    options.token || process.env.SUPERVISOR_TOKEN || process.env.HASSIO_TOKEN;
+  assert.ok(
+    typeof token === "string" && token.length,
+    "Home Assistant or Supervisor credential required",
+  );
   const host = options.host || "http://supervisor/core";
   if (mode === "laboratory") {
-    assert.equal(new URL(host).hostname, "127.0.0.1", "Laboratory requires isolated HA");
+    assert.equal(
+      new URL(host).hostname,
+      "127.0.0.1",
+      "Laboratory requires isolated HA",
+    );
   }
   process.env.MATTER_AIO_ADMIN_TOKEN = randomBytes(32).toString("hex");
   process.env.MATTER_AIO_GO2RTC_BASE = options.go2rtc_rtsp_base || "";
-  process.env.MATTER_AIO_GO2RTC_CAMERAS = JSON.stringify(options.go2rtc_cameras || []);
+  process.env.MATTER_AIO_GO2RTC_CAMERAS = JSON.stringify(
+    options.go2rtc_cameras || [],
+  );
   if (options.diagnostics_token) {
     assert.ok(options.diagnostics_token.length >= 32);
     assert.notEqual(options.diagnostics_token, token);
     process.env.MATTER_AIO_DIAGNOSTICS_TOKEN = options.diagnostics_token;
   }
   if (options.mdnsinterface) {
-    assert.ok(Object.hasOwn(networkInterfaces(), options.mdnsinterface), "Unknown mDNS interface");
+    assert.ok(
+      Object.hasOwn(networkInterfaces(), options.mdnsinterface),
+      "Unknown mDNS interface",
+    );
     process.env.MATTER_AIO_MDNS_IFACE = options.mdnsinterface;
   }
   await configureNativeNetwork(options.mdnsinterface);
   return {
     async prepareStorage() {
       // Invoked by PlatformRuntime only while its exclusive writer lease is held.
-      const { recoverMatterReset } = await import("./dist/utils/matter-reset-storage.js");
+      const { recoverMatterReset } =
+        await import("./dist/utils/matter-reset-storage.js");
       await recoverMatterReset("/data");
       const { HAPStorage } = await import("@homebridge/hap-nodejs");
       HAPStorage.setCustomStoragePath("/data/hap-persist");
@@ -117,5 +168,16 @@ export async function prepareNativeServices({ optionsPath = "/data/options.json"
       groupByDeviceId: options.group_by_device_id ?? true,
     },
     startProxy: () => startIngressProxy(),
+    async startMcp() {
+      const { startNativeMcp } = await import("./native-mcp-service.mjs");
+      return startNativeMcp({
+        enabled: options.mcp_enabled === true,
+        port: options.mcp_port ?? 8290,
+        diagnosticToken: options.diagnostics_token,
+        remoteTokens: options.mcp_tokens ?? [],
+        publicOrigin: options.mcp_public_origin,
+        forbiddenTokens: [token, process.env.MATTER_AIO_ADMIN_TOKEN],
+      });
+    },
   };
 }

@@ -36,7 +36,8 @@
     "@matter/nodejs": "0.18.1",
     "@matter/protocol": "0.18.1",
     "@matter/types": "0.18.1",
-    "node-ansi-logger": "3.3.2"
+    "node-ansi-logger": "3.3.2",
+    "@modelcontextprotocol/server": "2.4.0"
   },
   "scripts": {
     "clean": "node scripts/clean-dist.mjs",
