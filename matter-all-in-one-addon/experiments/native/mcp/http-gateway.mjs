@@ -32,8 +32,8 @@ export function createGateway({apiPort=8285,apiToken,remoteTokens,publicOrigin,r
     const reply=(code,message,headers={})=>{res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store",...headers});res.end(JSON.stringify({error:message}));};
     try{
       const localHost="127.0.0.1:"+server.address().port;
-      if(req.headers.host!==localHost&&req.headers.host!==publicHost)return reply(403,"Forbidden host");
-      if(req.headers.origin!==undefined&&req.headers.origin!=="http://"+localHost&&req.headers.origin!==publicOrigin)return reply(403,"Forbidden origin");
+      if(req.headers.host!==localHost&&(!publicHost||req.headers.host!==publicHost))return reply(403,"Forbidden host");
+      if(req.headers.origin!==undefined&&req.headers.origin!=="http://"+localHost&&(!publicOrigin||req.headers.origin!==publicOrigin))return reply(403,"Forbidden origin");
       if(req.url!=="/mcp")return reply(404,"Not found");
       if(!matchToken(req.headers.authorization,remoteTokens))return reply(401,"Unauthorized",{"WWW-Authenticate":"Bearer"});
       if(req.method!=="POST")return reply(405,"Method not allowed",{Allow:"POST"});

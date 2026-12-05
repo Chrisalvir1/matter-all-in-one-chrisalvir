@@ -31,6 +31,7 @@ const server = await ServerNode.create({
 let controller;
 let controller2;
 let host;
+let platform;
 try {
   const aggregator = new Endpoint(AggregatorEndpoint, { id: "Matterbridge" });
   await server.add(aggregator);
@@ -46,7 +47,10 @@ try {
     const saved = JSON.parse(readFileSync(snapshot, "utf8"));
     const { NativeHost } = await import("./native-host.mjs");
     host = new NativeHost({server, aggregator, storage, expected:[{id:saved.endpointId,number:saved.light}]});
-    await host.registerEndpoint(light);
+    const { NativePlatformAdapter } = await import("@miao/native-endpoints");
+    platform = new NativePlatformAdapter(host, {}, {name:"synthetic-miao"});
+    await platform.registerDevice(light);
+    assert.equal(platform.getDeviceByUniqueId(light.uniqueId), light);
   } else await aggregator.add(light);
   controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, { id: "miao-synthetic-controller", network: { port: 5548 } });
   if (host) await host.start(); else await server.start();
@@ -91,6 +95,29 @@ try {
   if (restoring) {
     assert.deepEqual(identity, JSON.parse(readFileSync(snapshot,"utf8")), "Synthetic semantic identity changed");
     assert.deepEqual(host.status(), {apiVersion:"1",engine:"matter.js",mode:"synthetic-laboratory",lifecycle:"running",commissioned:true,fabricCount:2,endpointCount:1,expectedEndpointCount:1,productionReady:false});
+    // Exercise the actual restored host through the HTTP route, not a mock status object.
+    const {createServer}=await import("node:http");
+    const {randomBytes}=await import("node:crypto");
+    const {handleRuntimeApi}=await import("./runtime-api.mjs");
+    const token=randomBytes(32).toString("hex");
+    const ui=createServer((req,res)=>{
+      if(!handleRuntimeApi({pathname:new URL(req.url,"http://127.0.0.1").pathname,req,res,host,token})){res.writeHead(404);res.end();}
+    });
+    await new Promise(resolve=>ui.listen(0,"127.0.0.1",resolve));
+    try{
+      const base="http://127.0.0.1:"+ui.address().port;
+      const headers={Authorization:"Bearer "+token};
+      const denied=await fetch(base+"/api/v1/diagnostics");assert.equal(denied.status,401);await denied.arrayBuffer();
+      const health=await fetch(base+"/api/v1/system/health",{headers});assert.equal(health.status,200);
+      const healthData=await health.json();assert.equal(healthData.fabricCount,2);assert.equal(healthData.productionReady,false);
+      const diagnostic=await fetch(base+"/api/v1/diagnostics",{headers});assert.equal(diagnostic.status,200);
+      const data=await diagnostic.json();assert.equal(data.status.endpointCount,1);assert.equal(data.status.fabricCount,2);assert.ok(data.metrics.rssBytes>0);
+      assert.deepEqual(data.issues,[]);
+      const mutation=await fetch(base+"/api/v1/runtime/status",{method:"POST",headers});assert.equal(mutation.status,405);await mutation.arrayBuffer();
+      await assert.rejects(platform.unregisterDevice(light),/Removal disabled/);
+      assert.equal(platform.getDeviceByUniqueId(light.uniqueId),light);
+      console.log("SYNTHETIC_NATIVE_HOST_HTTP_API_OK");
+    }finally{ui.closeAllConnections();await new Promise(resolve=>ui.close(resolve));}
     console.log("SYNTHETIC_NATIVE_HOST_API_OK");
     console.log("SYNTHETIC_NATIVE_COMPAT_TWO_FABRIC_RECONNECT_OK");
   } else {
