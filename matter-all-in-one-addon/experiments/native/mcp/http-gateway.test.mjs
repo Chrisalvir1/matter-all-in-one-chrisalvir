@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import {Client,StreamableHTTPClientTransport} from "@modelcontextprotocol/client";
 import {createGateway} from "./http-gateway.mjs";
 const grok="grok_"+ "a".repeat(40),perplexity="perplexity_"+ "b".repeat(40),internal="internal_"+"c".repeat(40);
@@ -25,7 +26,13 @@ test("Grok and Perplexity credential isolation, actual MCP HTTP client, legacy h
    r=await request("tools/list",{},{"MCP-Protocol-Version":"2025-11-25"});assert.equal(r.status,200);assert.match(await r.text(),/miao_diagnostics/);
    r=await request("tools/list",{}, {Authorization:"Bearer "+internal});assert.equal(r.status,401);
    r=await request("tools/list",{}, {Origin:"https://untrusted.invalid"});assert.equal(r.status,403);
-   r=await request("tools/list",{}, {Host:"untrusted.invalid"});assert.equal(r.status,403);
+   // fetch may normalize/replace Host; send the actual header via Node HTTP.
+   const hostStatus=await new Promise((resolve,reject)=>{
+     const body=JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{}});
+     const q=http.request({hostname:"127.0.0.1",port,path:"/mcp",method:"POST",headers:{...headers,Host:"untrusted.invalid","Content-Length":Buffer.byteLength(body)}},res=>{res.resume();res.on("end",()=>resolve(res.statusCode));});
+     q.on("error",reject);q.end(body);
+   });
+   assert.equal(hostStatus,403);
    r=await request("resources/read",{});assert.equal(r.status,400);
    r=await fetch(url,{method:"GET",headers});assert.equal(r.status,405);
    r=await fetch(url,{method:"POST",headers,body:" ".repeat(16385)});assert.equal(r.status,413);
