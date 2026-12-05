@@ -52,3 +52,28 @@ endpoint overhead, not full add-on, LAN command latency, Docker or Pi resources.
 See [the local report](../../../auditorias/native-2026-12-04/INFORME.md),
 [storage map](../../../auditorias/native-2026-12-04/STORAGE.md) and
 [rollback gates](../../../auditorias/native-2026-12-04/ROLLBACK.md).
+
+## Candidate compilation, audited endpoint code and Docker probes
+
+`compat/` is a private package with a narrow importer/closure from Matterbridge
+3.11.6. It retains Apache notices and source hashes. It does not include the
+Matterbridge CLI, frontend, platform manager, runner, node/controller/storage
+services, and it is not the autonomous MIAO runtime. The CI checks this adapter
+on x64 and ARM64. `tools/assemble-candidate.mjs` makes a disposable compilation
+copy under the parent repository's ignored `.private-native/`; it remaps imports
+only in the copy, retaining source and test files. Candidate build/test evidence
+and remaining parity gates are in
+[the continuation report](../../../auditorias/native-continuation-2026-12-04/INFORME.md).
+
+`benchmark-transport-v2.mjs` adds five alternating warmed runs and event-loop,
+RSS, heap and local setter p50/p95/p99 measurements. Results are in the report
+artifact; this remains a local microbenchmark and does not establish Pi 5 or
+whole-application CPU improvement. `Dockerfile.native` preserves the existing
+media tools and the image's entrypoint guard deliberately exits instead of
+starting an incomplete native host. ARM64/amd64 import/media smoke tests prove
+only compilation/import and installed tool availability.
+
+The commissioning and production parity gates remain open. Do not use these
+experiments against live storage, fabrics, HAP pairings, cameras, or a production
+LAN. Do not treat synthetic PASE/restore tests as proof of Apple Home or HKSV
+continuity.

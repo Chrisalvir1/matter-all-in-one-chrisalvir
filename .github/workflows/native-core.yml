@@ -39,3 +39,23 @@ jobs:
           assert.ok(!Object.keys(p).some(k => /node_modules\/(matterbridge|@matterbridge\/)/.test(k)));
           for (const name of ['@matter/main', '@matter/general', '@matter/nodejs']) assert.equal(p['node_modules/' + name].version, '0.18.1');
           JS
+  endpoint-compat:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: matter-all-in-one-addon/experiments/native/compat
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - run: npm install --global npm@12.2.3 --no-fund --no-audit
+      - run: npm ci --ignore-scripts --no-fund --no-audit
+      - run: npm test
