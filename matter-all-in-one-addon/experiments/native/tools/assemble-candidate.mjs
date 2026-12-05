@@ -45,7 +45,7 @@ async function walk(dir) {
     if(!after.includes(marker))throw Error('Native API hook point missing');
     // Every original node-start call must go through the synthetic topology barrier.
     const starts=/await (sn|serverNode|existingEndpoint\.serverNode)\.start\(\);/g;
-    if([...after.matchAll(starts)].length!==7)throw Error('Native startup hook count changed; audit required');
+    if([...after.matchAll(starts)].length!==8)throw Error('Native startup hook count changed; audit required');
     after=after.replace(starts,(_,node)=>'if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.('+node+'))) { await '+node+'.start(); }');
 
     after=after.replace(marker,'      // Experimental native host API: disabled outside the synthetic laboratory.\n      if (process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.handleRuntimeApi?.(pathname, req, res)) return;\n\n'+marker);
