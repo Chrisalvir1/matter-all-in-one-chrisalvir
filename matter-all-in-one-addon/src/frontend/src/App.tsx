@@ -1,17 +1,15 @@
 import logoUrl from "../logo.png";
-import { cameraUiNeedsAttention, deviceNeedsAttention, scryptedNeedsAttention } from "./utils/accessory-issues";
+import { deviceNeedsAttention } from "./utils/accessory-issues";
 import { adaptHaDeviceToCameraRecord } from "./utils/ha-camera-record";
 import React, { lazy, Suspense, useState, useEffect, useMemo } from "react";
 import { useAddonState, FilterType } from "./hooks/useAddonState";
 import { TopBar } from "./components/TopBar";
 import { ControlCenter } from "./components/ControlCenter";
-import { FilterBar } from "./components/FilterBar";
 import { CameraBrandGroup } from "./components/CameraBrandGroup";
 import { DeviceCard } from "./components/DeviceCard";
 import { extractCameraBrand } from "./components/CameraCard";
 import {
   CameraRecord,
-  CameraUiCameraItem,
   DeviceRecord,
   CameraPtzInfo,
   SystemInfoResponse,
@@ -28,16 +26,6 @@ const DeviceModal = lazy(() =>
     default: module.DeviceModal,
   })),
 );
-const ScryptedModal = lazy(() =>
-  import("./components/ScryptedModal").then((module) => ({
-    default: module.ScryptedModal,
-  })),
-);
-const CameraUiModal = lazy(() =>
-  import("./components/CameraUiModal").then((module) => ({
-    default: module.CameraUiModal,
-  })),
-);
 const SettingsModal = lazy(() =>
   import("./components/SettingsModal").then((module) => ({
     default: module.SettingsModal,
@@ -49,11 +37,7 @@ export const App: React.FC = () => {
     status,
     allDevices,
     iotDevices,
-    cameras,
-    cameraUiCameras,
     realHaCameraDevices,
-    scryptedConfig,
-    cameraUiConfig,
     loading,
     loadError,
     partialLoadErrors,
@@ -67,18 +51,20 @@ export const App: React.FC = () => {
     refreshAll,
   } = useAddonState();
 
-  const [selectedCamera, setSelectedCamera] = useState<CameraRecord | null>(null);
-  const [selectedCameraUiCamera, setSelectedCameraUiCamera] = useState<CameraUiCameraItem | null>(null);
-  const [selectedDevice, setSelectedDevice] = useState<DeviceRecord | null>(null);
-  const [isScryptedModalOpen, setIsScryptedModalOpen] = useState(false);
-  const [isCameraUiModalOpen, setIsCameraUiModalOpen] = useState(false);
+  const [selectedCamera, setSelectedCamera] = useState<CameraRecord | null>(
+    null,
+  );
+  const [selectedDevice, setSelectedDevice] = useState<DeviceRecord | null>(
+    null,
+  );
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
   const [restartMessage, setRestartMessage] = useState<string>();
   const [isRefreshingDevices, setIsRefreshingDevices] = useState(false);
   const [ptzCameras, setPtzCameras] = useState<CameraPtzInfo[]>([]);
   const [systemInfo, setSystemInfo] = useState<SystemInfoResponse | null>(null);
-  const [pairedProtocolFilter, setPairedProtocolFilter] = useState<"all" | "matter" | "hap">("all");
+  const [pairedProtocolFilter, setPairedProtocolFilter] = useState<
+    "all" | "matter" | "hap"
+  >("all");
 
   const fetchPtzAndSystemInfo = async () => {
     try {
@@ -103,8 +89,12 @@ export const App: React.FC = () => {
     if (!status) return null;
     return {
       ...status,
-      matterVersion: status.matterVersion || systemInfo?.matterVersion || "1.6.1",
-      matterbridgeVersion: status.matterbridgeVersion || systemInfo?.matterbridgeVersion || "Desconocida",
+      matterVersion:
+        status.matterVersion || systemInfo?.matterVersion || "1.6.1",
+      matterbridgeVersion:
+        status.matterbridgeVersion ||
+        systemInfo?.matterbridgeVersion ||
+        "Desconocida",
     };
   }, [status, systemInfo]);
 
@@ -118,24 +108,14 @@ export const App: React.FC = () => {
   // Keep selectedCamera in sync with updated cameras
   useEffect(() => {
     if (!selectedCamera) return;
-    const updated = cameras.find((c) => c.cameraId === selectedCamera.cameraId);
-    if (updated) {
-      setSelectedCamera(updated);
-    } else {
-      const device = allDevices.find((d) => d.entities.some((e) => e.domain === "camera" && e.entityId === selectedCamera.cameraId));
-      if (device) setSelectedCamera(adaptHaDeviceToCameraRecord(device));
-      else if (selectedCamera.provider === "home_assistant") setSelectedCamera(null);
-    }
-  }, [cameras, allDevices]);
-
-  // Keep selectedCameraUiCamera in sync with updated cameraUiCameras
-  useEffect(() => {
-    if (!selectedCameraUiCamera) return;
-    const updated = cameraUiCameras.find((c) => c.id === selectedCameraUiCamera.id);
-    if (updated) {
-      setSelectedCameraUiCamera(updated);
-    }
-  }, [cameraUiCameras]);
+    const device = allDevices.find((d) =>
+      d.entities.some(
+        (e) => e.domain === "camera" && e.entityId === selectedCamera.cameraId,
+      ),
+    );
+    if (device) setSelectedCamera(adaptHaDeviceToCameraRecord(device));
+    else setSelectedCamera(null);
+  }, [allDevices]);
 
   // Filter devices based on search and active tab
   const filteredDevices = useMemo(() => {
@@ -152,8 +132,8 @@ export const App: React.FC = () => {
           d.entities.some(
             (e) =>
               e.name?.toLowerCase().includes(q) ||
-              e.entityId.toLowerCase().includes(q)
-          )
+              e.entityId.toLowerCase().includes(q),
+          ),
       );
     }
 
@@ -176,20 +156,27 @@ export const App: React.FC = () => {
               if (pairedProtocolFilter === "hap") return hapPaired;
               return matterPaired || hapPaired;
             });
-            return pairedEntities.length ? { ...device, entities: pairedEntities } : null;
+            return pairedEntities.length
+              ? { ...device, entities: pairedEntities }
+              : null;
           })
           .filter((device): device is DeviceRecord => device !== null);
       case "unpaired":
         return iotOnlyList.filter((d) =>
-          d.entities.some((e) => e.exported && !e.commissioned)
+          d.entities.some((e) => e.exported && !e.commissioned),
         );
       case "unactivated":
         return iotOnlyList.filter(
-          (d) => !d.entities.some((e) => e.exported || e.commissioned)
+          (d) => !d.entities.some((e) => e.exported || e.commissioned),
         );
       case "mqtt":
         return iotOnlyList.filter((d) =>
-          d.entities.some((e) => e.platform === "mqtt" || e.origin === "mqtt" || e.entityId.startsWith("mqtt."))
+          d.entities.some(
+            (e) =>
+              e.platform === "mqtt" ||
+              e.origin === "mqtt" ||
+              e.entityId.startsWith("mqtt."),
+          ),
         );
       case "issues":
         return iotOnlyList.filter(deviceNeedsAttention);
@@ -202,69 +189,7 @@ export const App: React.FC = () => {
   const cameraBrandGroups = useMemo(() => {
     if (activeFilter === "iot" || activeFilter === "mqtt") return [];
 
-    const map = new Map<string, { scrypted: CameraRecord[]; ha: DeviceRecord[]; cui: CameraUiCameraItem[] }>();
-
-    let scryptedList = cameras;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      scryptedList = scryptedList.filter((c) => c.name.toLowerCase().includes(q));
-    }
-
-    if (activeFilter === "paired") {
-      scryptedList = scryptedList.filter((c) => {
-        const matterPaired = c.bindingState?.matterCommissioned === true;
-        const hapPaired = c.identity?.homeKitPairingState === "paired";
-        if (pairedProtocolFilter === "matter") return matterPaired;
-        if (pairedProtocolFilter === "hap") return hapPaired;
-        return matterPaired || hapPaired;
-      });
-    } else if (activeFilter === "unpaired") {
-      // Only cameras with active bridge waiting to be paired
-      scryptedList = scryptedList.filter(
-        (c) =>
-          Boolean(c.identity?.matterPairingCode) &&
-          !(c.identity?.homeKitPairingState === "paired" || c.bindingState?.matterCommissioned === true)
-      );
-    } else if (activeFilter === "unactivated") {
-      // Cameras not paired and without active bridge
-      scryptedList = scryptedList.filter(
-        (c) =>
-          !(c.identity?.homeKitPairingState === "paired" || c.bindingState?.matterCommissioned === true) &&
-          !Boolean(c.identity?.matterPairingCode)
-      );
-    } else if (activeFilter === "issues") {
-      scryptedList = scryptedList.filter(scryptedNeedsAttention);
-    }
-
-    for (const cam of scryptedList) {
-      const brand = extractCameraBrand(cam);
-      if (!map.has(brand)) map.set(brand, { scrypted: [], ha: [], cui: [] });
-      map.get(brand)!.scrypted.push(cam);
-    }
-
-    let cuiList = cameraUiCameras;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      cuiList = cuiList.filter((c) => c.name.toLowerCase().includes(q));
-    }
-
-    if (activeFilter === "paired") {
-      cuiList = pairedProtocolFilter === "matter"
-        ? []
-        : cuiList.filter((c) => c.isPaired === true);
-    } else if (activeFilter === "unpaired") {
-      cuiList = cuiList.filter((c) => c.homeKitEnabled && !c.isPaired);
-    } else if (activeFilter === "unactivated") {
-      cuiList = cuiList.filter((c) => !c.homeKitEnabled);
-    } else if (activeFilter === "issues") {
-      cuiList = cuiList.filter(cameraUiNeedsAttention);
-    }
-
-    for (const cam of cuiList) {
-      const brand = extractCameraBrand(cam);
-      if (!map.has(brand)) map.set(brand, { scrypted: [], ha: [], cui: [] });
-      map.get(brand)!.cui.push(cam);
-    }
+    const map = new Map<string, { ha: DeviceRecord[] }>();
 
     let haList = realHaCameraDevices;
     if (searchQuery.trim()) {
@@ -288,8 +213,8 @@ export const App: React.FC = () => {
           (e) =>
             (e.exported || e.homekitCamera?.published) &&
             !e.homekitCamera?.isPaired &&
-            !e.commissioned
-        )
+            !e.commissioned,
+        ),
       );
     } else if (activeFilter === "unactivated") {
       haList = haList.filter(
@@ -299,8 +224,8 @@ export const App: React.FC = () => {
               e.exported ||
               e.commissioned ||
               e.homekitCamera?.isPaired ||
-              e.homekitCamera?.published
-          )
+              e.homekitCamera?.published,
+          ),
       );
     } else if (activeFilter === "issues") {
       haList = haList.filter(deviceNeedsAttention);
@@ -308,7 +233,7 @@ export const App: React.FC = () => {
 
     for (const dev of haList) {
       const brand = extractCameraBrand(dev);
-      if (!map.has(brand)) map.set(brand, { scrypted: [], ha: [], cui: [] });
+      if (!map.has(brand)) map.set(brand, { ha: [] });
       map.get(brand)!.ha.push(dev);
     }
 
@@ -322,43 +247,32 @@ export const App: React.FC = () => {
 
     return sortedBrands.map((brand) => ({
       brand,
-      scrypted: map.get(brand)!.scrypted,
       ha: map.get(brand)!.ha,
-      cui: map.get(brand)!.cui,
     }));
-  }, [activeFilter, cameras, cameraUiCameras, realHaCameraDevices, searchQuery, pairedProtocolFilter]);
+  }, [activeFilter, realHaCameraDevices, searchQuery, pairedProtocolFilter]);
 
   const totalVisibleCount = useMemo(() => {
-    const cams = cameraBrandGroups.reduce(
-      (acc, g) => acc + g.scrypted.length + g.ha.length + g.cui.length,
-      0
-    );
+    const cams = cameraBrandGroups.reduce((acc, g) => acc + g.ha.length, 0);
     return filteredDevices.length + cams;
   }, [cameraBrandGroups, filteredDevices]);
-
-
-  const handleSyncCameras = async () => {
-    setIsSyncing(true);
-    showToast("Sincronizando cámaras de Scrypted...");
-    try {
-      const res = await api.syncCameras();
-      showToast(`✓ Sincronización completada. ${res?.length || 0} cámaras encontradas.`);
-      refreshAll();
-    } catch (err: any) {
-      showToast(err.message || "Error al sincronizar cámaras", true);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
 
   const handleRefreshDevices = async () => {
     setIsRefreshingDevices(true);
     try {
       const result = await api.syncDevices();
-      if (!(await refreshAll())) throw new Error("Home Assistant respondió, pero no se pudo cargar el inventario.");
-      showToast(`Actualización completada: ${result.entities} entidades de Home Assistant.`);
+      if (!(await refreshAll()))
+        throw new Error(
+          "Home Assistant respondió, pero no se pudo cargar el inventario.",
+        );
+      showToast(
+        `Actualización completada: ${result.entities} entidades de Home Assistant.`,
+      );
     } catch (err: any) {
-      showToast(err.message || "No se pudieron actualizar los dispositivos de Home Assistant.", true);
+      showToast(
+        err.message ||
+          "No se pudieron actualizar los dispositivos de Home Assistant.",
+        true,
+      );
     } finally {
       setIsRefreshingDevices(false);
     }
@@ -376,18 +290,27 @@ export const App: React.FC = () => {
       while (Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 1500));
         const current = await api.getStatus().catch(() => null);
-        if (!current?.inventoryReady || !current.serviceInstanceId ||
-            current.serviceInstanceId === before.serviceInstanceId ||
-            current.haStatus !== "conectado") continue;
+        if (
+          !current?.inventoryReady ||
+          !current.serviceInstanceId ||
+          current.serviceInstanceId === before.serviceInstanceId ||
+          current.haStatus !== "conectado"
+        )
+          continue;
         setRestartMessage("Cargando el inventario de Home Assistant");
         if (await refreshAll()) {
           showToast("Servicio reiniciado e inventario cargado.");
           return;
         }
       }
-      throw new Error("No se pudo confirmar que el servicio reinició y cargó el inventario.");
+      throw new Error(
+        "No se pudo confirmar que el servicio reinició y cargó el inventario.",
+      );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Error al reiniciar", true);
+      showToast(
+        err instanceof Error ? err.message : "Error al reiniciar",
+        true,
+      );
     } finally {
       setRestartMessage(undefined);
     }
@@ -450,28 +373,32 @@ export const App: React.FC = () => {
             onPairedProtocolFilterChange={setPairedProtocolFilter}
           />
 
-          {/* Contextual Scrypted & Camera.UI Bar */}
-          <FilterBar
-            activeFilter={activeFilter}
-            stats={stats}
-            scryptedConfig={scryptedConfig}
-            cameraUiConfig={cameraUiConfig}
-            onOpenScryptedModal={() => setIsScryptedModalOpen(true)}
-            onOpenCameraUiModal={() => setIsCameraUiModalOpen(true)}
-            onSyncCameras={handleSyncCameras}
-            isSyncing={isSyncing}
-          />
-
-          {loadError && <p role="alert" className="error-message">{loadError}</p>}
+          {loadError && (
+            <p role="alert" className="error-message">
+              {loadError}
+            </p>
+          )}
           {partialLoadErrors.length > 0 && (
             <p role="alert" className="error-message">
               Datos sin actualizar · {partialLoadErrors.join(", ")}
             </p>
           )}
           {/* Device / Camera Grid */}
-          <section className="device-grid" id="device-list" aria-live="polite" aria-busy={loading}>
+          <section
+            className="device-grid"
+            id="device-list"
+            aria-live="polite"
+            aria-busy={loading}
+          >
             {loading ? (
-              <div className="empty-state" style={{ gridColumn: "1 / -1", textAlign: "center", padding: 40 }}>
+              <div
+                className="empty-state"
+                style={{
+                  gridColumn: "1 / -1",
+                  textAlign: "center",
+                  padding: 40,
+                }}
+              >
                 <span className="spinner" />
                 <p>Cargando entidades de Home Assistant…</p>
               </div>
@@ -481,12 +408,10 @@ export const App: React.FC = () => {
                   <CameraBrandGroup
                     key={group.brand}
                     brand={group.brand}
-                    scryptedCameras={group.scrypted}
                     haCameras={group.ha}
-                    cameraUiCameras={group.cui}
-                    onConfigureCamera={(cam) => setSelectedCamera(cam)}
-                    onConfigureHaDevice={(dev) => setSelectedCamera(adaptHaDeviceToCameraRecord(dev))}
-                    onConfigureCameraUiCamera={(cam) => setSelectedCameraUiCamera(cam)}
+                    onConfigureHaDevice={(dev) =>
+                      setSelectedCamera(adaptHaDeviceToCameraRecord(dev))
+                    }
                   />
                 ))}
 
@@ -499,25 +424,33 @@ export const App: React.FC = () => {
                   />
                 ))}
 
-                {cameraBrandGroups.length === 0 && filteredDevices.length === 0 && (
-                  <div className="empty-state" style={{ gridColumn: "1 / -1", textAlign: "center", padding: 40 }}>
-                    <p>
-                      {activeFilter === "cameras"
-                        ? "No se encontraron cámaras configuradas."
-                        : activeFilter === "mqtt"
-                        ? "No se encontraron dispositivos MQTT configurados."
-                        : activeFilter === "paired"
-                        ? "No hay accesorios vinculados en Matter ni en HAP todavía."
-                        : activeFilter === "unpaired"
-                        ? "No hay accesorios pendientes de emparejar (todos los accesorios activos ya están vinculados)."
-                        : activeFilter === "unactivated"
-                        ? "No hay dispositivos inactivos disponibles."
-                        : activeFilter === "issues"
-                        ? "No hay incidencias registradas en este momento."
-                        : "No hay dispositivos que coincidan con los filtros seleccionados."}
-                    </p>
-                  </div>
-                )}
+                {cameraBrandGroups.length === 0 &&
+                  filteredDevices.length === 0 && (
+                    <div
+                      className="empty-state"
+                      style={{
+                        gridColumn: "1 / -1",
+                        textAlign: "center",
+                        padding: 40,
+                      }}
+                    >
+                      <p>
+                        {activeFilter === "cameras"
+                          ? "No se encontraron cámaras configuradas."
+                          : activeFilter === "mqtt"
+                            ? "No se encontraron dispositivos MQTT configurados."
+                            : activeFilter === "paired"
+                              ? "No hay accesorios vinculados en Matter ni en HAP todavía."
+                              : activeFilter === "unpaired"
+                                ? "No hay accesorios pendientes de emparejar (todos los accesorios activos ya están vinculados)."
+                                : activeFilter === "unactivated"
+                                  ? "No hay dispositivos inactivos disponibles."
+                                  : activeFilter === "issues"
+                                    ? "No hay incidencias registradas en este momento."
+                                    : "No hay dispositivos que coincidan con los filtros seleccionados."}
+                      </p>
+                    </div>
+                  )}
               </>
             )}
           </section>
@@ -531,13 +464,12 @@ export const App: React.FC = () => {
           </p>
         }
       >
-        {/* Unified Camera Configuration Modal (Scrypted & Camera.UI) */}
-        {(selectedCamera || selectedCameraUiCamera) && (
+        {/* Home Assistant camera configuration */}
+        {selectedCamera && (
           <CameraConfigModal
-            camera={selectedCamera || selectedCameraUiCamera}
+            camera={selectedCamera}
             onClose={() => {
               setSelectedCamera(null);
-              setSelectedCameraUiCamera(null);
             }}
             onRefresh={refreshAll}
             showToast={showToast}
@@ -554,27 +486,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Scrypted Connection Modal */}
-        {isScryptedModalOpen && (
-          <ScryptedModal
-            config={scryptedConfig}
-            onClose={() => setIsScryptedModalOpen(false)}
-            onRefresh={refreshAll}
-            showToast={showToast}
-          />
-        )}
-
-        {/* Camera.UI Connection Modal */}
-        {isCameraUiModalOpen && (
-          <CameraUiModal
-            config={cameraUiConfig}
-            onClose={() => setIsCameraUiModalOpen(false)}
-            onRefresh={refreshAll}
-            showToast={showToast}
-          />
-        )}
-
-        {/* General Settings Modal (MQTT, Restart, Reset, Live Console) */}
+        {/* General settings and diagnostics */}
         {isSettingsModalOpen && (
           <SettingsModal
             isOpen

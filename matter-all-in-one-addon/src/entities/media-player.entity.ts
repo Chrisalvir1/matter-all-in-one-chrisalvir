@@ -1,4 +1,7 @@
-import { DeviceTypeDefinition, MatterbridgeEndpoint } from "@miao/native-endpoints";
+import {
+  DeviceTypeDefinition,
+  MatterbridgeEndpoint,
+} from "@miao/native-endpoints";
 import { BasicVideoPlayer } from "@miao/native-endpoints/devices";
 import { MediaPlayback, OnOff } from "@matter/types/clusters";
 import { BaseEntity } from "./base.entity.js";

@@ -2,7 +2,10 @@ import { sensorMeasurement } from "../utils/measurements.js";
 /**
  * Base entity class for exposing Home Assistant entities to Matter.
  */
-import { DeviceTypeDefinition, MatterbridgeEndpoint } from "@miao/native-endpoints";
+import {
+  DeviceTypeDefinition,
+  MatterbridgeEndpoint,
+} from "@miao/native-endpoints";
 import {
   OnOff,
   SmokeCoAlarm,

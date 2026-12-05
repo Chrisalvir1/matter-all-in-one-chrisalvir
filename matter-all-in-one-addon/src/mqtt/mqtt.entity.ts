@@ -1,5 +1,8 @@
 import { sensorMeasurement } from "../utils/measurements.js";
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "@miao/native-endpoints";
+import {
+  MatterbridgeEndpoint,
+  DeviceTypeDefinition,
+} from "@miao/native-endpoints";
 import {
   OnOff,
   LevelControl,
@@ -247,7 +250,6 @@ export class MqttEntity {
       0x8000,
       this.endpoint.productName,
     );
-
 
     // Apply behaviors according to domain
     if (

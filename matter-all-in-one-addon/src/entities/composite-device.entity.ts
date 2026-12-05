@@ -11,7 +11,10 @@ import { sensorMeasurement } from "../utils/measurements.js";
  * Google Home) read the Descriptor cluster at commissioning time to discover
  * endpoint capabilities; clusters added after endpoint creation are not visible.
  */
-import { DeviceTypeDefinition, MatterbridgeEndpoint } from "@miao/native-endpoints";
+import {
+  DeviceTypeDefinition,
+  MatterbridgeEndpoint,
+} from "@miao/native-endpoints";
 import {
   BooleanState,
   ColorControl,

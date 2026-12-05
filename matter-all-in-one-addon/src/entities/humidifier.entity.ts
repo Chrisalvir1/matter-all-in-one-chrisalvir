@@ -5,7 +5,10 @@
  * Exposes them as either a simple Switch (OnOffPlugInUnit) or a Fan (Fan) to control target humidity.
  */
 
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "@miao/native-endpoints";
+import {
+  MatterbridgeEndpoint,
+  DeviceTypeDefinition,
+} from "@miao/native-endpoints";
 import { OnOff, FanControl } from "@matter/types/clusters";
 import { ClusterId } from "@matter/types";
 import { BaseEntity } from "./base.entity.js";

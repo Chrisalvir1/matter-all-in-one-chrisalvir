@@ -1,4 +1,7 @@
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "@miao/native-endpoints";
+import {
+  MatterbridgeEndpoint,
+  DeviceTypeDefinition,
+} from "@miao/native-endpoints";
 import {
   CameraAvStreamManagement,
   WebRtcTransportProvider,

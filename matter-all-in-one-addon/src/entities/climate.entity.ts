@@ -7,7 +7,10 @@ import { toCelsius, fromCelsius } from "../utils/measurements.js";
  * clusters with bidirectional synchronization of temperatures, setpoints, and HVAC system modes.
  */
 
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "@miao/native-endpoints";
+import {
+  MatterbridgeEndpoint,
+  DeviceTypeDefinition,
+} from "@miao/native-endpoints";
 import { Thermostat } from "@matter/types/clusters";
 import { ClusterId } from "@matter/types";
 import { BaseEntity } from "./base.entity.js";

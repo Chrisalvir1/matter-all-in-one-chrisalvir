@@ -1,15 +1,10 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { EventEmitter } from "node:events";
-import path from "node:path";
-import os from "node:os";
-import fs from "node:fs/promises";
 import "./mocks/matterbridge.mock.js";
 import "./mocks/ha-api.mock.js";
 import { HomeAssistantPlatform } from "../src/platform.js";
 import { mockMatterbridge, mockLog } from "./mocks/matterbridge.mock.js";
-import { ScryptedStorage } from "../src/camera/scrypted/scrypted-storage.js";
 import * as ffmpegHelper from "../src/camera/homekit/ffmpeg-helper.js";
-import type { CameraRecord } from "../src/camera/scrypted/scrypted-types.js";
 
 import http from "node:http";
 
@@ -26,6 +21,15 @@ function createMockRequest(method: string, url: string, body?: any) {
       yield Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
     }
   };
+  queueMicrotask(() => {
+    if (body !== undefined) {
+      req.emit(
+        "data",
+        Buffer.from(typeof body === "string" ? body : JSON.stringify(body)),
+      );
+    }
+    req.emit("end");
+  });
   return req;
 }
 
@@ -58,41 +62,23 @@ function createMockResponse() {
 describe("Platform Camera Stream Diagnostic Endpoint", () => {
   let platform: HomeAssistantPlatform;
   let serverHandler: (req: any, res: any) => Promise<void>;
-  const tempStorePath = path.join(
-    os.tmpdir(),
-    `diag-test-store-${Date.now()}-${Math.random().toString(36).substring(7)}.json`,
-  );
 
-  const sampleCamera: CameraRecord = {
-    cameraId: "cam-entry-1",
-    sourceId: "scrypted_cam-entry-1",
-    deviceId: "cam-entry-1",
-    name: "Cámara Entrada",
-    enabled: true,
-    displayManufacturer: "Tapo",
-    identity: {},
-    source: {
-      kind: "scrypted",
-      serverId: "http://192.168.1.100:10443",
-      deviceId: "cam-entry-1",
-    },
-    capabilities: {
-      qualityMode: "maximum_compatible",
-    },
-    sensors: [],
-    exportConfig: {
-      matterEnabled: true,
-      homeKitEnabled: true,
-      hksvEnabledByDefault: true,
-      googleHomeEnabled: false,
-      alexaEnabled: false,
-      smartThingsEnabled: false,
-      nasEnabled: false,
-    },
-    status: {
-      connection: "online",
-      cache: "fresh",
-    },
+  const registerHaCamera = () => {
+    if (!(platform as any).ha) {
+      (platform as any).ha = {
+        hassStates: new Map(),
+        hassEntities: new Map(),
+        hassAreas: new Map(),
+      };
+    }
+    (platform as any).ha.hassStates.set("camera.cam_entry_1", {
+      entity_id: "camera.cam_entry_1",
+      state: "idle",
+      attributes: {
+        friendly_name: "Cámara Entrada",
+        supported_features: 2,
+      },
+    });
   };
 
   beforeEach(async () => {
@@ -101,10 +87,6 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
       "synthetic-admin-test-token-".repeat(2),
     );
     vi.restoreAllMocks();
-    ScryptedStorage.setStorePath(tempStorePath);
-    try {
-      await fs.unlink(tempStorePath);
-    } catch {}
 
     platform = new HomeAssistantPlatform(
       mockMatterbridge as any,
@@ -135,14 +117,8 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
     serverHandler = capturedHandler;
   });
 
-  afterEach(async () => {
-    try {
-      await fs.unlink(tempStorePath);
-    } catch {}
-  });
-
   it("returns 404 when camera does not exist", async () => {
-    await ScryptedStorage.updateCameras([sampleCamera]);
+    registerHaCamera();
 
     const req = createMockRequest(
       "POST",
@@ -158,11 +134,11 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
   });
 
   it("returns 400 Bad Request with missing_stream_url when camera and request have no stream URL", async () => {
-    await ScryptedStorage.updateCameras([sampleCamera]);
+    registerHaCamera();
 
     const req = createMockRequest(
       "POST",
-      "/api/custom/cameras/cam-entry-1/diagnose-stream",
+      "/api/custom/cameras/camera.cam_entry_1/diagnose-stream",
       { streamUrl: "" },
     );
     const mockRes = createMockResponse();
@@ -173,11 +149,11 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
     const body = mockRes.getBody();
     expect(body.success).toBe(false);
     expect(body.cause).toBe("missing_stream_url");
-    expect(body.error).toContain("no tiene una URL de stream RTSP configurada");
+    expect(body.error).toContain("No se proporcionó una URL de stream");
   });
 
   it("returns 422 Unprocessable Entity with not_found cause when stream returns 404", async () => {
-    await ScryptedStorage.updateCameras([sampleCamera]);
+    registerHaCamera();
 
     vi.spyOn(ffmpegHelper, "probeCameraSource").mockResolvedValueOnce({
       valid: false,
@@ -187,7 +163,7 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
 
     const req = createMockRequest(
       "POST",
-      "/api/custom/cameras/cam-entry-1/diagnose-stream",
+      "/api/custom/cameras/camera.cam_entry_1/diagnose-stream",
       { streamUrl: "rtsp://192.168.1.100:8554/invalid_stream_path" },
     );
     const mockRes = createMockResponse();
@@ -203,7 +179,7 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
   });
 
   it("returns 422 Unprocessable Entity with source_offline cause when stream is unreachable", async () => {
-    await ScryptedStorage.updateCameras([sampleCamera]);
+    registerHaCamera();
 
     vi.spyOn(ffmpegHelper, "probeCameraSource").mockResolvedValueOnce({
       valid: false,
@@ -213,7 +189,7 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
 
     const req = createMockRequest(
       "POST",
-      "/api/custom/cameras/cam-entry-1/diagnose-stream",
+      "/api/custom/cameras/camera.cam_entry_1/diagnose-stream",
       { streamUrl: "rtsp://192.168.1.100:8554/offline_stream" },
     );
     const mockRes = createMockResponse();
@@ -227,7 +203,7 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
   });
 
   it("returns 200 OK with full metrics when stream is valid and healthy", async () => {
-    await ScryptedStorage.updateCameras([sampleCamera]);
+    registerHaCamera();
 
     vi.spyOn(ffmpegHelper, "probeCameraSource").mockResolvedValueOnce({
       valid: true,
@@ -244,7 +220,7 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
 
     const req = createMockRequest(
       "POST",
-      "/api/custom/cameras/cam-entry-1/diagnose-stream",
+      "/api/custom/cameras/camera.cam_entry_1/diagnose-stream",
       { streamUrl: "rtsp://192.168.1.100:8554/live_ok" },
     );
     const mockRes = createMockResponse();
@@ -256,6 +232,6 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
     expect(body.success).toBe(true);
     expect(body.metrics.timeToDescribeMs?.value).toBeGreaterThanOrEqual(0);
     expect(body.metrics.selectedTransport.value).toBe("tcp");
-    expect(body.camera.capabilities.latencyMetrics).toBeDefined();
+    expect(body.camera.id).toBe("camera.cam_entry_1");
   });
 });

@@ -87,6 +87,16 @@ jobs:
           docker run --rm --network "$NET" --tmpfs /data:rw,nosuid,nodev,size=32m --mount "type=bind,src=$LAB/full-platform-integration.mjs,dst=/app/full-platform-integration.mjs,readonly" --mount "type=bind,src=$LAB/platform-runtime.mjs,dst=/app/platform-runtime.mjs,readonly" --mount "type=bind,src=$LAB/runtime-api.mjs,dst=/app/runtime-api.mjs,readonly" --mount "type=bind,src=$LAB/runtime-diagnostics.mjs,dst=/app/runtime-diagnostics.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-platform/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-platform/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-platform/storage; timeout 120 node full-platform-integration.mjs first; timeout 120 node full-platform-integration.mjs restore' | tee full-platform.log
           for phase in FIRST RESTORE; do grep -q "^MIAO_FULL_PLATFORM_${phase}_OK$" full-platform.log; grep -q "^MIAO_FULL_PLATFORM_CLOSED_${phase}$" full-platform.log; done
           grep -q "^MIAO_NATIVE_EXECUTABLE_RESTORE_OK$" full-platform.log
+      - name: Home Assistant MQTT registry controls native accessories without a broker client
+        run: |
+          set -euo pipefail
+          NET="miao-ha-mqtt-native-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal --ipv6 "$NET"
+          LAB="$PWD/matter-all-in-one-addon/experiments/native"
+          docker run --rm --network "$NET" --tmpfs /data:rw,nosuid,nodev,size=32m --mount "type=bind,src=$LAB/ha-mqtt-platform-integration.mjs,dst=/app/ha-mqtt-platform-integration.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-ha-mqtt/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ha-mqtt/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-ha-mqtt/storage; timeout -k 5 120 node ha-mqtt-platform-integration.mjs first; timeout -k 5 120 node ha-mqtt-platform-integration.mjs restore' | tee ha-mqtt-platform.log
+          for phase in FIRST RESTORE; do grep -q "^MIAO_HA_MQTT_PLATFORM_${phase}_OK$" ha-mqtt-platform.log; done
+          grep -q "^MIAO_NATIVE_EXECUTABLE_RESTORE_OK$" ha-mqtt-platform.log
       - name: Grouped fan and light preserve nested endpoints and commissioned controller
         run: |
           set -euo pipefail
