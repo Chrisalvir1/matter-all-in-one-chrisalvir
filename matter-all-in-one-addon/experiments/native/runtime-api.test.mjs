@@ -23,3 +23,16 @@ test("health is unavailable before running or on status failure",()=>{
   assert.equal(request({pathname:"/api/v1/system/health",host:{status:()=>({...status,lifecycle:"prepared"})}}).code,503);
   assert.equal(request({host:{status(){throw Error("secret")}}}).body.error,"Runtime unavailable");
 });
+
+test("diagnostics rejects unauthorized requests and reports incomplete topology without secrets",()=>{
+  const pathname="/api/v1/diagnostics";
+  assert.equal(request({pathname,configured:""}).code,404);
+  assert.equal(request({pathname,authorization:"bad"}).code,401);
+  assert.equal(request({pathname,method:"DELETE"}).code,405);
+  const r=request({pathname,host:{status:()=>({...status,lifecycle:"prepared",commissioned:false,endpointCount:0})}});
+  assert.equal(r.code,200);
+  assert.deepEqual(r.body.issues,["HOST_NOT_RUNNING","TOPOLOGY_INCOMPLETE","NOT_COMMISSIONED"]);
+  assert.ok(r.body.metrics.rssBytes>0);
+  assert.ok(r.body.metrics.cpuUserMicros>=0);
+  assert.ok(!JSON.stringify(r.body).includes("must-not-leak"));
+});

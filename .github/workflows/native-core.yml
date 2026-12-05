@@ -61,3 +61,33 @@ jobs:
       - run: npm install --global npm@12.2.3 --no-fund --no-audit
       - run: npm ci --ignore-scripts --no-fund --no-audit
       - run: npm test
+  diagnostics-mcp:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: matter-all-in-one-addon/experiments/native/mcp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - run: npm install --global npm@12.2.3 --no-fund --no-audit
+      - name: Resolve pinned SDK and verify real client
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --ignore-scripts --no-fund --no-audit
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm audit --audit-level=high
+          npm test
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            echo MCP_LOCK_BEGIN
+            cat package-lock.json
+            echo MCP_LOCK_END
+          fi

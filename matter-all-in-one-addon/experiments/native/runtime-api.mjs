@@ -2,8 +2,9 @@
  * API, never a new listener. An explicit independent token is required.
  */
 import { timingSafeEqual } from "node:crypto";
+import { safeStatus, collectDiagnostics } from "./runtime-diagnostics.mjs";
 
-const paths = new Set(["/api/v1/runtime/status", "/api/v1/system/health"]);
+const paths = new Set(["/api/v1/runtime/status", "/api/v1/system/health", "/api/v1/diagnostics"]);
 function equalToken(value, token) {
   if (typeof value !== "string" || typeof token !== "string" || token.length < 32) return false;
   const a = Buffer.from(value), b = Buffer.from("Bearer " + token);
@@ -20,12 +21,9 @@ export function handleRuntimeApi({pathname, req, res, host, token}) {
   if (!equalToken(req.headers.authorization, token)) return reply(401, {error:"Unauthorized"}, {"WWW-Authenticate":"Bearer"});
   if (req.method !== "GET") return reply(405, {error:"Method not allowed"}, {Allow:"GET"});
   try {
-    const s = host.status();
-    const lifecycle = ["prepared","running","failed","closing","closed"].includes(s.lifecycle) ? s.lifecycle : "unknown";
-    const count = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
-    const body = {apiVersion:"1", engine:"matter.js", lifecycle, commissioned:s.commissioned===true,
-      fabricCount:count(s.fabricCount), endpointCount:count(s.endpointCount), expectedEndpointCount:count(s.expectedEndpointCount),
-      productionReady:false};
+    if (pathname === "/api/v1/diagnostics") return reply(200, collectDiagnostics(host));
+    const body = safeStatus(host.status());
+    const lifecycle = body.lifecycle;
     return reply(pathname.endsWith("/health") && lifecycle !== "running" ? 503 : 200, body);
   } catch {
     return reply(503, {error:"Runtime unavailable"});
