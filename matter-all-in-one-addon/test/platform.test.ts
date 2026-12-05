@@ -30,7 +30,10 @@ describe("HomeAssistantPlatform", () => {
   let platform: HomeAssistantPlatform;
 
   beforeEach(() => {
-    vi.stubEnv("MATTER_AIO_ADMIN_TOKEN", "synthetic-admin-test-token-".repeat(2));
+    vi.stubEnv(
+      "MATTER_AIO_ADMIN_TOKEN",
+      "synthetic-admin-test-token-".repeat(2),
+    );
     vi.clearAllMocks();
     // Platform tests exercise HA/Matter registration. Do not let the host's
     // persisted Camera.UI cameras publish HAP listeners during those tests.
@@ -382,13 +385,24 @@ describe("HomeAssistantPlatform", () => {
   });
 
   it("rejects administrative mutations without a valid independent token", async (ctx) => {
-    if (!networkAvailable) { ctx.skip(); return; }
+    if (!networkAvailable) {
+      ctx.skip();
+      return;
+    }
     const refresh = vi.spyOn(platform, "refreshHomeAssistantDevices");
     await (platform as any).startUiServer();
     const url = `http://127.0.0.1:${platform.uiServerPort}/api/custom/sync-devices`;
-    for (const configured of ["", "short", "synthetic-admin-test-token-".repeat(2)]) {
+    for (const configured of [
+      "",
+      "short",
+      "synthetic-admin-test-token-".repeat(2),
+    ]) {
       vi.stubEnv("MATTER_AIO_ADMIN_TOKEN", configured);
-      for (const supplied of ["", "diagnostic-token-".repeat(3), "mcp-token-".repeat(3)]) {
+      for (const supplied of [
+        "",
+        "diagnostic-token-".repeat(3),
+        "mcp-token-".repeat(3),
+      ]) {
         const response = await fetch(url, {
           method: "POST",
           headers: { "x-matter-aio-token": supplied },
@@ -411,7 +425,12 @@ describe("HomeAssistantPlatform", () => {
 
     const response = await fetch(
       `http://127.0.0.1:${platform.uiServerPort}/api/custom/sync-devices`,
-      { method: "POST", headers: { "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2) } },
+      {
+        method: "POST",
+        headers: {
+          "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2),
+        },
+      },
     );
 
     expect(response.status).toBe(200);
@@ -1377,7 +1396,12 @@ describe("HomeAssistantPlatform", () => {
 
     const res = await fetch(
       `http://127.0.0.1:${platform.uiServerPort}/api/custom/open-commissioning/light.living_room`,
-      { method: "POST", headers: { "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2) } },
+      {
+        method: "POST",
+        headers: {
+          "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2),
+        },
+      },
     );
     expect(res.status).toBe(200);
     const json = (await res.json()) as any;
@@ -1412,7 +1436,12 @@ describe("HomeAssistantPlatform", () => {
     const unregister = vi.spyOn(platform as any, "unregisterDevice");
     const res = await fetch(
       `http://127.0.0.1:${platform.uiServerPort}/api/custom/reset-accessory/fan.test_fan`,
-      { method: "POST", headers: { "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2) } },
+      {
+        method: "POST",
+        headers: {
+          "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2),
+        },
+      },
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
