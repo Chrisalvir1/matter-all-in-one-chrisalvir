@@ -66,3 +66,12 @@ jobs:
           docker network create --internal --ipv6 "$NET"
           docker run --rm --network "$NET" --mount "type=bind,src=$PWD/matter-all-in-one-addon/experiments/native/ha-native-integration.mjs,dst=/app/ha-native-integration.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-ha/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ha/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-ha/storage; node ha-native-integration.mjs' | tee ha-native.log
           grep -q '^MIAO_REAL_HA_CLIENT_NATIVE_ENTITY_OK$' ha-native.log
+      - name: Full platform startup and restart with restored synthetic identity and existing API
+        run: |
+          set -euo pipefail
+          NET="miao-platform-native-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal --ipv6 "$NET"
+          LAB="$PWD/matter-all-in-one-addon/experiments/native"
+          docker run --rm --network "$NET" --tmpfs /data:rw,nosuid,nodev,size=32m --mount "type=bind,src=$LAB/full-platform-integration.mjs,dst=/app/full-platform-integration.mjs,readonly" --mount "type=bind,src=$LAB/runtime-api.mjs,dst=/app/runtime-api.mjs,readonly" --mount "type=bind,src=$LAB/runtime-diagnostics.mjs,dst=/app/runtime-diagnostics.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-platform/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-platform/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-platform/storage; timeout 120 node full-platform-integration.mjs first; timeout 120 node full-platform-integration.mjs restore' | tee full-platform.log
+          for phase in FIRST RESTORE; do grep -q "^MIAO_FULL_PLATFORM_${phase}_OK$" full-platform.log; grep -q "^MIAO_FULL_PLATFORM_CLOSED_${phase}$" full-platform.log; done

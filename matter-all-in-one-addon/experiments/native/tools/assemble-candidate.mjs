@@ -40,6 +40,11 @@ async function walk(dir) {
   const before=await readFile(p,'utf8');let after=before;
   for(const [from,to]of replacements)after=after.replaceAll('"'+from+'"','"'+to+'"').replaceAll("'"+from+"'","'"+to+"'");
   if(relative(output,p)==='src/utils/matter-protocol.ts')after='// Native candidate owns one direct ESM protocol identity.\nexport async function loadBridgeProtocol(): Promise<typeof import("@matter/protocol")> { return import("@matter/protocol"); }\n';
+  if(relative(output,p)==='src/platform.ts'){
+    const marker='      const adminToken = process.env.MATTER_AIO_ADMIN_TOKEN;';
+    if(!after.includes(marker))throw Error('Native API hook point missing');
+    after=after.replace(marker,'      // Experimental native host API: disabled outside the synthetic laboratory.\n      if (process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.handleRuntimeApi?.(pathname, req, res)) return;\n\n'+marker);
+  }
   if(after!==before){await writeFile(p,after);evidence.push({file:relative(output,p),sourceSha256:createHash('sha256').update(before).digest('hex'),candidateSha256:createHash('sha256').update(after).digest('hex')});}
  }
 }
