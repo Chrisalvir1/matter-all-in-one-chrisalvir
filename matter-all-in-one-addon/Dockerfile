@@ -31,7 +31,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY vendor/ ./vendor/
 COPY experiments/native/compat/ ./experiments/native/compat/
-RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
+RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache \
+  && find /app/node_modules -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" -o -name "*.ts" -o -name "*.md" \) ! -iname "LICENSE*" -delete \
+  && find /app/node_modules -type d \( -name "test" -o -name "tests" -o -name "__tests__" -o -name "docs" \) -prune -exec rm -rf {} +
 RUN jq 'del(.devDependencies, .peerDependencies)' package.json > package.json.tmp && mv package.json.tmp package.json
 COPY --from=builder /app/dist ./dist
 COPY experiments/native/verify-native-image.mjs experiments/native/native-entry-guard.mjs experiments/native/native-launch.mjs experiments/native/native-services.mjs experiments/native/native-network.mjs experiments/native/platform-runtime.mjs experiments/native/native-lease.mjs experiments/native/runtime-api.mjs experiments/native/runtime-diagnostics.mjs ./
