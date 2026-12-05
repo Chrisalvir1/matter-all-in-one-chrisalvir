@@ -37,6 +37,9 @@ const { HomeKitCameraStreamingDelegate } = await import(
 const { HomeKitCameraRecordingDelegate } = await import(
   "./dist/camera/homekit/homekit-camera-recording.delegate.js"
 );
+const { HevcRecordingDelegate } = await import(
+  "./dist/camera/homekit/hevc/hevc-recording.js"
+);
 const { TuyaHapTalkback } = await import(
   "./dist/camera/homekit/tuya-hap-talkback.js"
 );
@@ -128,7 +131,7 @@ try {
     { sourceType: "rtsp", url: `${mediaBase}/h264.mp4`, supportsPassthrough: true, requiresBridge: false },
     { entityId: "camera.lab_h264", uuid: "u-264", name: "Lab H264", snapshotsDir: tmp },
   );
-  const delegateHevc = new HomeKitCameraStreamingDelegate(
+  const delegateH264Opus = new HomeKitCameraStreamingDelegate(
     mockPlatform,
     "camera.lab_h264_opus",
     makeCaps("h264"),
@@ -146,18 +149,18 @@ try {
 
   const v264Rx = await bindUdp();
   const a264Rx = await bindUdp();
-  const vHevcRx = await bindUdp();
-  const aHevcRx = await bindUdp();
-  let pkt264 = 0, pktA264 = 0, pktHevc = 0, pktAHevc = 0;
+  const vOpusRx = await bindUdp();
+  const aOpusRx = await bindUdp();
+  let pkt264 = 0, pktA264 = 0, pktOpus = 0, pktAOpus = 0;
   v264Rx.on("message", () => { pkt264++; });
   a264Rx.on("message", () => { pktA264++; });
-  vHevcRx.on("message", () => { pktHevc++; });
-  aHevcRx.on("message", () => { pktAHevc++; });
+  vOpusRx.on("message", () => { pktOpus++; });
+  aOpusRx.on("message", () => { pktAOpus++; });
 
   const key264 = randomBytes(16);
   const salt264 = randomBytes(14);
-  const keyHevc = randomBytes(16);
-  const saltHevc = randomBytes(14);
+  const keyOpus = randomBytes(16);
+  const saltOpus = randomBytes(14);
 
   const prep264 = await new Promise((resolve, reject) => {
     delegate264.prepareStream(
@@ -171,19 +174,19 @@ try {
       (err, res) => (err ? reject(err) : resolve(res)),
     );
   });
-  const prepHevc = await new Promise((resolve, reject) => {
-    delegateHevc.prepareStream(
+  const prepOpus = await new Promise((resolve, reject) => {
+    delegateH264Opus.prepareStream(
       {
-        sessionID: "sess-hevc",
+        sessionID: "sess-h264-opus",
         targetAddress: "127.0.0.1",
         addressVersion: "ipv4",
-        video: { port: vHevcRx.address().port, srtpCryptoSuite: SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80, srtp_key: keyHevc, srtp_salt: saltHevc },
-        audio: { port: aHevcRx.address().port, srtpCryptoSuite: SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80, srtp_key: keyHevc, srtp_salt: saltHevc },
+        video: { port: vOpusRx.address().port, srtpCryptoSuite: SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80, srtp_key: keyOpus, srtp_salt: saltOpus },
+        audio: { port: aOpusRx.address().port, srtpCryptoSuite: SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80, srtp_key: keyOpus, srtp_salt: saltOpus },
       },
       (err, res) => (err ? reject(err) : resolve(res)),
     );
   });
-  assert.ok(prep264.video?.ssrc && prepHevc.video?.ssrc);
+  assert.ok(prep264.video?.ssrc && prepOpus.video?.ssrc);
 
   await new Promise((resolve, reject) => {
     delegate264.handleStreamRequest(
@@ -197,23 +200,23 @@ try {
     );
   });
   await new Promise((resolve, reject) => {
-    delegateHevc.handleStreamRequest(
+    delegateH264Opus.handleStreamRequest(
       {
-        sessionID: "sess-hevc",
+        sessionID: "sess-h264-opus",
         type: StreamRequestTypes.START,
-        video: { codec: 0, profile: H264Profile.MAIN, level: H264Level.LEVEL3_1, packetizationMode: 0, width: 320, height: 240, fps: 15, max_bit_rate: 500, rtcp_interval: 0.5, ssrc: prepHevc.video.ssrc, pt: 99, mtu: 1378 },
-        audio: { codec: AudioStreamingCodecType.OPUS, channel: 1, bit_rate: 24, sample_rate: AudioStreamingSamplerate.KHZ_24, rtp_time: 20, pt: 110, ssrc: prepHevc.audio.ssrc },
+        video: { codec: 0, profile: H264Profile.MAIN, level: H264Level.LEVEL3_1, packetizationMode: 0, width: 320, height: 240, fps: 15, max_bit_rate: 500, rtcp_interval: 0.5, ssrc: prepOpus.video.ssrc, pt: 99, mtu: 1378 },
+        audio: { codec: AudioStreamingCodecType.OPUS, channel: 1, bit_rate: 24, sample_rate: AudioStreamingSamplerate.KHZ_24, rtp_time: 20, pt: 110, ssrc: prepOpus.audio.ssrc },
       },
       (err) => (err ? reject(err) : resolve()),
     );
   });
 
-  for (let i = 0; i < 300 && (pkt264 < 5 || pktHevc < 5); i++) await sleep(50);
+  for (let i = 0; i < 300 && (pkt264 < 5 || pktOpus < 5); i++) await sleep(50);
   await new Promise((r) => delegate264.handleStreamRequest({ sessionID: "sess-h264", type: StreamRequestTypes.STOP }, () => r()));
-  await new Promise((r) => delegateHevc.handleStreamRequest({ sessionID: "sess-hevc", type: StreamRequestTypes.STOP }, () => r()));
-  v264Rx.close(); a264Rx.close(); vHevcRx.close(); aHevcRx.close();
+  await new Promise((r) => delegateH264Opus.handleStreamRequest({ sessionID: "sess-h264-opus", type: StreamRequestTypes.STOP }, () => r()));
+  v264Rx.close(); a264Rx.close(); vOpusRx.close(); aOpusRx.close();
   assert.ok(pkt264 >= 5, `Expected >=5 H.264+AAC-ELD delegate SRTP packets, got ${pkt264}`);
-  assert.ok(pktHevc >= 5, `Expected >=5 H.264+OPUS concurrent delegate SRTP packets, got ${pktHevc}`);
+  assert.ok(pktOpus >= 5, `Expected >=5 H.264+OPUS concurrent delegate SRTP packets, got ${pktOpus}`);
 
   // Verify HEVC-only Classic HAP fails closed with expected policy error
   const prepRej = await new Promise((resolve, reject) => {
@@ -222,7 +225,7 @@ try {
         sessionID: "sess-hevc-rej",
         targetAddress: "127.0.0.1",
         addressVersion: "ipv4",
-        video: { port: 19991, srtpCryptoSuite: SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80, srtp_key: keyHevc, srtp_salt: saltHevc },
+        video: { port: 19991, srtpCryptoSuite: SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80, srtp_key: keyOpus, srtp_salt: saltOpus },
       },
       (err, res) => (err ? reject(err) : resolve(res)),
     );
@@ -241,7 +244,7 @@ try {
       }),
     /Classic HomeKit requires a native H\.264 profile/,
   );
-  console.log("MIAO_BLOCKER5_DELEGATE_HAP_SRTP_OK", { pkt264, pktA264, pktHevc, pktAHevc });
+  console.log("MIAO_BLOCKER5_DELEGATE_HAP_SRTP_OK", { pkt264, pktA264, pktOpus, pktAOpus });
 
   // === BLOCKER 6: Real HomeKitCameraRecordingDelegate (HKSV3 Prebuffer + Event Stream) ===
   const recRecord = { entityId: "camera.lab_hksv", uuid: "u-hksv", name: "Lab HKSV", hksvState: "idle" };
@@ -278,12 +281,78 @@ try {
   assert.ok(delivered.length >= 1 && delivered[0].data?.length > 0, "Expected real HKSV3 recording fragments from delegate");
   console.log("MIAO_BLOCKER6_DELEGATE_HKSV3_OK", { fragmentsDelivered: delivered.length, firstBytes: delivered[0].data.length });
 
-  // === BLOCKER 7: Real TuyaHapTalkback (prepare UDP socket, configure, RTP -> TalkbackPeer, close) ===
+  // === BLOCKER 6b: Real HevcRecordingDelegate (Native HEVC hvc1 passthrough fMP4) ===
+  const hevcRecRecord = { entityId: "camera.lab_hksv_hevc", uuid: "u-hksv-hevc", name: "Lab HKSV HEVC", hksvState: "idle" };
+  const hevcRecDelegate = new HevcRecordingDelegate(
+    mockPlatform,
+    "camera.lab_hksv_hevc",
+    hevcRecRecord,
+    makeCaps("hevc"),
+    { sourceType: "rtsp", url: `${mediaBase}/hevc.mp4`, supportsPassthrough: true, requiresBridge: false },
+  );
+  let hevcInitSeg = null;
+  hevcRecDelegate.on("initialization", (seg) => { hevcInitSeg = seg; });
+  hevcRecDelegate.updateRecordingConfiguration({
+    mediaContainerConfiguration: { type: 0, fragmentLength: 4000 },
+    videoCodec: { type: 0, parameters: { profiles: [H264Profile.MAIN], levels: [H264Level.LEVEL3_1] }, resolution: [160, 120, 15] },
+    audioCodec: { type: AudioRecordingCodecType.AAC_LC, samplerate: AudioRecordingSamplerate.KHZ_48, bitrateMode: 0, audioChannels: 1 },
+    prebufferLength: 4000,
+  });
+  hevcRecDelegate.updateRecordingActive(true);
+  for (let i = 0; i < 300 && !hevcInitSeg; i++) await sleep(50);
+  assert.ok(hevcInitSeg && hevcInitSeg.includes(Buffer.from("hvc1")), "Expected real HEVC hvc1 initialization segment from HevcRecordingDelegate");
+  const hevcAbort = new AbortController();
+  const hevcGen = hevcRecDelegate.handleRecordingStreamRequest(102, hevcAbort.signal);
+  const hevcDelivered = [];
+  for (let i = 0; i < 2; i++) {
+    const step = await Promise.race([hevcGen.next(), sleep(12000).then(() => ({ timeout: true }))]);
+    if (step?.timeout || step?.done) break;
+    hevcDelivered.push(step.value);
+  }
+  hevcAbort.abort();
+  await hevcGen.return?.(undefined);
+  hevcRecDelegate.updateRecordingActive(false);
+  assert.ok(hevcDelivered.length >= 1 && hevcDelivered[0].data?.length > 0, "Expected real HEVC fMP4 fragments from HevcRecordingDelegate");
+  console.log("MIAO_BLOCKER6_DELEGATE_HEVC_HVC1_OK", { initBytes: hevcInitSeg.length, hasHvc1: true, fragmentsDelivered: hevcDelivered.length, firstBytes: hevcDelivered[0].data.length });
+
+  // === BLOCKER 7: Real Duplex Talk (Camera->Home SRTP audio + Home->Camera TuyaHapTalkback PCMU RTP) ===
+  // Direction 1 (Camera -> Home): active audio SRTP stream via HomeKitCameraStreamingDelegate
+  const duplexAudioRx = await bindUdp();
+  let duplexInboundAudioPkts = 0;
+  duplexAudioRx.on("message", () => { duplexInboundAudioPkts++; });
+  const duplexVideoRx = await bindUdp();
+  const duplexKey = randomBytes(16);
+  const duplexSalt = randomBytes(14);
+  const duplexPrep = await new Promise((resolve, reject) => {
+    delegate264.prepareStream(
+      {
+        sessionID: "sess-duplex",
+        targetAddress: "127.0.0.1",
+        addressVersion: "ipv4",
+        video: { port: duplexVideoRx.address().port, srtpCryptoSuite: SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80, srtp_key: duplexKey, srtp_salt: duplexSalt },
+        audio: { port: duplexAudioRx.address().port, srtpCryptoSuite: SRTPCryptoSuites.AES_CM_128_HMAC_SHA1_80, srtp_key: duplexKey, srtp_salt: duplexSalt },
+      },
+      (err, res) => (err ? reject(err) : resolve(res)),
+    );
+  });
+  await new Promise((resolve, reject) => {
+    delegate264.handleStreamRequest(
+      {
+        sessionID: "sess-duplex",
+        type: StreamRequestTypes.START,
+        video: { codec: 0, profile: H264Profile.MAIN, level: H264Level.LEVEL3_1, packetizationMode: 0, width: 320, height: 240, fps: 15, max_bit_rate: 500, rtcp_interval: 0.5, ssrc: duplexPrep.video.ssrc, pt: 99, mtu: 1378 },
+        audio: { codec: AudioStreamingCodecType.AAC_ELD, channel: 1, bit_rate: 24, sample_rate: AudioStreamingSamplerate.KHZ_24, rtp_time: 20, pt: 110, ssrc: duplexPrep.audio.ssrc },
+      },
+      (err) => (err ? reject(err) : resolve()),
+    );
+  });
+
+  // Direction 2 (Home -> Camera): TuyaHapTalkback receiving Opus RTP -> decoding to PCMU RTP -> TalkbackPeer
   const peer = new EventEmitter();
   let peerStarted = 0;
   let peerFrames = [];
   peer.start = async () => { peerStarted++; peer.emit("state", "connected"); };
-  peer.sendAudioRtp = (pkt) => { peerFrames.push(pkt); return true; };
+  peer.sendAudioRtp = (pkt) => { peerFrames.push(Buffer.from(pkt)); return true; };
   peer.close = () => {};
 
   const talkback = new TuyaHapTalkback("127.0.0.1", Buffer.alloc(0), async () => peer, () => {});
@@ -301,12 +370,17 @@ try {
     "-payload_type", "110", "-f", "rtp", `rtp://127.0.0.1:${talkPort}`,
   ], { encoding: "utf8" });
   assert.equal(rtpTx.status, 0, `Talkback RTP sender failed: ${rtpTx.stderr}`);
-  for (let i = 0; i < 300 && talkback.forwardedPackets < 10; i++) await sleep(25);
+  for (let i = 0; i < 300 && (talkback.forwardedPackets < 10 || duplexInboundAudioPkts < 5); i++) await sleep(25);
+  await new Promise((r) => delegate264.handleStreamRequest({ sessionID: "sess-duplex", type: StreamRequestTypes.STOP }, () => r()));
+  duplexAudioRx.close();
+  duplexVideoRx.close();
+  const validPcmuFrames = peerFrames.filter((p) => p.length > 12 && (p[0] >> 6) === 2 && (p[1] & 0x7f) === 0);
+  assert.ok(duplexInboundAudioPkts >= 5, `Expected >=5 Camera->Home SRTP audio packets during duplex Talk, got ${duplexInboundAudioPkts}`);
   assert.ok(talkback.receivedPackets >= 10, `Expected >=10 received Talkback packets, got ${talkback.receivedPackets}`);
   assert.ok(talkback.forwardedPackets >= 10, `Expected >=10 forwarded Talkback frames, got ${talkback.forwardedPackets}`);
-  assert.ok(peerFrames.length >= 10, `Expected >=10 peerFrames, got ${peerFrames.length}`);
+  assert.ok(validPcmuFrames.length >= 10, `Expected >=10 valid PCMU RTP frames to peer, got ${validPcmuFrames.length}`);
   talkback.close();
-  console.log("MIAO_BLOCKER7_DELEGATE_TALKBACK_OK", { received: talkback.receivedPackets, forwarded: talkback.forwardedPackets, peerFrames: peerFrames.length });
+  console.log("MIAO_BLOCKER7_DELEGATE_TALKBACK_DUPLEX_OK", { cameraToHomeAudioPkts: duplexInboundAudioPkts, homeToCameraReceived: talkback.receivedPackets, homeToCameraForwarded: talkback.forwardedPackets, validPcmuFrames: validPcmuFrames.length });
 } finally {
   for (const t of mediaTimers) clearTimeout(t);
   try { mediaServer?.closeAllConnections?.(); mediaServer?.close(); } catch {}

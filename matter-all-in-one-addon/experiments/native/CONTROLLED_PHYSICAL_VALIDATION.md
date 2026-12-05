@@ -1,0 +1,86 @@
+# MIAO Native — Candidato Congelado y Validación Física Controlada
+
+> **Estado:** Candidato de laboratorio congelado en `experiment/miao-native-host-runtime` (PR #45 en borrador).  
+> **Bloqueo de producción activo:** El guard `exit 78` en `native-entry-guard.mjs` y `native-launch.mjs` permanece activo. **No** desplegar, fusionar, publicar imágenes ni modificar el Home Assistant real sin autorización explícita del propietario.
+
+---
+
+## 1. Línea Base Congelada (24/24 CI + Evidencia Real)
+
+- **Rama / PR:** `experiment/miao-native-host-runtime` (PR #45)
+- **Base verificada 24/24 CI (ARM64 + AMD64):** `73de52906a273e39168ed833e3fd994f9f9c7223` (`73de529`)
+  - `MIAO Native standalone host and rollback`: **22/22** `success`
+  - `MIAO Native full compilation and comparable Docker`: **2/2** `success`
+- **Imágenes Docker de referencia (`arm64`):**
+  - `miao-reference`: `sha256:eb13d23f99693892526380eb9f3b4efda0ef41ac47df0e4ca1c7e5f2167a70d3` (`586,442,719` bytes)
+  - `miao-native`: `sha256:2a8afacbabc74970a01bcb0d699036b02a1f5f244efb8beb2f4fe9a06d87cf58` (`586,253,415` bytes)
+
+---
+
+## 2. Fase Previa: Respaldo y Verificación de Identidades (Sin Tocar Producción)
+
+Antes de cualquier prueba física sobre un entorno real:
+
+1. **Detener el add-on actual** en Home Assistant Supervisor (nunca ejecutar dos motores sobre el mismo `/data`).
+2. **Crear respaldo íntegro de `/data`:**
+   - Snapshot completo del add-on en Home Assistant **y** copia local en frío (`tar -czf miao-data-backup-$(date +%Y%m%d-%H%M%S).tar.gz /data`).
+   - Verificar que el respaldo contiene:
+     - `/data/.matterbridge/matterstorage/` (fabrics, certificados, Node IDs, Endpoint IDs)
+     - `/data/node-identities.json`
+     - `/data/exported-devices.json`, `/data/device-overrides.json`, `/data/hap-accessories.json`
+     - `/data/homekit-cameras.json` y `/data/hap-persist/` (`AccessoryInfo.*.json`, `IdentifierCache.*.json`)
+     - `/data/ha-identity-bindings.json` (si aplica)
+3. **Auditoría de identidades en copia desechable (solo lectura):**
+   - Copiar el respaldo a un directorio temporal desechable (`/tmp/miao-audit-copy`).
+   - Ejecutar `experiments/native/standalone-storage-audit.mjs` sobre la copia desechable para confirmar integridad de almacenamiento Matter/HAP.
+   - Si existen entidades históricas `mqtt.*` en `exported-devices.json`, verificar con `reconcileHistoricalExports` (`experiments/native/ha-identity-reconciliation.mjs`) que todas tengan enlace explícito en `ha-identity-bindings.json` con `entityId`, `uniqueId`, `platform` y `deviceId` (estado `"bound"`, cero `"requires-binding"` y cero `"ambiguous"`).
+
+---
+
+## 3. Modo de Ejecución Real Controlada (Solo Bajo Autorización Explícita)
+
+El arranque real del add-on en Supervisor utiliza:
+- `run.sh` -> `exec node /app/native-launch.mjs "$@"`
+- Lectura automática de `/data/options.json` y `SUPERVISOR_TOKEN` / `HASSIO_TOKEN` contra `http://supervisor/core`.
+- **Bloqueo vigente:** mientras no se autorice la transición a producción, el entrypoint de producción mantiene `exit 78` (`native-entry-guard.mjs` / guard de laboratorio en `native-launch.mjs`).
+
+Cuando el propietario autorice explícitamente iniciar la validación física controlada:
+1. Verificar respaldo completo confirmado en el paso 2.
+2. Desplegar únicamente en la ventana controlada acordada, fijado por digest (`sha256`), sin habilitar publicación automática ni merge a `main`.
+3. Confirmar en logs de arranque:
+   - Conexión WebSocket/HTTP autenticada a Home Assistant (`SUPERVISOR_TOKEN`).
+   - Restauración exacta de `node-identities.json`, `homekit-cameras.json` y `/data/hap-persist/`.
+   - Puerto Ingress (`8283`) y API administrativa (`8285`) activos con autenticación Bearer.
+   - Cero solicitudes de re-emparejamiento en Apple Home o controladores Matter.
+
+---
+
+## 4. Checklist de Validación Física Controlada (Raspberry Pi 5 + Apple Home)
+
+Ejecutar y registrar resultado PASS/FAIL para cada punto:
+
+1. **Matter (Raspberry Pi 5 + Apple Home / Home Hub):**
+   - Los nodos y endpoints existentes aparecen en línea sin re-comisionar.
+   - Comandos ON/OFF, brillo/color o estado desde Apple Home se reflejan inmediatamente en Home Assistant y viceversa.
+   - Reiniciar el add-on (y probar reinicio tras corte) y verificar reconexión CASE automática sin pérdida de fabrics.
+2. **Cámaras HAP (Live View H.264 / transcodificación HEVC -> H.264):**
+   - Apertura de Live View desde iPhone/iPad en red local y vía Home Hub remoto.
+   - Sesión concurrente en dos cámaras distintas sin bloqueo ni caída de audio SRTP.
+3. **Grabación HKSV3 en iCloud (Apple Home Hub):**
+   - Evento real de movimiento dispara grabación, prebuffer y entrega de fragmentos fMP4 (`avc1` / `hvc1` según cámara) al Home Hub.
+   - El clip cifrado aparece reproducible en la línea de tiempo de Apple Home / iCloud.
+4. **Talk Bidireccional (Dúplex):**
+   - Mantener pulsado el botón de micrófono en Apple Home: el audio del iPhone llega al altavoz físico de la cámara (`TuyaHapTalkback` -> WebRTC PCMU) **mientras** el audio de la cámara continúa escuchándose en el iPhone (flujo dúplex simultáneo sin eco ni corte).
+
+---
+
+## 5. Procedimiento de Rollback Inmediato (Sin Re-emparejamiento)
+
+Ante cualquier anomalía durante la validación física controlada:
+
+1. **Detener inmediatamente** el add-on MIAO Native desde Home Assistant Supervisor.
+2. **Restaurar el respaldo exacto de `/data`** tomado en la Sección 2 (conserva contadores CASE, claves HAP y `node-identities.json` sincronizados con la versión anterior).
+3. **Reinstalar / iniciar la imagen anterior** fijada por su digest de `main` estable.
+4. **Verificar** en logs y en Apple Home que todos los accesorios Matter y cámaras HAP reconectan sin requerir nuevo emparejamiento.
+
+> Referencia detallada de identidades: `experiments/native/MIGRATION_ROLLBACK.md`.
