@@ -8,15 +8,29 @@ import { nativeNetworkOptions } from "./native-network.mjs";
 
 export function assertNativeExecutionMode(mode) {
   assert.ok(["laboratory", "home-assistant"].includes(mode), "Unknown Native execution mode");
-  assert.equal(mode, "laboratory", "Home Assistant runtime requires production compatibility approval");
+  if (mode === "home-assistant") {
+    const authorized =
+      process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED === "1" ||
+      process.env.MIAO_HA_OS_CONTRACT_TEST === "1";
+    if (!authorized) {
+      const err = new Error("Home Assistant production runtime requires explicit owner authorization (deployment lock active)");
+      err.exitCode = 78;
+      throw err;
+    }
+  }
 }
 
 export async function configureNativeNetwork(interfaceName) {
-  if (!interfaceName) return;
-  nativeNetworkOptions(interfaceName);
+  const opts = nativeNetworkOptions(interfaceName);
   const { Environment, VariableService } = await import("@matter/general");
-  Environment.default.get(VariableService).set("mdns.networkInterface", interfaceName);
+  if (opts.interfaceName) {
+    Environment.default.get(VariableService).set("mdns.networkInterface", opts.interfaceName);
+  }
   Environment.default.get(VariableService).set("mdns.ipv4", true);
+  if (!opts.ipv6LinkLocalAvailable && opts.matterIpv6Limitation) {
+    console.warn(`[native-network] ${opts.matterIpv6Limitation}`);
+  }
+  return opts;
 }
 export async function startIngressProxy({ script = "dist/proxy.js", url = "http://127.0.0.1:8283/api/custom/status" } = {}) {
   const proxy = spawn(process.execPath, [script], { stdio: "inherit" });
@@ -49,20 +63,32 @@ export async function startIngressProxy({ script = "dist/proxy.js", url = "http:
 
 export async function prepareNativeServices({ optionsPath = "/data/options.json", lab = false, mode = lab ? "laboratory" : "home-assistant" } = {}) {
   assertNativeExecutionMode(mode);
-  assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
   assert.equal(await realpath("/data"), "/data");
-  const mounts = await readFile("/proc/self/mountinfo", "utf8");
-  assert.ok(mounts.split("\n").some(line => line.split(" ")[4] === "/data" && line.includes(" - tmpfs ")));
-  assert.equal(await readFile("/data/.miao-synthetic-platform", "utf8"), "synthetic-only");
   assert.equal(process.env.MATTER_STORAGE_CLEAR, "false");
-  const root = await realpath(process.env.MATTER_STORAGE_PATH || "");
-  assert.ok(root.startsWith("/tmp/miao-native-"));
-  assert.equal(process.env.MATTER_PATH_ROOT, root);
+  let root;
+  if (mode === "laboratory") {
+    assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
+    const mounts = await readFile("/proc/self/mountinfo", "utf8");
+    assert.ok(mounts.split("\n").some(line => line.split(" ")[4] === "/data" && line.includes(" - tmpfs ")));
+    assert.equal(await readFile("/data/.miao-synthetic-platform", "utf8"), "synthetic-only");
+    root = await realpath(process.env.MATTER_STORAGE_PATH || "");
+    assert.ok(root.startsWith("/tmp/miao-native-"));
+    assert.equal(process.env.MATTER_PATH_ROOT, root);
+  } else {
+    root = await realpath(process.env.MATTER_STORAGE_PATH || "/data/.matterbridge/matterstorage");
+    if (process.env.MIAO_HA_OS_CONTRACT_TEST === "1") {
+      assert.ok(root.startsWith("/tmp/miao-native-"));
+    }
+    process.env.MATTER_STORAGE_PATH = root;
+    process.env.MATTER_PATH_ROOT = root;
+  }
   const options = JSON.parse(await readFile(optionsPath, "utf8"));
   const token = options.token || process.env.SUPERVISOR_TOKEN || process.env.HASSIO_TOKEN;
   assert.ok(typeof token === "string" && token.length, "Home Assistant or Supervisor credential required");
   const host = options.host || "http://supervisor/core";
-  assert.equal(new URL(host).hostname, "127.0.0.1", "Laboratory requires isolated HA");
+  if (mode === "laboratory") {
+    assert.equal(new URL(host).hostname, "127.0.0.1", "Laboratory requires isolated HA");
+  }
   process.env.MATTER_AIO_ADMIN_TOKEN = randomBytes(32).toString("hex");
   process.env.MATTER_AIO_GO2RTC_BASE = options.go2rtc_rtsp_base || "";
   process.env.MATTER_AIO_GO2RTC_CAMERAS = JSON.stringify(options.go2rtc_cameras || []);
@@ -74,8 +100,8 @@ export async function prepareNativeServices({ optionsPath = "/data/options.json"
   if (options.mdnsinterface) {
     assert.ok(Object.hasOwn(networkInterfaces(), options.mdnsinterface), "Unknown mDNS interface");
     process.env.MATTER_AIO_MDNS_IFACE = options.mdnsinterface;
-    await configureNativeNetwork(options.mdnsinterface);
   }
+  await configureNativeNetwork(options.mdnsinterface);
   return {
     async prepareStorage() {
       // Invoked by PlatformRuntime only while its exclusive writer lease is held.

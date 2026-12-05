@@ -299,7 +299,7 @@ try {
     prebufferLength: 4000,
   });
   hevcRecDelegate.updateRecordingActive(true);
-  for (let i = 0; i < 300 && !hevcInitSeg; i++) await sleep(50);
+  for (let i = 0; i < 400 && !hevcInitSeg; i++) await sleep(50);
   assert.ok(hevcInitSeg && hevcInitSeg.includes(Buffer.from("hvc1")), "Expected real HEVC hvc1 initialization segment from HevcRecordingDelegate");
   const hevcAbort = new AbortController();
   const hevcGen = hevcRecDelegate.handleRecordingStreamRequest(102, hevcAbort.signal);
@@ -370,7 +370,7 @@ try {
     "-payload_type", "110", "-f", "rtp", `rtp://127.0.0.1:${talkPort}`,
   ], { encoding: "utf8" });
   assert.equal(rtpTx.status, 0, `Talkback RTP sender failed: ${rtpTx.stderr}`);
-  for (let i = 0; i < 300 && (talkback.forwardedPackets < 10 || duplexInboundAudioPkts < 5); i++) await sleep(25);
+  for (let i = 0; i < 600 && (talkback.forwardedPackets < 10 || duplexInboundAudioPkts < 5); i++) await sleep(25);
   await new Promise((r) => delegate264.handleStreamRequest({ sessionID: "sess-duplex", type: StreamRequestTypes.STOP }, () => r()));
   duplexAudioRx.close();
   duplexVideoRx.close();

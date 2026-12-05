@@ -2,10 +2,10 @@ import { readFile, realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
-export async function startNativeLab({ root, plans, diagnosticToken, platformConfig, prepareStorage }, log = console) {
-  assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
+export async function startNativeLab({ root, plans, diagnosticToken, platformConfig, prepareStorage, mode = "laboratory" }, log = console) {
+  if (mode === "laboratory") assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
   const { PlatformRuntime } = await import("./platform-runtime.mjs");
-  const runtime = await PlatformRuntime.create({ root, plans, token: diagnosticToken, prepareStorage });
+  const runtime = await PlatformRuntime.create({ root, plans, token: diagnosticToken, prepareStorage, mode });
   try {
     const { HomeAssistantPlatform } = await import("./dist/platform.js");
     const platform = await runtime.start(HomeAssistantPlatform, log, platformConfig);
@@ -17,20 +17,29 @@ export async function startNativeLab({ root, plans, diagnosticToken, platformCon
 }
 
 async function main() {
-  if (process.env.MIAO_SYNTHETIC_CI !== "1" || (process.argv.length !== 2 && process.argv.length !== 3)) {
-    console.error("MIAO Native requires an explicit synthetic laboratory configuration.");
+  const isLab = process.env.MIAO_SYNTHETIC_CI === "1";
+  const isHaAuthorized =
+    process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED === "1" ||
+    process.env.MIAO_HA_OS_CONTRACT_TEST === "1";
+  if ((!isLab && !isHaAuthorized) || (process.argv.length !== 2 && process.argv.length !== 3)) {
+    console.error("MIAO Native: production deployment lock active (exit 78) or missing laboratory configuration.");
     process.exitCode = 78;
     return;
   }
 
+  const mode = isLab ? "laboratory" : "home-assistant";
   let config;
   if (process.argv.length === 3) {
     const configPath = await realpath(process.argv[2]);
     assert.ok(configPath.startsWith("/tmp/miao-native-"));
     config = JSON.parse(await readFile(configPath, "utf8"));
   } else {
-    const root = await realpath(process.env.MATTER_STORAGE_PATH || "");
-    assert.ok(root.startsWith("/tmp/miao-native-"));
+    const root = await realpath(
+      process.env.MATTER_STORAGE_PATH || (mode === "home-assistant" ? "/data/.matterbridge/matterstorage" : ""),
+    );
+    if (mode === "laboratory" || process.env.MIAO_HA_OS_CONTRACT_TEST === "1") {
+      assert.ok(root.startsWith("/tmp/miao-native-"));
+    }
     const options = JSON.parse(await readFile("/data/options.json", "utf8"));
     let plans = [];
     try {
@@ -44,18 +53,22 @@ async function main() {
     }
     config = {
       root,
-      mode: "laboratory",
+      mode,
       optionsPath: "/data/options.json",
       diagnosticToken: options.diagnostics_token,
       plans,
     };
   }
   const { assertNativeExecutionMode } = await import("./native-services.mjs");
-  assertNativeExecutionMode(config.mode || "laboratory");
+  assertNativeExecutionMode(config.mode || mode);
   let services, proxy;
   if (config.optionsPath) {
     const { prepareNativeServices } = await import("./native-services.mjs");
-    services = await prepareNativeServices({ optionsPath: config.optionsPath, lab: true });
+    services = await prepareNativeServices({
+      optionsPath: config.optionsPath,
+      lab: (config.mode || mode) === "laboratory",
+      mode: config.mode || mode,
+    });
     config.platformConfig = services.platformConfig;
     config.prepareStorage = services.prepareStorage;
   }
@@ -92,7 +105,7 @@ async function main() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await main().catch((err) => {
-    console.error("MIAO Native laboratory startup or shutdown failed:", err?.message ?? err);
-    process.exitCode = 1;
+    console.error("MIAO Native startup or shutdown failed:", err?.message ?? err);
+    process.exitCode = err?.exitCode ?? 1;
   });
 }

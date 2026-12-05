@@ -19,13 +19,18 @@ export class PlatformRuntime {
    this.#root=root;this.#lease=lease;this.#plans=new Map(plans.map(p=>[p.endpointId,p]));this.#token=token;
    this.matterbridgeDirectory="/data/.matterbridge";this.matterbridgeVersion="3.11.6";this.bridgeMode="bridge";
  }
- static async create({root,plans,token,prepareStorage,faultInjector}){
-   assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
-   assert.equal(await realpath(root),root);assert.ok(root.startsWith("/tmp/miao-native-"));
+ static async create({root,plans,token,prepareStorage,faultInjector,mode="laboratory"}){
+   assert.equal(await realpath(root),root);
    assert.equal(process.env.MATTER_STORAGE_PATH,root);assert.equal(process.env.MATTER_PATH_ROOT,root);assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");
-   if(process.env.SUPERVISOR_TOKEN||process.env.HASSIO_TOKEN){assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");assert.ok(root.startsWith("/tmp/miao-native-"));}
-   assert.ok(readFileSync("/proc/self/mountinfo","utf8").split("\n").some(l=>l.split(" ")[4]==="/data"&&l.includes(" - tmpfs ")));
-   assert.equal(readFileSync("/data/.miao-synthetic-platform","utf8"),"synthetic-only");
+   if(mode==="laboratory"){
+     assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
+     assert.ok(root.startsWith("/tmp/miao-native-"));
+     assert.ok(readFileSync("/proc/self/mountinfo","utf8").split("\n").some(l=>l.split(" ")[4]==="/data"&&l.includes(" - tmpfs ")));
+     assert.equal(readFileSync("/data/.miao-synthetic-platform","utf8"),"synthetic-only");
+   }else{
+     assert.ok(process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED==="1"||process.env.MIAO_HA_OS_CONTRACT_TEST==="1","Home Assistant runtime requires explicit authorization");
+     if(process.env.MIAO_HA_OS_CONTRACT_TEST==="1")assert.ok(root.startsWith("/tmp/miao-native-"));
+   }
    assert.ok(Array.isArray(plans)&&plans.length>0&&plans.length<=128,"Explicit bounded topology required");
    for(const key of ["endpointId","storeId","port","discriminator"])assert.equal(new Set(plans.map(p=>p[key])).size,plans.length,"Duplicate planned "+key);
    assert.ok(plans.every(p=>Boolean(p.previous)===Boolean(plans[0].previous)),"Mixed restoration and commissioning forbidden");

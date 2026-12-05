@@ -9,11 +9,14 @@
 
 - **Rama / PR:** `experiment/miao-native-host-runtime` (PR #45)
 - **Base verificada 24/24 CI (ARM64 + AMD64):** `73de52906a273e39168ed833e3fd994f9f9c7223` (`73de529`)
-  - `MIAO Native standalone host and rollback`: **22/22** `success`
-  - `MIAO Native full compilation and comparable Docker`: **2/2** `success`
+  - `MIAO Native standalone host and rollback`: **22/22** `success` (`47561194742`)
+  - `MIAO Native full compilation and comparable Docker`: **2/2** `success` (`47561194827`)
 - **Imágenes Docker de referencia (`arm64`):**
-  - `miao-reference`: `sha256:eb13d23f99693892526380eb9f3b4efda0ef41ac47df0e4ca1c7e5f2167a70d3` (`586,442,719` bytes)
-  - `miao-native`: `sha256:2a8afacbabc74970a01bcb0d699036b02a1f5f244efb8beb2f4fe9a06d87cf58` (`586,253,415` bytes)
+  - `miao-reference:73de529`: `sha256:eb13d23f99693892526380eb9f3b4efda0ef41ac47df0e4ca1c7e5f2167a70d3` (`586,442,719` bytes)
+  - `miao-native:73de529`: `sha256:2a8afacbabc74970a01bcb0d699036b02a1f5f244efb8beb2f4fe9a06d87cf58` (`586,253,415` bytes)
+  - `miao-native:final-cand` (con modo HA OS separado + IPv4-only + benchmark): `sha256:24a8b45f34bb72eab40817737388e60b93dfdce72b9eea8c79f8cd6bf927a866` (`586,258,369` bytes)
+- **Métricas de estabilidad de red (`network-stability-benchmark.mjs`):**
+  - `idleDeltaRequests: 0` (cero polling de inventario en reposo), `wsReconnects: 1` (reconexión única limpia), `latencyMs: { p50: 4.5, p95: 11.28, p99: 11.28 }`, `rssDeltaMb: 2.31`.
 
 ---
 
@@ -22,8 +25,13 @@
 Antes de cualquier prueba física sobre un entorno real:
 
 1. **Detener el add-on actual** en Home Assistant Supervisor (nunca ejecutar dos motores sobre el mismo `/data`).
-2. **Crear respaldo íntegro de `/data`:**
-   - Snapshot completo del add-on en Home Assistant **y** copia local en frío (`tar -czf miao-data-backup-$(date +%Y%m%d-%H%M%S).tar.gz /data`).
+2. **Crear respaldo íntegro de `/data` con verificación SHA-256:**
+   - Snapshot completo del add-on en Home Assistant **y** copia local en frío:
+     ```sh
+     tar -czf miao-data-backup-$(date +%Y%m%d-%H%M%S).tar.gz /data
+     sha256sum miao-data-backup-*.tar.gz > miao-data-backup.sha256
+     ```
+   - Registrar también el digest `sha256` de la imagen estable actual (`main`) antes de cambiar de versión.
    - Verificar que el respaldo contiene:
      - `/data/.matterbridge/matterstorage/` (fabrics, certificados, Node IDs, Endpoint IDs)
      - `/data/node-identities.json`
@@ -74,7 +82,13 @@ Ejecutar y registrar resultado PASS/FAIL para cada punto:
 
 ---
 
-## 5. Procedimiento de Rollback Inmediato (Sin Re-emparejamiento)
+## 5. Criterios de Aborto Inmediato y Rollback (Sin Re-emparejamiento)
+
+**Interrumpir inmediatamente la validación y ejecutar rollback** si aparece cualquiera de estas condiciones:
+- Cualquier solicitud de nuevo emparejamiento en Apple Casa o controladores Matter.
+- Pérdida o duplicación de `Node ID`, `Endpoint ID`, `uniqueId`, `serialNumber`, `UUID` o `MAC` virtual.
+- Desaparición de cámaras o pérdida de eventos/clips HKSV3 en pruebas de reinicio.
+- Tormenta de tráfico mDNS/multicast, reconexiones repetitivas a Home Assistant o crecimiento sostenido de RAM/CPU.
 
 Ante cualquier anomalía durante la validación física controlada:
 

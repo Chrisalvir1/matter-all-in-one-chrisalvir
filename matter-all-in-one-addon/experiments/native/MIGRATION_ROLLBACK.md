@@ -16,7 +16,8 @@
 ## 2. Reglas de oro antes de migrar
 1. **Nunca ejecutar ambos motores simultáneamente** sobre el mismo almacenamiento (`/data`).
 2. **Nunca igualar por `friendly_name` o IP:** toda migración de un ID histórico (`mqtt.*` u otro prefijo legado) hacia una entidad HA requiere un registro explícito en `ha-identity-bindings.json` con `entityId`, `uniqueId`, `platform` y `deviceId` verificados contra el registro de entidades de Home Assistant.
-3. **Respaldo obligatorio previo:** copiar `/data` completo (tar/snapshot de Supervisor) con el add-on detenido antes de cambiar de imagen.
+3. **Respaldo obligatorio previo con hash:** copiar `/data` completo (snapshot de Supervisor + `tar -czf ... /data` + `sha256sum`) con el add-on detenido antes de cambiar de imagen.
+4. **Criterios de aborto:** interrumpir de inmediato y ejecutar rollback si aparece cualquier solicitud de nuevo emparejamiento, pérdida o duplicación de identidades, desaparición de cámaras/HKSV, tormenta mDNS/multicast o fuga sostenida de RAM/CPU.
 
 ## 3. Procedimiento de migración (cuando se autorice)
 1. **Detener el add-on actual** en Home Assistant Supervisor y crear un respaldo completo (`/data`).
