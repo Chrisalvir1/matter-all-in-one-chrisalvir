@@ -26,11 +26,11 @@ jobs:
           LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
           NET="miao-standalone-${GITHUB_RUN_ID}"
           trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
-          cp matter-all-in-one-addon/experiments/native/standalone-{host,migration,host.test}.mjs "$LAB/"
+          cp matter-all-in-one-addon/experiments/native/standalone-{host,migration,host.test,storage-audit,storage-audit.test}.mjs "$LAB/"
           cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
           printf '%s\n' '{"name":"miao-standalone-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1","matterbridge":"3.11.6","@miao/native-endpoints":"file:./compat"},"overrides":{"ws":"8.23.1","werift":"0.29.3"}}' > "$LAB/package.json"
           printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
           docker build -t miao-standalone:ci "$LAB"
           docker network create --internal --ipv6 "$NET"
-          docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 miao-standalone:ci sh -ec 'node --test standalone-host.test.mjs && node standalone-migration.mjs legacy && mv node_modules/matterbridge /tmp/legacy-matterbridge && mv node_modules/@matterbridge /tmp/legacy-scope && node standalone-migration.mjs native && mv /tmp/legacy-matterbridge node_modules/matterbridge && mv /tmp/legacy-scope node_modules/@matterbridge && node standalone-migration.mjs rollback' | tee "$LAB/results.log"
+          docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 miao-standalone:ci sh -ec 'node --test standalone-host.test.mjs standalone-storage-audit.test.mjs && node standalone-migration.mjs legacy && mv node_modules/matterbridge /tmp/legacy-matterbridge && mv node_modules/@matterbridge /tmp/legacy-scope && node standalone-migration.mjs native && mv /tmp/legacy-matterbridge node_modules/matterbridge && mv /tmp/legacy-scope node_modules/@matterbridge && node standalone-migration.mjs rollback' | tee "$LAB/results.log"
           for phase in LEGACY NATIVE ROLLBACK; do grep -q "^STANDALONE_${phase}_OK$" "$LAB/results.log"; done
