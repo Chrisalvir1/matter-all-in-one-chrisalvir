@@ -9,6 +9,7 @@ Logger.level=LogLevel.ERROR;
 const storage=realpathSync(process.env.MATTER_STORAGE_PATH??"");
 assert.ok(storage.startsWith("/tmp/miao-native-"));assert.equal(process.env.MATTER_PATH_ROOT,storage);assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
 const phase=process.argv[2],snapshot=join(storage,"standalone-contract.json");
+console.log("STANDALONE_PHASE_BEGIN",phase);
 assert.ok(["legacy","native","rollback"].includes(phase));assert.equal(existsSync(snapshot),phase!=="legacy");
 const previous=phase==="legacy"?null:JSON.parse(readFileSync(snapshot,"utf8"));
 const plans=[{storeId:"LabSwitchOne",deviceName:"Lab Switch One",endpointId:"lab_switch_one",uniqueId:"lab-switch-one",serialNumber:"lab-switch-one",port:5551,discriminator:2576,number:1},{storeId:"LabSwitchTwo",deviceName:"Lab Switch Two",endpointId:"lab_switch_two",uniqueId:"lab-switch-two",serialNumber:"lab-switch-two",port:5552,discriminator:2848,number:1}];
@@ -56,7 +57,9 @@ try{
    let peer=controller.peers.get(id);
    if(phase==="legacy"){console.log("Commissioning synthetic node "+(i+1));assert.equal(peer,undefined);peer=await controller.peers.commission({id,passcode:20202021,discriminator:plans[i].discriminator});}
    else assert.ok(peer,"Existing peer required; no re-pairing");
+   console.log("STANDALONE_PEER_START",phase,i+1);
    await peer.start();
+   console.log("STANDALONE_PEER_READY",phase,i+1);
    const remote=peer.parts.get(ep.number);assert.ok(remote);
    await remote.commandsOf(OnOffClient).on();assert.equal(ep.state.onOff.onOff,true);
    await remote.commandsOf(OnOffClient).off();assert.equal(ep.state.onOff.onOff,false);
@@ -67,4 +70,12 @@ try{
  if(previous)assert.deepEqual(identities,previous);
  else writeFileSync(snapshot,JSON.stringify(identities));
  console.log("STANDALONE_"+phase.toUpperCase()+"_OK");
-}finally{try{await controller?.close();}finally{if(host)await host.close();else await Promise.all(servers.map(n=>n.close()));}}
+}finally{
+ console.log("STANDALONE_CLOSING_CONTROLLER",phase);
+ try{await controller?.close();}
+ finally{
+  console.log("STANDALONE_CLOSING_SERVERS",phase);
+  if(host)await host.close();else for(const n of [...servers].reverse())await n.close();
+ }
+ console.log("STANDALONE_CLOSED",phase);
+}

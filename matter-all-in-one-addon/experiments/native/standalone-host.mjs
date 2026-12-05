@@ -106,8 +106,13 @@ export class StandaloneHost {
   }
   close(){return this.#closing??=this.#serialize(async()=>{
     this.#state="closing";
-    const results=await Promise.allSettled([...this.#nodes.values()].map(({node})=>node.close()));
-    if(results.some(r=>r.status==="rejected")){this.#state="failed";throw Error("Node close failed; exclusive lease retained");}
+    const errors=[];
+    // Nodes share network and environment services. Close serially so one
+    // close cannot race another node's teardown. Never release lease on error.
+    for(const {node} of [...this.#nodes.values()].reverse()){
+      try{await node.close();}catch(error){errors.push(error);}
+    }
+    if(errors.length){this.#state="failed";throw new AggregateError(errors,"Node close failed; exclusive lease retained");}
     await this.#lease.close();await unlink(join(this.#root,".standalone-host.lock"));this.#state="closed";
   });}
 }
