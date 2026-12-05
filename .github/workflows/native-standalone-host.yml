@@ -57,6 +57,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '26.14.0'
+      - name: Native lease recovery and proxy lifecycle
+        run: node --test matter-all-in-one-addon/experiments/native/native-lease.test.mjs matter-all-in-one-addon/experiments/native/native-services.test.mjs
       - name: Build guarded native candidate without Matterbridge runtime
         working-directory: matter-all-in-one-addon
         run: |

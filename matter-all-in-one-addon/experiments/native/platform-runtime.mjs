@@ -7,6 +7,7 @@ import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {ServerNode,VendorId} from "@matter/main";
+import {acquireNativeLease} from "./native-lease.mjs";
 import {handleRuntimeApi} from "./runtime-api.mjs";
 const fabrics=node=>Object.values(node?.state?.commissioning?.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
 export const nodeIdentity=(node,ep)=>({storeId:node.id,endpointId:ep.id,number:ep.number,uniqueId:node.state.basicInformation.uniqueId,serialNumber:node.state.basicInformation.serialNumber,nodeLabel:node.state.basicInformation.nodeLabel,fabrics:fabrics(node)});
@@ -34,7 +35,7 @@ export class PlatformRuntime {
    assert.ok(Number.isInteger(p.discriminator)&&p.discriminator>=0&&p.discriminator<=4095);
    }
    assert.ok(typeof token==="string"&&token.length>=32);
-   const lease=await open(join(root,".miao-platform-runtime.lock"),"wx",0o600);
+   const lease=await acquireNativeLease(join(root,".miao-platform-runtime.lock"));
    try{
      const manifest=join(root,"native-topology.json");
      const savedTopology=await readFile(manifest,"utf8").catch(e=>{if(e.code==="ENOENT")return undefined;throw e;});
@@ -66,7 +67,7 @@ export class PlatformRuntime {
      if(p.transaction==="deactivating"){p.active=false;p.transaction="inactive";}
      }
      return new PlatformRuntime(root,lease,structuredClone(plans),token);
-   }catch(e){await lease.close();await unlink(join(root,".miao-platform-runtime.lock"));throw e;}
+   }catch(e){await lease.close();throw e;}
  }
  async #persist(){
    const path=join(this.#root,"native-topology.json");
@@ -126,8 +127,20 @@ export class PlatformRuntime {
  registerEndpoint(ep){return this.#serialize(async()=>{
    let createdNode;
    let plan;
+   let verifiedIdentity=false;
    try{
    assert.ok(["starting","running"].includes(this.#state),"Host is not accepting devices");
+   assert.equal(ep.mode,"server");
+   assert.ok(typeof ep.uniqueId==="string"&&ep.uniqueId.length>0);
+   assert.ok(typeof ep.serialNumber==="string"&&ep.serialNumber.length>0);
+   assert.ok(typeof ep.deviceName==="string"&&ep.deviceName.length>0);
+   assert.ok(!this.#nodes.has(ep.id),"Duplicate registration");
+   for(const other of this.#plans.values()){
+     if(other.endpointId===ep.id)continue;
+     const identity=other.previous||other.reservedIdentity;
+     assert.ok(!identity||identity.uniqueId!==ep.uniqueId,"Reserved identity conflict");
+     assert.ok(!identity||identity.serialNumber!==ep.serialNumber,"Reserved serial conflict");
+   }
    let p=this.#plans.get(ep.id);
    if(!p){
      assert.equal(this.#state,"running","Unplanned startup identity");
@@ -175,6 +188,7 @@ export class PlatformRuntime {
    this.#nodes.set(ep.id,{node,endpoint:ep});
    await node.add(ep);
    if(p.previous)assert.deepEqual(nodeIdentity(node,ep),p.previous,"Stored identity mismatch; no start");
+   verifiedIdentity=true;
    ep.serverNode=node;
    p.previous=nodeIdentity(node,ep);
    await this.#persist();
@@ -189,7 +203,7 @@ export class PlatformRuntime {
    }catch(error){
      const owned=this.#nodes.get(ep.id);
      if(createdNode){
-       if(plan){plan.previous=nodeIdentity(createdNode,ep);plan.active=false;plan.transaction="inactive";}
+       if(plan&&verifiedIdentity){if(!plan.previous)plan.previous=nodeIdentity(createdNode,ep);plan.active=false;plan.transaction="inactive";}
        await createdNode.close();
        if(owned?.node===createdNode)this.#nodes.delete(ep.id);
        try{await this.#persist();}catch(persistenceError){
@@ -247,6 +261,6 @@ export class PlatformRuntime {
    try{await this.#platform?.onShutdown("native synthetic lifecycle");}catch(e){errors.push(e);}
    for(const {node} of [...this.#nodes.values()].reverse())try{await node.close();}catch(e){errors.push(e);}
    if(errors.length){this.#state="failed";throw new AggregateError(errors,"Runtime shutdown incomplete; lease retained");}
-   await this.#lease.close();await unlink(join(this.#root,".miao-platform-runtime.lock"));this.#state="closed";
+   await this.#lease.close();this.#state="closed";
  });}
 }

@@ -47,7 +47,13 @@ async function main() {
     try {
       if (services) proxy = await services.startProxy();
       console.log("MIAO_NATIVE_LAB_READY");
-      await stopping;
+      if (proxy) {
+        const reason = await Promise.race([
+          stopping.then(() => "signal"),
+          proxy.exited.then(() => "proxy-exit"),
+        ]);
+        if (reason === "proxy-exit") throw Error("Ingress proxy terminated unexpectedly");
+      } else await stopping;
     } finally {
       try { await proxy?.close(); } finally { await runtime.close(); }
     }

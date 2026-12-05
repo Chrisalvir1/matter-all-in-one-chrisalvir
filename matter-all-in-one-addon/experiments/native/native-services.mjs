@@ -2,8 +2,45 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { networkInterfaces } from "node:os";
+import { setTimeout as sleep } from "node:timers/promises";
+
+export async function configureNativeNetwork(interfaceName) {
+  if (!interfaceName) return;
+  const addresses = networkInterfaces()[interfaceName];
+  assert.ok(addresses?.some(address => address.family === "IPv6"), "Selected Matter interface has no IPv6 address");
+  const { Environment, VariableService } = await import("@matter/general");
+  Environment.default.get(VariableService).set("mdns.networkInterface", interfaceName);
+  Environment.default.get(VariableService).set("mdns.ipv4", true);
+}
+export async function startIngressProxy({ script = "dist/proxy.js", url = "http://127.0.0.1:8283/api/custom/status" } = {}) {
+  const proxy = spawn(process.execPath, [script], { stdio: "inherit" });
+  const exited = new Promise(resolve => proxy.once("exit", (code, signal) => resolve({code, signal})));
+  let spawnError;
+  proxy.once("error", error => { spawnError = error; });
+  const close = async () => {
+    if (spawnError || proxy.exitCode !== null || proxy.signalCode !== null) return;
+    proxy.kill("SIGTERM");
+    await exited;
+  };
+  try {
+    const deadline = performance.now() + 5000;
+    while (true) {
+      if (spawnError) throw spawnError;
+      assert.ok(proxy.exitCode === null && proxy.signalCode === null, "Ingress proxy exited before readiness");
+      try {
+        const response = await fetch(url, {signal: AbortSignal.timeout(250)});
+        await response.arrayBuffer();
+        if (response.ok) return {proxy, exited, close};
+      } catch {}
+      assert.ok(performance.now() < deadline, "Ingress proxy did not reach the API");
+      await sleep(50);
+    }
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
 
 export async function prepareNativeServices({ optionsPath = "/data/options.json", lab = false } = {}) {
   assert.equal(lab, true, "Production compatibility approval required");
@@ -33,6 +70,7 @@ export async function prepareNativeServices({ optionsPath = "/data/options.json"
   if (options.mdnsinterface) {
     assert.ok(Object.hasOwn(networkInterfaces(), options.mdnsinterface), "Unknown mDNS interface");
     process.env.MATTER_AIO_MDNS_IFACE = options.mdnsinterface;
+    await configureNativeNetwork(options.mdnsinterface);
   }
   const { recoverMatterReset } = await import("./dist/utils/matter-reset-storage.js");
   await recoverMatterReset("/data");
@@ -45,18 +83,6 @@ export async function prepareNativeServices({ optionsPath = "/data/options.json"
       token,
       groupByDeviceId: options.group_by_device_id ?? true,
     },
-    async startProxy() {
-      const proxy = spawn(process.execPath, ["dist/proxy.js"], { stdio: "inherit" });
-      await once(proxy, "spawn");
-      return {
-        proxy,
-        async close() {
-          if (proxy.exitCode !== null || proxy.signalCode !== null) return;
-          const exited = once(proxy, "exit");
-          proxy.kill("SIGTERM");
-          await exited;
-        },
-      };
-    },
+    startProxy: () => startIngressProxy(),
   };
 }

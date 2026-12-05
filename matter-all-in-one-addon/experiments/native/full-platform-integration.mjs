@@ -30,16 +30,18 @@ const {ServerNode,VendorId,Logger,LogLevel}=await import("@matter/main");
 const {OnOffClient}=await import("@matter/main/behaviors/on-off");
 const {nodeIdentity}=await import("./platform-runtime.mjs");
 Logger.level=LogLevel.ERROR;
-const entityId="switch.synthetic_lab",token="synthetic-ha-token-only";
+const entityId="switch.synthetic_lab",addedId="switch.synthetic_added",token="synthetic-ha-token-only";
 const state=value=>({entity_id:entityId,state:value,attributes:{friendly_name:"Lab Switch"},last_changed:new Date().toISOString(),last_updated:new Date().toISOString(),context:{id:"synthetic",parent_id:null,user_id:null}});
-let current=state("off"),clientSocket,subscription,server,controller,platform;
+let current=state("off"),added={...state("off"),entity_id:addedId,attributes:{friendly_name:"Lab Added"}},clientSocket,subscription,server,controller,platform;
 const calls=[];
 const ws=new WebSocketServer({host:"127.0.0.1",port:0});
 await once(ws,"listening");
-function publish(value){
- const old=current;current=state(value);
+function publish(value,id=entityId){
+ const old=id===entityId?current:added;
+ const next={...state(value),entity_id:id,attributes:{friendly_name:id===entityId?"Lab Switch":"Lab Added"}};
+ if(id===entityId)current=next;else added=next;
  assert.ok(clientSocket&&subscription);
- clientSocket.send(JSON.stringify({id:subscription,type:"event",event:{event_type:"state_changed",data:{entity_id:entityId,old_state:old,new_state:current},origin:"LOCAL",time_fired:new Date().toISOString(),context:current.context}}));
+ clientSocket.send(JSON.stringify({id:subscription,type:"event",event:{event_type:"state_changed",data:{entity_id:id,old_state:old,new_state:next},origin:"LOCAL",time_fired:new Date().toISOString(),context:current.context}}));
 }
 ws.on("connection",socket=>{
  let authorized=false;
@@ -56,16 +58,16 @@ ws.on("connection",socket=>{
    case "get_config":result({state:"RUNNING"});break;
    case "get_services":result({switch:{turn_on:{},turn_off:{}}});break;
    case "config/device_registry/list":result([{id:"lab-device",manufacturer:"MIAO Lab",model:"Lab Switch",serial_number:"lab-serial"}]);break;
-   case "config/entity_registry/list":result([{id:"lab-entity",entity_id:entityId,device_id:"lab-device",platform:"synthetic"}]);break;
-   case "get_states":result([current]);break;
+   case "config/entity_registry/list":result([{id:"lab-entity",entity_id:entityId,device_id:"lab-device",platform:"synthetic"},{id:"lab-added-entity",entity_id:addedId,device_id:"lab-added-device",platform:"synthetic"}]);break;
+   case "get_states":result([current,added]);break;
    case "config/area_registry/list":case "config/label_registry/list":result([]);break;
    case "subscribe_events":if(msg.event_type==="state_changed")subscription=msg.id;result(null);break;
    case "ping":socket.send(JSON.stringify({id:msg.id,type:"pong"}));break;
    case "call_service":
-    if(msg.domain!=="switch"||msg.target?.entity_id!==entityId||!["turn_on","turn_off"].includes(msg.service)){
+    if(msg.domain!=="switch"||![entityId,addedId].includes(msg.target?.entity_id)||!["turn_on","turn_off"].includes(msg.service)){
      socket.send(JSON.stringify({id:msg.id,type:"result",success:false,error:{code:"invalid",message:"fixture only"}}));break;
     }
-    calls.push(msg.service);result({context:current.context,response:null});publish(msg.service==="turn_on"?"on":"off");break;
+    calls.push(msg.service);result({context:current.context,response:null});publish(msg.service==="turn_on"?"on":"off",msg.target.entity_id);break;
    default:socket.send(JSON.stringify({id:msg.id,type:"result",success:false,error:{code:"unsupported",message:"fixture only"}}));
   }
  });
@@ -122,17 +124,36 @@ try{
  await assert.rejects(runtime.registerEndpoint(registered),/Duplicate registration/);
  assert.equal(server.lifecycle.isOnline,true);
  if(!previous){
-   const {NativeEndpoint,onOffLight}=await import("@miao/native-endpoints");
-   const added=new NativeEndpoint(onOffLight,{id:"switch_unplanned",mode:"server"});
-   added.createDefaultBasicInformationClusterServer("Lab Added","lab-added",0xfff1,"MIAO lab",0x8000,"Lab Added");
-   added.createDefaultOnOffClusterServer(false);added.addRequiredClusterServers();
-   await runtime.registerEndpoint(added);
-   assert.equal(added.serverNode.lifecycle.isOnline,true);
-   runtime.authorizeRemoval(added);await runtime.unregisterEndpoint(added);
+   const admin={"x-matter-aio-token":process.env.MATTER_AIO_ADMIN_TOKEN};
+   const inventory=await get("/api/custom/devices");
+   const unexported=inventory.body.find(device=>device.entityId===addedId);
+   assert.ok(unexported);
+   assert.equal(unexported.exported,false);
+   const addedResponse=await get("/api/custom/register/"+addedId,{method:"POST",headers:admin});
+   assert.equal(addedResponse.body.success,true,JSON.stringify(addedResponse.body));
+   const addedEndpoint=platform.getDevices().find(endpoint=>endpoint.id==="switch_synthetic_added");
+   assert.ok(addedEndpoint?.serverNode.lifecycle.isOnline);
+   const exported=(await get("/api/custom/devices")).body.find(device=>device.entityId===addedId);
+   assert.equal(exported.exported,true);
+   const identity=nodeIdentity(addedEndpoint.serverNode,addedEndpoint);
+   const removed=await get("/api/custom/unregister/"+addedId,{method:"POST",headers:admin});
+   assert.equal(removed.body.success,true,JSON.stringify(removed.body));
    const saved=JSON.parse(readFileSync(join(root,"native-topology.json"),"utf8"));
-   assert.equal(saved.plans.find(p=>p.endpointId==="switch_unplanned").active,false);
-   console.log("MIAO_UNPLANNED_PERSISTED_OK");
+   const reserved=saved.plans.find(plan=>plan.endpointId==="switch_synthetic_added");
+   assert.equal(reserved.active,false);
+   assert.deepEqual(reserved.previous,identity);
+   const { NativeEndpoint, onOffLight } = await import("@miao/native-endpoints");
+   const duplicate = new NativeEndpoint(onOffLight,{id:"switch_duplicate",mode:"server"});
+   duplicate.createDefaultBasicInformationClusterServer("Lab Duplicate",identity.serialNumber,0xfff1,"MIAO lab",0x8000,"Lab Duplicate");
+   duplicate.createDefaultOnOffClusterServer(false);duplicate.addRequiredClusterServers();
+   const beforeDuplicate=readFileSync(join(root,"native-topology.json"),"utf8");
+   await assert.rejects(runtime.registerEndpoint(duplicate),/identity|serial/i);
+   assert.equal(readFileSync(join(root,"native-topology.json"),"utf8"),beforeDuplicate);
+
+   assert.equal((await get("/api/custom/devices")).body.find(device=>device.entityId===addedId).exported,false);
+   console.log("MIAO_UNPLANNED_API_HA_INVENTORY_OK");
  }
+
  const before=nodeIdentity(server,registered);
  await assert.rejects(runtime.unregisterEndpoint(registered),/Explicit removal authorization/);
  assert.equal(server.lifecycle.isOnline,true);
@@ -185,7 +206,9 @@ try{
    assert.equal(signal,null);
    assert.equal(status,0);
   }
-  assert.equal(existsSync(join(root,".miao-platform-runtime.lock")),false);
+  const { acquireNativeLease } = await import("./native-lease.mjs");
+  const releasedLease = await acquireNativeLease(join(root,".miao-platform-runtime.lock"));
+  await releasedLease.close();
   console.log("MIAO_NATIVE_EXECUTABLE_RESTORE_OK");
  }
  console.log("MIAO_FULL_PLATFORM_"+phase.toUpperCase()+"_OK");
