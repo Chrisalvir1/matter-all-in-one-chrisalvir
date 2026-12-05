@@ -26,19 +26,30 @@ async function main() {
   const configPath = await realpath(process.argv[2]);
   assert.ok(configPath.startsWith("/tmp/miao-native-"));
   const config = JSON.parse(await readFile(configPath, "utf8"));
+  let services, proxy;
+  if (config.optionsPath) {
+    const { prepareNativeServices } = await import("./native-services.mjs");
+    services = await prepareNativeServices({ optionsPath: config.optionsPath, lab: true });
+    config.platformConfig = services.platformConfig;
+  }
   let shutdown;
   const stopping = new Promise(resolve => { shutdown = resolve; });
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
   try {
     const { runtime } = await startNativeLab(config, {
-      info() {}, debug() {}, notice() {}, warn() {}, error() {},
+      info: console.info.bind(console),
+      debug: console.debug.bind(console),
+      notice: console.info.bind(console),
+      warn: console.warn.bind(console),
+      error: console.error.bind(console),
     });
     try {
+      if (services) proxy = await services.startProxy();
       console.log("MIAO_NATIVE_LAB_READY");
       await stopping;
     } finally {
-      await runtime.close();
+      try { await proxy?.close(); } finally { await runtime.close(); }
     }
   } finally {
     process.removeListener("SIGINT", shutdown);
