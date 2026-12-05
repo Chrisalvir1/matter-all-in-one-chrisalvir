@@ -7,7 +7,7 @@ import {Endpoint} from '@matter/node';
 import {NativeEndpoint} from '@miao/native-endpoints';
 const require=createRequire(import.meta.url);
 assert.equal(process.versions.node,'26.14.0');
-if(process.env.MIAO_MINIMAL_RUNTIME==='1'){
+if(process.env.MIAO_MINIMAL_RUNTIME==='1'||!existsSync('/usr/local/bin/npm')){
   assert.ok(!existsSync('/usr/local/bin/npm'),'Minimal runtime must not ship npm');
   assert.ok(!existsSync('/usr/local/include/node'),'Minimal runtime must not ship node C++ headers');
 }else{

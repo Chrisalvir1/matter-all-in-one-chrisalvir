@@ -219,20 +219,29 @@ jobs:
   native-migration-and-faults:
     name: Native HA migration and transactional faults (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build native image from HEAD and run migration + fault tests
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - name: Assemble candidate, build native image from HEAD, and run migration + fault tests
+        working-directory: matter-all-in-one-addon
         run: |
           set -euo pipefail
-          cd matter-all-in-one-addon
-          docker build -f experiments/native/Dockerfile.native -t miao-native:ci .
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          node experiments/native/tools/assemble-candidate.mjs
+          (
+            cd ../.private-native/candidate
+            npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-fund --no-audit
+            docker build -t miao-native:ci .
+          )
           docker run --rm --entrypoint sh \
             --tmpfs /data:rw,nosuid,size=64m \
             -v "$PWD/experiments/native/ha-mqtt-identity-migration.mjs:/app/ha-mqtt-identity-migration.mjs:ro" \

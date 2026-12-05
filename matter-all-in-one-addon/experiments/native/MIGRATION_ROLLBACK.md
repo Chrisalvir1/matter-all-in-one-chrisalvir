@@ -34,3 +34,8 @@
 2. **Restaurar el respaldo exacto de `/data`** tomado en el paso 1 de la migración (garantiza que contadores/claves de sesión Matter y HAP coincidan exactamente con la versión anterior).
 3. **Reinstalar la imagen anterior fijada por digest** (`main` estable).
 4. **Arrancar y confirmar** en logs que los fabrics y accesorios HAP reconectan sin solicitar nuevo código de emparejamiento.
+
+## 5. Garantías verificadas en PR #45 (`7ede3a6`+)
+- **Identidad Matter inmutable (`MQTT-...`):** los accesorios históricos `mqtt.*` conservan su `entityId`, `uniqueId`, `endpoint.id`, `endpoint.number`, `serialNumber` (`MQTT-...`), `storeId`, `NodeIdentityStore` y `fabrics`; el nuevo `entity_id` de Home Assistant se enlaza únicamente como `controlEntityId` en `/data/ha-identity-bindings.json` y no puede exportarse como accesorio duplicado.
+- **Continuidad sin re-emparejar:** validado con controlador Matter real (`ServerNode` + `OnOffClient`) en `legacy -> migrate -> restart -> rollback` (`ha-mqtt-identity-migration.mjs`) y tras `SIGKILL` (`transactional-fault-injection.test.mjs`).
+- **Persistencia HAP/HKSV:** conservados `UUID`, MAC virtual, PIN, Setup ID, `AID`/`IID`, `AccessoryInfo`, `IdentifierCache`, claves y emparejamientos en `/data/hap-persist` y `/data/homekit-cameras.json` (`hap-camera-persistence.mjs` y `hap-storage-regression.mjs`). La retención remota de grabaciones HKSV en iCloud requiere validación física con Apple Home Hub.

@@ -1,20 +1,24 @@
 # Experimental compilation/import image. Native application host is not production-approved.
 ARG BUILD_FROM=node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
+ARG ALPINE_BASE=alpine:3.24
 FROM ${BUILD_FROM} AS builder
 RUN npm install --global npm@12.2.3 --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY vendor/ ./vendor/
 COPY experiments/native/compat/ ./experiments/native/compat/
-RUN npm ci --legacy-peer-deps --no-fund --no-audit
+RUN npm ci --legacy-peer-deps --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
 COPY tsconfig*.json vite.config.ts ./
 COPY scripts/ ./scripts/
 COPY src/ ./src/
 RUN npm run build
 
-FROM ${BUILD_FROM} AS runtime
-LABEL io.miao.experimental="native-compilation-import-only" org.opencontainers.image.licenses="Apache-2.0"
-RUN set -eu; apk add --no-cache curl ffmpeg; ARCH=$(uname -m); \
+RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit --cache /tmp/miao-npm-cache \
+ && rm -rf /tmp/miao-npm-cache /root/.npm \
+ && find /app/node_modules -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" -o -name "*.ts" -o -name "*.md" \) ! -iname "LICENSE*" -delete \
+ && find /app/node_modules -type d \( -name "test" -o -name "tests" -o -name "__tests__" -o -name "docs" \) -prune -exec rm -rf {} +
+
+RUN set -eu; apk add --no-cache curl jq; ARCH=$(uname -m); \
      case "${ARCH}" in \
        x86_64) FFMPEG_ASSET=ffmpeg-alpine-x86_64.tar.gz; FFMPEG_SHA256=b29b9d64111410a322e5e5558d1c4f968864ca44630329dc6cd31295997999a3 ;; \
        aarch64) FFMPEG_ASSET=ffmpeg-alpine-aarch64.tar.gz; FFMPEG_SHA256=3ed1724533921b6b54d1fd35802af62abd29e8672e0afb94bb2f8c18158323a3 ;; \
@@ -24,18 +28,20 @@ RUN set -eu; apk add --no-cache curl ffmpeg; ARCH=$(uname -m); \
      curl -fL --retry 3 "https://github.com/homebridge/ffmpeg-for-homebridge/releases/download/v2.2.2/${FFMPEG_ASSET}" -o /tmp/ffmpeg-homebridge.tar.gz; \
      echo "${FFMPEG_SHA256}  /tmp/ffmpeg-homebridge.tar.gz" | sha256sum -c -; \
      tar xzf /tmp/ffmpeg-homebridge.tar.gz -C / --no-same-owner; \
-     rm -f /tmp/ffmpeg-homebridge.tar.gz; chmod 0755 /usr/local/bin/ffmpeg
+     rm -f /tmp/ffmpeg-homebridge.tar.gz; chmod 0755 /usr/local/bin/ffmpeg; \
+     jq 'del(.devDependencies, .peerDependencies)' package.json > package.json.tmp && mv package.json.tmp package.json
 
+FROM ${ALPINE_BASE} AS runtime
+LABEL io.miao.experimental="native-compilation-import-only" org.opencontainers.image.licenses="Apache-2.0"
+RUN addgroup -g 1000 node && adduser -u 1000 -G node -s /bin/sh -D node \
+ && apk add --no-cache libatomic libstdc++ ffmpeg util-linux
+COPY --from=builder /usr/local/bin/node /usr/local/bin/node
+COPY --from=builder /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
 WORKDIR /app
-COPY package.json package-lock.json ./
-COPY vendor/ ./vendor/
-COPY experiments/native/compat/ ./experiments/native/compat/
-RUN npm install --global npm@12.2.3 --no-fund --no-audit --cache /tmp/miao-npm-cache \
-  && npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit --cache /tmp/miao-npm-cache \
-  && rm -rf /tmp/miao-npm-cache /root/.npm \
-  && node -e 'const fs=require("fs"),p=JSON.parse(fs.readFileSync("package.json","utf8"));delete p.devDependencies;delete p.peerDependencies;fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");' \
-  && find /app/node_modules -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" -o -name "*.ts" -o -name "*.md" \) ! -iname "LICENSE*" -delete \
-  && find /app/node_modules -type d \( -name "test" -o -name "tests" -o -name "__tests__" -o -name "docs" \) -prune -exec rm -rf {} +
+COPY --from=builder /app/package.json /app/package-lock.json ./
+COPY --from=builder /app/vendor ./vendor
+COPY --from=builder /app/experiments/native/compat ./experiments/native/compat
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY experiments/native/verify-native-image.mjs experiments/native/native-entry-guard.mjs experiments/native/native-launch.mjs experiments/native/native-services.mjs experiments/native/native-network.mjs experiments/native/platform-runtime.mjs experiments/native/native-lease.mjs experiments/native/runtime-api.mjs experiments/native/runtime-diagnostics.mjs ./
 COPY scripts/verify-runtime.mjs ./scripts/verify-runtime.mjs
