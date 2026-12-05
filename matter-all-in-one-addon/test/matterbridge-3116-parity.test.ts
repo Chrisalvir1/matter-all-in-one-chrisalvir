@@ -5,24 +5,32 @@ import { ClosureEntity } from "../src/entities/closure.entity.js";
 
 describe("Matterbridge 3.11.6 parity on MIAO endpoints", () => {
   it("retains ExecuteIfOff and scene/timer behaviors in vendored native compat closure", () => {
-    const compatDir = path.resolve(
-      process.cwd(),
-      "experiments/native/compat/vendor/core/dist/behaviors",
-    );
+    const candidates = [
+      path.resolve(
+        process.cwd(),
+        "node_modules/@miao/native-endpoints/vendor/core/dist/behaviors",
+      ),
+      path.resolve(
+        process.cwd(),
+        "experiments/native/compat/vendor/core/dist/behaviors",
+      ),
+    ];
+    const compatDir = candidates.find((p) => fs.existsSync(p));
+    expect(compatDir).toBeDefined();
     const levelSrc = fs.readFileSync(
-      path.join(compatDir, "levelControlServer.js"),
+      path.join(compatDir!, "levelControlServer.js"),
       "utf8",
     );
     const colorSrc = fs.readFileSync(
-      path.join(compatDir, "colorControlServer.js"),
+      path.join(compatDir!, "colorControlServer.js"),
       "utf8",
     );
     const onOffSrc = fs.readFileSync(
-      path.join(compatDir, "onOffServer.js"),
+      path.join(compatDir!, "onOffServer.js"),
       "utf8",
     );
     const thermostatSrc = fs.readFileSync(
-      path.join(compatDir, "thermostatServer.js"),
+      path.join(compatDir!, "thermostatServer.js"),
       "utf8",
     );
     expect(levelSrc).toContain("executesIfOff");
