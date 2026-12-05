@@ -6837,8 +6837,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
       if (
         isMutation &&
-        adminToken &&
-        req.headers["x-matter-aio-token"] !== adminToken
+        (!adminToken ||
+          adminToken.length < 32 ||
+          req.headers["x-matter-aio-token"] !== adminToken)
       ) {
         res.writeHead(403, {
           "Content-Type": "application/json; charset=utf-8",

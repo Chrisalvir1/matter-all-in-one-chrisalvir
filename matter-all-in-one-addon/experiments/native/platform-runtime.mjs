@@ -2,7 +2,7 @@
  * This is NOT a production launcher. Explicit synthetic topology and private tmpfs required.
  */
 import assert from "node:assert/strict";
-import {open,realpath,lstat,unlink} from "node:fs/promises";
+import {open,realpath,lstat,unlink,readFile,rename} from "node:fs/promises";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -36,14 +36,48 @@ export class PlatformRuntime {
    assert.ok(typeof token==="string"&&token.length>=32);
    const lease=await open(join(root,".miao-platform-runtime.lock"),"wx",0o600);
    try{
+     const manifest=join(root,"native-topology.json");
+     const savedTopology=await readFile(manifest,"utf8").catch(e=>{if(e.code==="ENOENT")return undefined;throw e;});
+     if(savedTopology){
+       const saved=JSON.parse(savedTopology);
+       assert.equal(saved.version,1);
+       assert.ok(Array.isArray(saved.plans));
+       for(const requested of plans){
+         const existing=saved.plans.find(p=>p.endpointId===requested.endpointId);
+         assert.ok(existing,"Requested identity missing from persisted topology");
+         for(const key of ["name","storeId","port","discriminator"])assert.equal(existing[key],requested[key],"Persisted topology conflict");
+       }
+       plans=saved.plans;
+     }
+     assert.ok(plans.length>0&&plans.length<=128);
+     for(const key of ["endpointId","storeId","port","discriminator"])assert.equal(new Set(plans.map(p=>p[key])).size,plans.length);
      for(const p of plans){
+     assert.match(p.endpointId,/^[a-zA-Z0-9_-]+$/);
+     assert.match(p.storeId,/^[a-zA-Z0-9_-]+$/);
+     assert.equal(p.name.replace(/[ .]/g,""),p.storeId);
+     assert.ok(Number.isInteger(p.port)&&p.port>=1024&&p.port<=65535);
+     assert.ok(Number.isInteger(p.discriminator)&&p.discriminator>=0&&p.discriminator<=4095);
+     assert.ok(p.active===undefined||typeof p.active==="boolean");
      const saved=await lstat(join(root,p.storeId)).catch(e=>{if(e.code==="ENOENT")return undefined;throw e});
-     if(p.previous){assert.ok(saved?.isDirectory()&&!saved.isSymbolicLink(),"Missing safe saved node");assert.equal(p.previous.storeId,p.storeId);assert.ok(p.previous.fabrics.length>0);}
+     if(p.previous){assert.ok(saved?.isDirectory()&&!saved.isSymbolicLink(),"Missing safe saved node");assert.equal(p.previous.storeId,p.storeId);assert.ok(Array.isArray(p.previous.fabrics));}
      else assert.equal(saved,undefined,"Initial startup refuses existing identity");
      }
      return new PlatformRuntime(root,lease,structuredClone(plans),token);
    }catch(e){await lease.close();await unlink(join(root,".miao-platform-runtime.lock"));throw e;}
  }
+ async #persist(){
+   const path=join(this.#root,"native-topology.json");
+   const temporary=path+".pending";
+   const file=await open(temporary,"w",0o600);
+   try{
+     await file.writeFile(JSON.stringify({version:1,plans:[...this.#plans.values()]}));
+     await file.sync();
+   }finally{await file.close();}
+   await rename(temporary,path);
+   const directory=await open(this.#root,"r");
+   try{await directory.sync();}finally{await directory.close();}
+ }
+ #activePlans(){return [...this.#plans.values()].filter(p=>p.active!==false);}
  #serialize(fn){const result=this.#queue.then(fn);this.#queue=result.catch(()=>{});return result;}
  async start(Platform,log,config){
    assert.equal(this.#state,"prepared");
@@ -54,7 +88,7 @@ export class PlatformRuntime {
      await this.#platform.onStart("native synthetic lifecycle");
      for(let i=0;i<300;i++){
        assert.equal(this.#state,"starting","Registration failed before publication");
-       if(this.#platform.inventoryReady===true&&this.#nodes.size===this.#plans.size){
+       if(this.#platform.inventoryReady===true&&this.#nodes.size===this.#activePlans().length){
          assert.ok([...this.#nodes.values()].every(x=>!x.node.lifecycle.isOnline),"Node published before topology barrier");
          await this.#serialize(async()=>{
            for(const {node} of this.#nodes.values()){
@@ -87,6 +121,7 @@ export class PlatformRuntime {
  }
  get publicationCount(){return this.#publicationCount;}
  registerEndpoint(ep){return this.#serialize(async()=>{
+   let createdNode;
    try{
    assert.ok(["starting","running"].includes(this.#state),"Host is not accepting devices");
    const p=this.#plans.get(ep.id);assert.ok(p&&ep.mode==="server"&&ep.deviceName===p.name,"Unexpected endpoint");
@@ -96,19 +131,23 @@ export class PlatformRuntime {
    const node=await ServerNode.create({id:p.storeId,network:{port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
      productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
      basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId}});
+   createdNode=node;
    this.#nodes.set(ep.id,{node,endpoint:ep});
    await node.add(ep);
    if(p.previous)assert.deepEqual(nodeIdentity(node,ep),p.previous,"Stored identity mismatch; no start");
    ep.serverNode=node;
+   p.active=true;
    if(this.#state==="running"){
      await node.start();
      this.#publicationCount++;
    }
+   p.previous=nodeIdentity(node,ep);
+   await this.#persist();
    }catch(error){
      const owned=this.#nodes.get(ep.id);
-     if(owned){
-       await owned.node.close();
-       this.#nodes.delete(ep.id);
+     if(createdNode){
+       await createdNode.close();
+       if(owned?.node===createdNode)this.#nodes.delete(ep.id);
      }
      if(this.#state==="starting"&&!this.#closing)this.#state="failed";
      throw error;
@@ -129,6 +168,8 @@ export class PlatformRuntime {
    await owned.node.close();
    const plan=this.#plans.get(endpoint.id);
    plan.previous=identity;
+   plan.active=false;
+   await this.#persist();
    this.#nodes.delete(endpoint.id);
  });}
  status(){
@@ -142,6 +183,10 @@ export class PlatformRuntime {
    this.#state="closing";
    return this.#closing=this.#serialize(async()=>{
    const errors=[];
+   try{
+     for(const [id,{node,endpoint}] of this.#nodes)this.#plans.get(id).previous=nodeIdentity(node,endpoint);
+     await this.#persist();
+   }catch(e){errors.push(e);}
    try{await this.#platform?.onShutdown("native synthetic lifecycle");}catch(e){errors.push(e);}
    for(const {node} of [...this.#nodes.values()].reverse())try{await node.close();}catch(e){errors.push(e);}
    if(errors.length){this.#state="failed";throw new AggregateError(errors,"Runtime shutdown incomplete; lease retained");}

@@ -119,6 +119,8 @@ try{
  const diag=await get("/api/v1/diagnostics",{headers});assert.equal(diag.status,200);assert.equal(diag.body.status.endpointCount,1);assert.ok(diag.body.metrics.rssBytes>0);assert.deepEqual(diag.body.issues,[]);
  const rejected=await get("/api/custom/factoryreset",{method:"POST",headers});assert.equal(rejected.status,403);
  const mutation=await get("/api/v1/runtime/status",{method:"POST",headers});assert.equal(mutation.status,405);
+ await assert.rejects(runtime.registerEndpoint(registered),/Duplicate registration/);
+ assert.equal(server.lifecycle.isOnline,true);
  const before=nodeIdentity(server,registered);
  await assert.rejects(runtime.unregisterEndpoint(registered),/Explicit removal authorization/);
  assert.equal(server.lifecycle.isOnline,true);
@@ -131,6 +133,11 @@ try{
  registered=platform.getDevices()[0];server=registered.serverNode;
  assert.deepEqual(nodeIdentity(server,registered),before);
  assert.equal(server.lifecycle.isOnline,true);
+ await remote.commandsOf(OnOffClient).on();
+ await until(()=>registered.state.onOff.onOff===true);
+ await remote.commandsOf(OnOffClient).off();
+ await until(()=>registered.state.onOff.onOff===false);
+ assert.deepEqual(calls,["turn_on","turn_off","turn_on","turn_off"]);
  console.log("MIAO_DYNAMIC_REMOVE_RESTORE_OK");
  const actual=nodeIdentity(server,registered);assert.equal(actual.fabrics.length,1);
  if(previous)assert.deepEqual(actual,previous);else writeFileSync(snapshot,JSON.stringify(actual),{mode:0o600,flag:"wx"});
