@@ -8,7 +8,7 @@ import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {ServerNode,VendorId} from "@matter/main";
 import {handleRuntimeApi} from "./runtime-api.mjs";
-const fabrics=node=>Object.values(node?.state.commissioning.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
+const fabrics=node=>Object.values(node?.state?.commissioning?.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
 export const nodeIdentity=(node,ep)=>({storeId:node.id,endpointId:ep.id,number:ep.number,uniqueId:node.state.basicInformation.uniqueId,serialNumber:node.state.basicInformation.serialNumber,nodeLabel:node.state.basicInformation.nodeLabel,fabrics:fabrics(node)});
 export class PlatformRuntime {
  #root;#lease;#plans;#nodes=new Map();#platform;#state="prepared";#queue=Promise.resolve();#closing;#token;#publicationCount=0;
@@ -89,6 +89,7 @@ export class PlatformRuntime {
  });}
  unregisterEndpoint(){return Promise.reject(Error("Removal forbidden in migration laboratory"));}
  status(){
+   if(this.#state==="closed")return {lifecycle:"closed",commissioned:false,fabricCount:0,endpointCount:0,expectedEndpointCount:this.#plans.size};
    const nodes=[...this.#nodes.values()];
    return {lifecycle:this.#state,commissioned:nodes.length>0&&nodes.every(x=>fabrics(x.node).length>0),fabricCount:nodes.reduce((n,x)=>n+fabrics(x.node).length,0),endpointCount:nodes.length,expectedEndpointCount:this.#plans.size};
  }

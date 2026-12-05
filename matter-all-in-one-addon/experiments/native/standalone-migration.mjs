@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {realpathSync,existsSync,readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
+import {setTimeout as sleep} from "node:timers/promises";
 import {Endpoint,ServerNode,Logger,LogLevel} from "@matter/main";
 import {OnOffClient} from "@matter/main/behaviors/on-off";
 import {StandaloneHost,labEnvironment,createStandaloneNode,standaloneIdentity} from "./standalone-host.mjs";
@@ -66,6 +67,12 @@ try{
    else assert.ok(peer,"Existing peer required; no re-pairing");
    console.log("STANDALONE_PEER_START",phase,i+1);
    await peer.start();
+   // start() schedules connection establishment; it does not guarantee a live CASE subscription.
+   // Do not retry commands, erase sessions, or hide the transport error.
+   const started=performance.now();
+   while(!peer.lifecycle.isConnected&&performance.now()-started<25000)await sleep(25);
+   assert.equal(peer.lifecycle.isConnected,true,"CASE subscription did not establish within 25 seconds");
+   console.log("STANDALONE_SUBSCRIPTION_READY",phase,i+1,Math.round(performance.now()-started));
    console.log("STANDALONE_PEER_READY",phase,i+1);
    const remote=peer.parts.get(ep.number);assert.ok(remote);
    console.log("STANDALONE_INVOKE_ON",phase,i+1);
