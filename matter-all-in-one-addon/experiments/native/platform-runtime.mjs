@@ -11,7 +11,7 @@ import {handleRuntimeApi} from "./runtime-api.mjs";
 const fabrics=node=>Object.values(node?.state.commissioning.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
 export const nodeIdentity=(node,ep)=>({storeId:node.id,endpointId:ep.id,number:ep.number,uniqueId:node.state.basicInformation.uniqueId,serialNumber:node.state.basicInformation.serialNumber,nodeLabel:node.state.basicInformation.nodeLabel,fabrics:fabrics(node)});
 export class PlatformRuntime {
- #root;#lease;#plans;#nodes=new Map();#platform;#state="prepared";#queue=Promise.resolve();#closing;#token;
+ #root;#lease;#plans;#nodes=new Map();#platform;#state="prepared";#queue=Promise.resolve();#closing;#token;#publicationCount=0;
  constructor(root,lease,plans,token){
    this.#root=root;this.#lease=lease;this.#plans=new Map(plans.map(p=>[p.endpointId,p]));this.#token=token;
    this.matterbridgeDirectory="/data/.matterbridge";this.matterbridgeVersion="3.11.6";this.bridgeMode="bridge";
@@ -53,9 +53,10 @@ export class PlatformRuntime {
      this.#platform=new Platform(this,log,config);
      await this.#platform.onStart("native synthetic lifecycle");
      for(let i=0;i<300;i++){
+       assert.equal(this.#state,"starting","Registration failed before publication");
        if(this.#platform.inventoryReady===true&&this.#nodes.size===this.#plans.size){
          assert.ok([...this.#nodes.values()].every(x=>!x.node.lifecycle.isOnline),"Node published before topology barrier");
-         for(const {node} of this.#nodes.values())await node.start();
+         for(const {node} of this.#nodes.values()){await node.start();this.#publicationCount++;}
          assert.ok([...this.#nodes.values()].every(x=>x.node.lifecycle.isOnline),"Incomplete publication");
          this.#state="running";return this.#platform;
        }
@@ -70,16 +71,19 @@ export class PlatformRuntime {
    assert.equal(this.#state,"running","Node start outside allowed lifecycle");
    return false;
  }
+ get publicationCount(){return this.#publicationCount;}
  registerEndpoint(ep){return this.#serialize(async()=>{
+   try{
    assert.equal(this.#state,"starting");
    const p=this.#plans.get(ep.id);assert.ok(p&&ep.mode==="server"&&ep.deviceName===p.name,"Unexpected endpoint");
    assert.ok(!this.#nodes.has(ep.id),"Duplicate registration");
+   assert.ok(![...this.#nodes.values()].some(x=>x.endpoint.uniqueId===ep.uniqueId),"Duplicate unique identity");
    if(p.previous){assert.equal(ep.uniqueId,p.previous.uniqueId);assert.equal(ep.serialNumber,p.previous.serialNumber);}
    const node=await ServerNode.create({id:p.storeId,network:{port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
      productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
      basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId}});
    this.#nodes.set(ep.id,{node,endpoint:ep});
-   try{await node.add(ep);
+   await node.add(ep);
    if(p.previous)assert.deepEqual(nodeIdentity(node,ep),p.previous,"Stored identity mismatch; no start");
    ep.serverNode=node;}catch(error){this.#state="failed";throw error;}
  });}
