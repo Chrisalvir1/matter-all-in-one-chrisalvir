@@ -1,5 +1,5 @@
 import mqtt from "mqtt";
-import { AnsiLogger } from "matterbridge/logger";
+import { AnsiLogger } from "node-ansi-logger";
 
 export interface MqttConfig {
   host?: string;

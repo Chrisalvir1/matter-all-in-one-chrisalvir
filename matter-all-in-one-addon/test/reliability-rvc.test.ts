@@ -7,7 +7,7 @@ import {
   createServerNode,
   flushServerNode,
   addDevice,
-} from "matterbridge/test-utils/vitest";
+} from "@matterbridge/test-utils/vitest";
 import { VacuumEntity } from "../src/entities/vacuum.entity.js";
 import { MatterDeviceTypes } from "../src/device-registry.js";
 it("inspect and initialize actual RVC implementation under strict validation", async () => {

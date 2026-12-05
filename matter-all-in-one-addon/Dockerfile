@@ -1,27 +1,19 @@
+# Experimental compilation/import image. Native application host is not production-approved.
 ARG BUILD_FROM=node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 FROM ${BUILD_FROM} AS builder
-
 RUN npm install --global npm@12.2.3 --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
-
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY vendor/ ./vendor/
+COPY experiments/native/compat/ ./experiments/native/compat/
 RUN npm ci --legacy-peer-deps --no-fund --no-audit
 COPY tsconfig*.json vite.config.ts ./
-COPY scripts/clean-dist.mjs ./scripts/clean-dist.mjs
+COPY scripts/ ./scripts/
 COPY src/ ./src/
 RUN npm run build
 
 FROM ${BUILD_FROM} AS runtime
-
-ARG BUILD_VERSION=dev
-ARG BUILD_ARCH=unknown
-LABEL io.hass.type="app" \
-  io.hass.version="${BUILD_VERSION}" \
-  io.hass.arch="${BUILD_ARCH}" \
-  org.opencontainers.image.source="https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir" \
-  org.opencontainers.image.licenses="Apache-2.0"
-
+LABEL io.miao.experimental="native-compilation-import-only" org.opencontainers.image.licenses="Apache-2.0"
 RUN set -eu; apk add --no-cache curl jq ffmpeg; ARCH=$(uname -m); \
      case "${ARCH}" in \
        x86_64) FFMPEG_ASSET=ffmpeg-alpine-x86_64.tar.gz; FFMPEG_SHA256=b29b9d64111410a322e5e5558d1c4f968864ca44630329dc6cd31295997999a3 ;; \
@@ -35,22 +27,14 @@ RUN set -eu; apk add --no-cache curl jq ffmpeg; ARCH=$(uname -m); \
      rm /tmp/ffmpeg-homebridge.tar.gz; chmod 0755 /usr/local/bin/ffmpeg
 
 RUN npm install --global npm@12.2.3 --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
-
 WORKDIR /app
-ENV PATH=/app/node_modules/.bin:$PATH
-COPY runtime-package.json ./package.json
-COPY runtime-package-lock.json ./package-lock.json
+COPY package.json package-lock.json ./
 COPY vendor/ ./vendor/
-RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit --cache /tmp/miao-npm-cache \
-  && node --input-type=module -e "const { DescriptorServer } = await import('matterbridge/matter/behaviors'); if (!DescriptorServer || !('BasicInformationServer' in await import('matterbridge/matter/behaviors'))) throw new Error('Matter behavior exports missing')" \
-  && rm -rf /tmp/miao-npm-cache
-RUN jq 'del(.devDependencies, .peerDependencies)' package.json > package.json.tmp \
-  && mv package.json.tmp package.json
-
-COPY scripts/verify-runtime.mjs ./scripts/verify-runtime.mjs
+COPY experiments/native/compat/ ./experiments/native/compat/
+RUN npm ci --omit=dev --legacy-peer-deps --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
+RUN jq 'del(.devDependencies, .peerDependencies)' package.json > package.json.tmp && mv package.json.tmp package.json
 COPY --from=builder /app/dist ./dist
-RUN node scripts/verify-runtime.mjs
+COPY experiments/native/verify-native-image.mjs experiments/native/native-entry-guard.mjs experiments/native/native-launch.mjs experiments/native/platform-runtime.mjs experiments/native/runtime-api.mjs experiments/native/runtime-diagnostics.mjs ./
+RUN node verify-native-image.mjs
 COPY run.sh /run.sh
-RUN chmod 0755 /run.sh
-
-CMD ["/run.sh"]
+ENTRYPOINT ["sh", "/run.sh"]

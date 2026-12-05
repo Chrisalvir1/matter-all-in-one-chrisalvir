@@ -2,7 +2,7 @@ import { sensorMeasurement } from "../utils/measurements.js";
 /**
  * Base entity class for exposing Home Assistant entities to Matter.
  */
-import { DeviceTypeDefinition, MatterbridgeEndpoint } from "matterbridge";
+import { DeviceTypeDefinition, MatterbridgeEndpoint } from "@miao/native-endpoints";
 import {
   OnOff,
   SmokeCoAlarm,
@@ -13,16 +13,16 @@ import {
   BooleanState,
   TemperatureMeasurement,
   RelativeHumidityMeasurement,
-} from "matterbridge/matter/clusters";
-import { ClusterId } from "matterbridge/matter/types";
+} from "@matter/types/clusters";
+import { ClusterId } from "@matter/types";
 import {
   MatterbridgeOnOffServer,
   MatterbridgeFanControlServer,
-} from "matterbridge/behaviors";
+} from "@miao/native-endpoints/behaviors";
 import {
   BasicInformationServer,
   BridgedDeviceBasicInformationServer,
-} from "matterbridge/matter/behaviors";
+} from "@matter/node/behaviors";
 import { HomeAssistantPlatform } from "../platform.js";
 import { HassState, isUnavailable } from "../utils/ha-state.js";
 import {

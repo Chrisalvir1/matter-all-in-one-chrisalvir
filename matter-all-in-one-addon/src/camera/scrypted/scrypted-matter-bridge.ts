@@ -1,4 +1,4 @@
-import { MatterbridgeEndpoint } from "matterbridge";
+import { MatterbridgeEndpoint } from "@miao/native-endpoints";
 import { MatterDeviceTypes } from "../../device-registry.js";
 import { CameraSessionManager } from "../matter/camera-session-manager.js";
 import { CameraWebRtcAdapter } from "../matter/camera-webrtc-adapter.js";

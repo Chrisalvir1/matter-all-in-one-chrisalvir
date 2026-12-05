@@ -15,8 +15,8 @@ import {
   MatterbridgeEndpoint,
   PlatformConfig,
   PlatformMatterbridge,
-} from "matterbridge";
-import { AnsiLogger, CYAN, idn, nf, rs } from "matterbridge/logger";
+} from "@miao/native-endpoints";
+import { AnsiLogger, CYAN, idn, nf, rs } from "node-ansi-logger";
 import http from "http";
 import fs from "fs/promises";
 import fsSync from "fs";
@@ -4219,7 +4219,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         const sn = (dev as any)?.serverNode;
         if (sn && !sn.lifecycle?.isOnline) {
           try {
-            await sn.start();
+            if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.(sn))) { await sn.start(); }
             this.log.info(
               `[Startup] Started offline Matter serverNode for ${key}`,
             );
@@ -4739,7 +4739,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         );
         if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
           try {
-            await existingEndpoint.serverNode.start();
+            if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.(existingEndpoint.serverNode))) { await existingEndpoint.serverNode.start(); }
           } catch (err) {
             this.log.error(
               `Failed to start adopted serverNode for composite ${nodeName}: ${err}`,
@@ -4804,7 +4804,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         `Matter server node was not created for device ${candidate.deviceId}.`,
       );
     }
-    if (!serverNode.lifecycle?.isOnline) await serverNode.start();
+    if (!serverNode.lifecycle?.isOnline) if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.(serverNode))) { await serverNode.start(); }
     // Atomic verification: verify that all member endpoints exist and root is online
     for (const member of candidate.members) {
       const ep = composite.endpoints.get(member.entityId);
@@ -4892,7 +4892,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         this.matterbridgeDevices.set(entityId, existingEndpoint);
         if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
           try {
-            await existingEndpoint.serverNode.start();
+            if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.(existingEndpoint.serverNode))) { await existingEndpoint.serverNode.start(); }
           } catch (err) {
             this.matterbridgeDevices.delete(entityId);
             throw new Error(
@@ -4944,7 +4944,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         throw new Error(`Matter server node was not created for ${entityId}.`);
       }
       if (!serverNode.lifecycle?.isOnline) {
-        await serverNode.start();
+        if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.(serverNode))) { await serverNode.start(); }
       }
       if (
         (endpoint.lifecycle as any)?.isGone ||
@@ -4961,7 +4961,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       if (serverNode && typeof (serverNode as any).setStateOf === "function") {
         try {
           const { BasicInformationServer } =
-            await import("matterbridge/matter/behaviors");
+            await import("@matter/node/behaviors");
           await (serverNode as any).setStateOf(BasicInformationServer, {
             nodeLabel: endpoint.deviceName,
             productLabel: (endpoint as any).productLabel ?? endpoint.deviceName,
@@ -5037,7 +5037,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         this.matterbridgeDevices.set(entityId, existingEndpoint);
         if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
           try {
-            await existingEndpoint.serverNode.start();
+            if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.(existingEndpoint.serverNode))) { await existingEndpoint.serverNode.start(); }
           } catch (err) {
             this.log.error(
               `Failed to start adopted serverNode for MQTT ${entityId}: ${err}`,
@@ -5060,12 +5060,12 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         throw new Error(`Matter server node was not created for ${entityId}.`);
       }
       if (!serverNode.lifecycle?.isOnline) {
-        await serverNode.start();
+        if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.(serverNode))) { await serverNode.start(); }
       }
       if (serverNode && typeof (serverNode as any).setStateOf === "function") {
         try {
           const { BasicInformationServer } =
-            await import("matterbridge/matter/behaviors");
+            await import("@matter/node/behaviors");
           await (serverNode as any).setStateOf(BasicInformationServer, {
             nodeLabel: endpoint.deviceName,
             productLabel: (endpoint as any).productLabel ?? endpoint.deviceName,
@@ -5500,7 +5500,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       // followed by start(). A soft reset refreshes its live operational state
       // and sessions without deleting fabrics or the pairing credentials.
       await serverNode.reset();
-      await serverNode.start();
+      if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.(serverNode))) { await serverNode.start(); }
       this.clearMatterAccessoryProblems(entityId, compositeDeviceId);
       this.recordEntityDiagnostic(
         entityId,
@@ -6831,6 +6831,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         `[UI Server] ${req.method} ${pathname} (raw: ${urlObj.pathname})`,
       );
 
+      // Experimental native host API: disabled outside the synthetic laboratory.
+      if (process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.handleRuntimeApi?.(pathname, req, res)) return;
+
       const adminToken = process.env.MATTER_AIO_ADMIN_TOKEN;
       const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(
         req.method ?? "",
@@ -7808,9 +7811,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           const entityId = decodeURIComponent(
             pathname.substring("/api/custom/unregister/".length),
           );
-          const result = await this.runMatterAccessoryOperation(entityId, () =>
-            this.manualUnregister(entityId),
-          );
+          const result = await this.runMatterAccessoryOperation(entityId, async () => {
+            const host = this.matterbridge as any;
+            const endpoint = this.matterbridgeDevices.get(entityId);
+            if (endpoint) host.authorizeRemoval?.(endpoint);
+            try { return await this.manualUnregister(entityId); }
+            finally { if (endpoint) host.revokeRemoval?.(endpoint); }
+          });
           res.writeHead(200, {
             "Content-Type": "application/json; charset=utf-8",
           });

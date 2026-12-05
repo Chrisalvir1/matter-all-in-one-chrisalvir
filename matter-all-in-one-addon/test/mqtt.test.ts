@@ -12,7 +12,7 @@ import {
   dimmableLight,
   onOffPlugInUnit,
   temperatureSensor,
-} from "matterbridge";
+} from "@miao/native-endpoints";
 
 describe("MQTT Auto-Discovery and Entity Mapping", () => {
   it("correctly determines Matter device types based on component and device class", () => {

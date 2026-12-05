@@ -1,6 +1,6 @@
 import { BaseEntity } from "./base.entity.js";
-import { ClusterId } from "matterbridge/matter/types";
-import { MatterbridgeEndpoint } from "matterbridge";
+import { ClusterId } from "@matter/types";
+import { MatterbridgeEndpoint } from "@miao/native-endpoints";
 import { HassState } from "../utils/ha-state.js";
 import {
   safeSetAttribute,

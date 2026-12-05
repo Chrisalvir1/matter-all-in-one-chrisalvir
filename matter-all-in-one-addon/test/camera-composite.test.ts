@@ -11,8 +11,8 @@ import {
   OnOff,
   OccupancySensing,
   BooleanState,
-} from "matterbridge/matter/clusters";
-import { MatterbridgeOnOffServer } from "matterbridge/behaviors";
+} from "@matter/types/clusters";
+import { MatterbridgeOnOffServer } from "@miao/native-endpoints/behaviors";
 
 const mockPlatform: any = {
   log: {

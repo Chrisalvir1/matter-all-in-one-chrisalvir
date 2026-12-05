@@ -1,8 +1,8 @@
 /**
  * Utilities for getting and setting attributes on Matter endpoints.
  */
-import { MatterbridgeEndpoint } from "matterbridge";
-import { ClusterId } from "matterbridge/matter/types";
+import { MatterbridgeEndpoint } from "@miao/native-endpoints";
+import { ClusterId } from "@matter/types";
 
 /**
  * Safely set an attribute value on a MatterbridgeEndpoint, updating it and catching errors.

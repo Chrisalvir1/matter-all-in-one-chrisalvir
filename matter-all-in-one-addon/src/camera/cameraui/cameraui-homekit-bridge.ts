@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { uuid } from "@homebridge/hap-nodejs";
-import { MatterbridgeEndpoint, occupancySensor } from "matterbridge";
-import { OccupancySensing } from "matterbridge/matter/clusters";
+import { MatterbridgeEndpoint, occupancySensor } from "@miao/native-endpoints";
+import { OccupancySensing } from "@matter/types/clusters";
 import { safeSetAttribute } from "../../utils/matter-attributes.js";
 import { applyMatterFirmware } from "../../utils/matter-firmware.js";
 import type {

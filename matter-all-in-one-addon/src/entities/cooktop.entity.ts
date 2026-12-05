@@ -5,8 +5,8 @@
  * Exposes them as a Matter 1.3 Cooktop (device type 0x0078) with an active cooking surface.
  */
 
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "matterbridge";
-import { Cooktop } from "matterbridge/devices";
+import { MatterbridgeEndpoint, DeviceTypeDefinition } from "@miao/native-endpoints";
+import { Cooktop } from "@miao/native-endpoints/devices";
 import { BaseEntity } from "./base.entity.js";
 import type { HassState } from "../utils/ha-state.js";
 import {

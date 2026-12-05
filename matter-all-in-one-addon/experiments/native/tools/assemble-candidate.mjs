@@ -40,7 +40,7 @@ async function walk(dir) {
   const before=await readFile(p,'utf8');let after=before;
   for(const [from,to]of replacements)after=after.replaceAll('"'+from+'"','"'+to+'"').replaceAll("'"+from+"'","'"+to+"'");
   if(relative(output,p)==='src/utils/matter-protocol.ts')after='// Native candidate owns one direct ESM protocol identity.\nexport async function loadBridgeProtocol(): Promise<typeof import("@matter/protocol")> { return import("@matter/protocol"); }\n';
-  if(relative(output,p)==='src/platform.ts'){
+  if(relative(output,p)==='src/platform.ts'&&!after.includes('Explicit removal hook')&&!after.includes('host.authorizeRemoval?.(endpoint)')){
     const removal='const result = await this.runMatterAccessoryOperation(entityId, () =>\n            this.manualUnregister(entityId),\n          );';
     if(!after.includes(removal))throw Error('Explicit removal hook missing');
     after=after.replace(removal, `const result = await this.runMatterAccessoryOperation(entityId, async () => {

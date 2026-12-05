@@ -1,5 +1,5 @@
 import { sensorMeasurement } from "../utils/measurements.js";
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "matterbridge";
+import { MatterbridgeEndpoint, DeviceTypeDefinition } from "@miao/native-endpoints";
 import {
   OnOff,
   LevelControl,
@@ -11,11 +11,11 @@ import {
   IlluminanceMeasurement,
   PressureMeasurement,
   FanControl,
-} from "matterbridge/matter/clusters";
+} from "@matter/types/clusters";
 import {
   MatterbridgeOnOffServer,
   MatterbridgeDoorLockServer,
-} from "matterbridge/behaviors";
+} from "@miao/native-endpoints/behaviors";
 import {
   onOffLight,
   dimmableLight,
@@ -29,7 +29,7 @@ import {
   fan,
   doorLock,
   windowCovering,
-} from "matterbridge";
+} from "@miao/native-endpoints";
 import { HomeAssistantPlatform } from "../platform.js";
 import { MqttClientManager, MqttDiscoveryEntry } from "./mqtt-client.js";
 import { safeSetAttribute } from "../utils/matter-attributes.js";
