@@ -56,6 +56,6 @@ async function walk(dir) {
 await walk(join(output,'src'));
 await walk(join(output,'test'));
 await writeFile(join(output,'native-transformations.json'),JSON.stringify({scope:'Compilation candidate only; production entrypoint and migration not validated',files:evidence},null,2)+'\n');
-for(const file of ['Dockerfile.native','verify-native-image.mjs','native-entry-guard.mjs']) await cp(join(addon,'experiments/native',file),join(output,file==='Dockerfile.native'?'Dockerfile':file));
+for(const file of ['Dockerfile.native','verify-native-image.mjs','native-entry-guard.mjs','native-launch.mjs','platform-runtime.mjs','runtime-api.mjs','runtime-diagnostics.mjs']) await cp(join(addon,'experiments/native',file),join(output,file==='Dockerfile.native'?'Dockerfile':file));
 await writeFile(join(output,'.dockerignore'),'node_modules\ntest\n.git\n*.log\n');
 console.log(JSON.stringify({candidate:relative(repo,output),rewrittenFiles:evidence.length,compatibilityArchive:packed}));

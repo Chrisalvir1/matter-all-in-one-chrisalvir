@@ -264,6 +264,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   private diagnosticSaveTimer?: NodeJS.Timeout;
   private matterConnectionMonitor?: NodeJS.Timeout;
   private haDisconnectGraceTimer?: NodeJS.Timeout;
+  private haReconnectSyncTimer?: NodeJS.Timeout;
+  private shuttingDown = false;
   /** Serialize destructive/transport operations for the same Matter node. */
   private readonly matterAccessoryOperations = new Map<
     string,
@@ -3194,10 +3196,16 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       // cached values. Fan on/off and speed attributes are particularly critical
       // because BLE fans can be operated from HA/automations while the bridge
       // was disconnected. Delay 3 s to allow discoverAndSync() to finish first.
-      setTimeout(() => void this.forceSyncAllEntities(), 3000);
+      if (this.shuttingDown) return;
+      clearTimeout(this.haReconnectSyncTimer);
+      this.haReconnectSyncTimer = setTimeout(() => {
+        this.haReconnectSyncTimer = undefined;
+        if (!this.shuttingDown) void this.forceSyncAllEntities();
+      }, 3000);
     });
 
     this.ha.on("disconnected", (reason) => {
+      if (this.shuttingDown) return;
       if (this.syncRetryTimeout) {
         clearTimeout(this.syncRetryTimeout);
         this.syncRetryTimeout = undefined;
@@ -3870,6 +3878,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
    * Called when the platform shuts down.
    */
   override async onShutdown(reason?: string) {
+    this.shuttingDown = true;
+    clearTimeout(this.haReconnectSyncTimer);
+    this.haReconnectSyncTimer = undefined;
     this.log.warn(`Shutting down platform: ${reason ?? ""}`);
 
     // 1. Log memory usage diagnostics at shutdown

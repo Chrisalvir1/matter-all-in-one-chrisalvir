@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import {realpathSync,existsSync,readdirSync,readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {once} from "node:events";
+import {spawn} from "node:child_process";
+import {unlinkSync} from "node:fs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {WebSocketServer} from "ws";
 assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
@@ -23,10 +25,10 @@ if(phase==="first"){
  writeFileSync("/data/node-identities.json",JSON.stringify({"switch.synthetic_lab":"Lab Switch"}));
 }else assert.equal(readFileSync(marker,"utf8"),"synthetic-only");
 const previous=phase==="restore"?JSON.parse(readFileSync(snapshot,"utf8")):undefined;
-const {HomeAssistantPlatform}=await import("./dist/platform.js");
+const {startNativeLab}=await import("./native-launch.mjs");
 const {ServerNode,VendorId,Logger,LogLevel}=await import("@matter/main");
 const {OnOffClient}=await import("@matter/main/behaviors/on-off");
-const {PlatformRuntime,nodeIdentity}=await import("./platform-runtime.mjs");
+const {nodeIdentity}=await import("./platform-runtime.mjs");
 Logger.level=LogLevel.ERROR;
 const entityId="switch.synthetic_lab",token="synthetic-ha-token-only";
 const state=value=>({entity_id:entityId,state:value,attributes:{friendly_name:"Lab Switch"},last_changed:new Date().toISOString(),last_updated:new Date().toISOString(),context:{id:"synthetic",parent_id:null,user_id:null}});
@@ -80,8 +82,12 @@ async function until(condition){
 }
 async function get(path,options={}){const response=await fetch(base+path,{...options,signal:AbortSignal.timeout(2500)});return {status:response.status,body:await response.json()};}
 try{
- runtime=await PlatformRuntime.create({root,plans:[{name:"Lab Switch",storeId:"LabSwitch",endpointId:"switch_synthetic_lab",port:5551,discriminator:2576,previous}],token:diagnosticToken});
- platform=await runtime.start(HomeAssistantPlatform,log,{name:"miao-native-full-platform-lab",host:"http://127.0.0.1:"+ws.address().port,token,groupByDeviceId:false,group_by_device_id:false});
+ ({runtime,platform}=await startNativeLab({
+   root,
+   plans:[{name:"Lab Switch",storeId:"LabSwitch",endpointId:"switch_synthetic_lab",port:5551,discriminator:2576,previous}],
+   diagnosticToken,
+   platformConfig:{name:"miao-native-full-platform-lab",host:"http://127.0.0.1:"+ws.address().port,token,groupByDeviceId:false,group_by_device_id:false},
+ },log));
  registered=platform.getDevices()[0];server=registered.serverNode;
  assert.equal((await get("/api/custom/status")).body.inventoryReady,true);
  assert.equal(platform.getDevices().length,1);
@@ -117,6 +123,39 @@ try{
  if(previous)assert.deepEqual(actual,previous);else writeFileSync(snapshot,JSON.stringify(actual),{mode:0o600,flag:"wx"});
  assert.deepEqual(JSON.parse(readFileSync("/data/exported-devices.json","utf8")),[entityId]);
  assert.equal(JSON.parse(readFileSync("/data/node-identities.json","utf8"))[entityId],"Lab Switch");
+ if(previous){
+  await controller.close();controller=undefined;
+  await runtime.close();runtime=undefined;
+  const configPath=join(root,"launcher-test.json");
+  writeFileSync(configPath,JSON.stringify({
+   root,
+   plans:[{name:"Lab Switch",storeId:"LabSwitch",endpointId:"switch_synthetic_lab",port:5551,discriminator:2576,previous}],
+   diagnosticToken,
+   platformConfig:{name:"miao-native-full-platform-lab",host:"http://127.0.0.1:"+ws.address().port,token,groupByDeviceId:false,group_by_device_id:false},
+  }),{flag:"wx",mode:0o600});
+  const child=spawn(process.execPath,["native-launch.mjs",configPath],{stdio:["ignore","pipe","inherit"]});
+  const exit=once(child,"exit");
+  let ready=false;
+  let output="";
+  child.stdout.setEncoding("utf8").on("data",chunk=>{
+   output+=chunk;
+   if(output.includes("MIAO_NATIVE_LAB_READY"))ready=true;
+   output=output.slice(-256);
+  });
+  try{
+   await until(()=>ready||child.exitCode!==null);
+   assert.ok(ready,"Executable launcher must restore the platform");
+   assert.equal((await get("/api/v1/system/health",{headers})).body.fabricCount,1);
+  }finally{
+   child.kill("SIGTERM");
+   const [status,signal]=await exit;
+   unlinkSync(configPath);
+   assert.equal(signal,null);
+   assert.equal(status,0);
+  }
+  assert.equal(existsSync(join(root,".miao-platform-runtime.lock")),false);
+  console.log("MIAO_NATIVE_EXECUTABLE_RESTORE_OK");
+ }
  console.log("MIAO_FULL_PLATFORM_"+phase.toUpperCase()+"_OK");
 }finally{
  try{await controller?.close();}
