@@ -7,17 +7,19 @@ import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {ServerNode,VendorId} from "@matter/main";
+import {nativeNetworkOptions} from "./native-network.mjs";
 import {acquireNativeLease} from "./native-lease.mjs";
 import {handleRuntimeApi} from "./runtime-api.mjs";
 const fabrics=node=>Object.values(node?.state?.commissioning?.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
 export const nodeIdentity=(node,ep)=>({storeId:node.id,endpointId:ep.id,number:ep.number,uniqueId:node.state.basicInformation.uniqueId,serialNumber:node.state.basicInformation.serialNumber,nodeLabel:node.state.basicInformation.nodeLabel,fabrics:fabrics(node)});
 export class PlatformRuntime {
- #root;#lease;#plans;#nodes=new Map();#platform;#state="prepared";#queue=Promise.resolve();#closing;#token;#publicationCount=0;#removals=new Set();
- constructor(root,lease,plans,token){
+ #root;#lease;#plans;#nodes=new Map();#platform;#state="prepared";#queue=Promise.resolve();#closing;#token;#publicationCount=0;#removals=new Set();#faultInjector;
+ constructor(root,lease,plans,token,faultInjector){
+   this.#faultInjector=faultInjector;
    this.#root=root;this.#lease=lease;this.#plans=new Map(plans.map(p=>[p.endpointId,p]));this.#token=token;
    this.matterbridgeDirectory="/data/.matterbridge";this.matterbridgeVersion="3.11.6";this.bridgeMode="bridge";
  }
- static async create({root,plans,token}){
+ static async create({root,plans,token,prepareStorage,faultInjector}){
    assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
    assert.equal(await realpath(root),root);assert.ok(root.startsWith("/tmp/miao-native-"));
    assert.equal(process.env.MATTER_STORAGE_PATH,root);assert.equal(process.env.MATTER_PATH_ROOT,root);assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");
@@ -37,6 +39,9 @@ export class PlatformRuntime {
    assert.ok(typeof token==="string"&&token.length>=32);
    const lease=await acquireNativeLease(join(root,".miao-platform-runtime.lock"));
    try{
+     assert.ok(prepareStorage===undefined||typeof prepareStorage==="function");
+     assert.ok(faultInjector===undefined||typeof faultInjector==="function");
+     await prepareStorage?.();
      const manifest=join(root,"native-topology.json");
      const savedTopology=await readFile(manifest,"utf8").catch(e=>{if(e.code==="ENOENT")return undefined;throw e;});
      if(savedTopology){
@@ -66,9 +71,10 @@ export class PlatformRuntime {
      }else assert.equal(saved,undefined,"Initial startup refuses existing identity");
      if(p.transaction==="deactivating"){p.active=false;p.transaction="inactive";}
      }
-     return new PlatformRuntime(root,lease,structuredClone(plans),token);
+     return new PlatformRuntime(root,lease,structuredClone(plans),token,faultInjector);
    }catch(e){await lease.close();throw e;}
  }
+ async #checkpoint(point){await this.#faultInjector?.(point);}
  async #persist(){
    const path=join(this.#root,"native-topology.json");
    const temporary=path+".pending";
@@ -77,6 +83,7 @@ export class PlatformRuntime {
      await file.writeFile(JSON.stringify({version:1,plans:[...this.#plans.values()]}));
      await file.sync();
    }finally{await file.close();}
+   await this.#checkpoint("before-manifest-rename");
    await rename(temporary,path);
    const directory=await open(this.#root,"r");
    try{await directory.sync();}finally{await directory.close();}
@@ -181,20 +188,24 @@ export class PlatformRuntime {
    p.transaction="creating";
    p.reservedIdentity={uniqueId:ep.uniqueId,serialNumber:ep.serialNumber};
    await this.#persist();
-   const node=await ServerNode.create({id:p.storeId,network:{port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
+   await this.#checkpoint("registration-reserved");
+   const node=await ServerNode.create({id:p.storeId,network:{...nativeNetworkOptions(),port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
      productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
      basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId}});
    createdNode=node;
+   await this.#checkpoint("registration-node-created");
    this.#nodes.set(ep.id,{node,endpoint:ep});
    await node.add(ep);
    if(p.previous)assert.deepEqual(nodeIdentity(node,ep),p.previous,"Stored identity mismatch; no start");
    verifiedIdentity=true;
+   await this.#checkpoint("registration-identity-verified");
    ep.serverNode=node;
    p.previous=nodeIdentity(node,ep);
    await this.#persist();
    p.active=true;
    if(this.#state==="running"){
      await node.start();
+     await this.#checkpoint("registration-published");
      this.#publicationCount++;
    }
    p.previous=nodeIdentity(node,ep);
@@ -231,10 +242,12 @@ export class PlatformRuntime {
    plan.previous=nodeIdentity(owned.node,endpoint);
    plan.transaction="deactivating";
    try{await this.#persist();}catch(error){Object.assign(plan,prior);throw error;}
+   await this.#checkpoint("deactivation-intent");
    try{await owned.node.close();}catch(error){
      this.#state="failed";
      throw error;
    }
+   await this.#checkpoint("deactivation-node-closed");
    plan.active=false;
    plan.transaction="inactive";
    this.#nodes.delete(endpoint.id);

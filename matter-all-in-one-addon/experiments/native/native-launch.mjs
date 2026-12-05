@@ -2,10 +2,10 @@ import { readFile, realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
-export async function startNativeLab({ root, plans, diagnosticToken, platformConfig }, log = console) {
+export async function startNativeLab({ root, plans, diagnosticToken, platformConfig, prepareStorage }, log = console) {
   assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
   const { PlatformRuntime } = await import("./platform-runtime.mjs");
-  const runtime = await PlatformRuntime.create({ root, plans, token: diagnosticToken });
+  const runtime = await PlatformRuntime.create({ root, plans, token: diagnosticToken, prepareStorage });
   try {
     const { HomeAssistantPlatform } = await import("./dist/platform.js");
     const platform = await runtime.start(HomeAssistantPlatform, log, platformConfig);
@@ -26,11 +26,14 @@ async function main() {
   const configPath = await realpath(process.argv[2]);
   assert.ok(configPath.startsWith("/tmp/miao-native-"));
   const config = JSON.parse(await readFile(configPath, "utf8"));
+  const { assertNativeExecutionMode } = await import("./native-services.mjs");
+  assertNativeExecutionMode(config.mode || "laboratory");
   let services, proxy;
   if (config.optionsPath) {
     const { prepareNativeServices } = await import("./native-services.mjs");
     services = await prepareNativeServices({ optionsPath: config.optionsPath, lab: true });
     config.platformConfig = services.platformConfig;
+    config.prepareStorage = services.prepareStorage;
   }
   let shutdown;
   const stopping = new Promise(resolve => { shutdown = resolve; });

@@ -236,6 +236,7 @@ export class MqttEntity {
     this.endpoint.vendorId = 0xfff1;
     this.endpoint.vendorName = this.manufacturer.substring(0, 32);
     this.endpoint.productId = 0x8000;
+    this.endpoint.productName = (this.model || rawName).substring(0, 32);
     applyMatterFirmware(this.endpoint, this.platform);
 
     this.endpoint.createDefaultBasicInformationClusterServer(
@@ -246,13 +247,7 @@ export class MqttEntity {
       0x8000,
       this.endpoint.productName,
     );
-    this.endpoint.createDefaultBridgedDeviceBasicInformationClusterServer(
-      rawName,
-      this.endpoint.serialNumber,
-      0xfff1,
-      this.endpoint.vendorName,
-      rawName,
-    );
+
 
     // Apply behaviors according to domain
     if (

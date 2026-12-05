@@ -94,6 +94,17 @@ try{
  assert.equal((await get("/api/custom/status")).body.inventoryReady,true);
  assert.equal(platform.getDevices().length,1);
  assert.equal(platform.getDevices()[0],registered);
+ if(previous){
+   const topology=JSON.parse(readFileSync(join(root,"native-topology.json"),"utf8"));
+   const inactive=topology.plans.find(plan=>plan.endpointId==="switch_synthetic_added");
+   assert.ok(inactive);
+   assert.equal(inactive.active,false);
+   assert.ok(existsSync(join(root,inactive.storeId)));
+   assert.equal(platform.getDevices().some(endpoint=>endpoint.id===inactive.endpointId),false);
+   assert.equal((await get("/api/custom/devices")).body.find(device=>device.entityId===addedId).exported,false);
+   console.log("MIAO_INACTIVE_API_DEVICE_RESTART_OK");
+ }
+
  assert.equal(platform.exportedDevices.has(entityId),true);
  assert.deepEqual(calls,[]);
  controller=await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast,{id:"full-platform-controller",network:{port:5552}});

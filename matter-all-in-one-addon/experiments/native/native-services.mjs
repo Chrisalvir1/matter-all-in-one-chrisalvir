@@ -4,11 +4,16 @@ import { readFile, realpath } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { networkInterfaces } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
+import { nativeNetworkOptions } from "./native-network.mjs";
+
+export function assertNativeExecutionMode(mode) {
+  assert.ok(["laboratory", "home-assistant"].includes(mode), "Unknown Native execution mode");
+  assert.equal(mode, "laboratory", "Home Assistant runtime requires production compatibility approval");
+}
 
 export async function configureNativeNetwork(interfaceName) {
   if (!interfaceName) return;
-  const addresses = networkInterfaces()[interfaceName];
-  assert.ok(addresses?.some(address => address.family === "IPv6"), "Selected Matter interface has no IPv6 address");
+  nativeNetworkOptions(interfaceName);
   const { Environment, VariableService } = await import("@matter/general");
   Environment.default.get(VariableService).set("mdns.networkInterface", interfaceName);
   Environment.default.get(VariableService).set("mdns.ipv4", true);
@@ -42,8 +47,8 @@ export async function startIngressProxy({ script = "dist/proxy.js", url = "http:
   }
 }
 
-export async function prepareNativeServices({ optionsPath = "/data/options.json", lab = false } = {}) {
-  assert.equal(lab, true, "Production compatibility approval required");
+export async function prepareNativeServices({ optionsPath = "/data/options.json", lab = false, mode = lab ? "laboratory" : "home-assistant" } = {}) {
+  assertNativeExecutionMode(mode);
   assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
   assert.ok(!process.env.SUPERVISOR_TOKEN && !process.env.HASSIO_TOKEN, "Supervisor credentials forbidden in laboratory");
   assert.equal(await realpath("/data"), "/data");
@@ -72,11 +77,14 @@ export async function prepareNativeServices({ optionsPath = "/data/options.json"
     process.env.MATTER_AIO_MDNS_IFACE = options.mdnsinterface;
     await configureNativeNetwork(options.mdnsinterface);
   }
-  const { recoverMatterReset } = await import("./dist/utils/matter-reset-storage.js");
-  await recoverMatterReset("/data");
-  const { HAPStorage } = await import("@homebridge/hap-nodejs");
-  HAPStorage.setCustomStoragePath("/data/hap-persist");
   return {
+    async prepareStorage() {
+      // Invoked by PlatformRuntime only while its exclusive writer lease is held.
+      const { recoverMatterReset } = await import("./dist/utils/matter-reset-storage.js");
+      await recoverMatterReset("/data");
+      const { HAPStorage } = await import("@homebridge/hap-nodejs");
+      HAPStorage.setCustomStoragePath("/data/hap-persist");
+    },
     platformConfig: {
       name: "matter-all-in-one-addon",
       host,
