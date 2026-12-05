@@ -17,7 +17,7 @@ function createMockRequest(method: string, url: string, body?: any) {
   const req = new EventEmitter() as any;
   req.method = method;
   req.url = url;
-  req.headers = { host: "127.0.0.1:8285" };
+  req.headers = { host: "127.0.0.1:8285", "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2) };
   req[Symbol.asyncIterator] = async function* () {
     if (body !== undefined) {
       yield Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
@@ -93,6 +93,7 @@ describe("Platform Camera Stream Diagnostic Endpoint", () => {
   };
 
   beforeEach(async () => {
+    vi.stubEnv("MATTER_AIO_ADMIN_TOKEN", "synthetic-admin-test-token-".repeat(2));
     vi.restoreAllMocks();
     ScryptedStorage.setStorePath(tempStorePath);
     try {
