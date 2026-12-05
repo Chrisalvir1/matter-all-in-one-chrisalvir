@@ -23,20 +23,24 @@ export class PlatformRuntime {
    assert.ok(!process.env.SUPERVISOR_TOKEN&&!process.env.HASSIO_TOKEN);
    assert.ok(readFileSync("/proc/self/mountinfo","utf8").split("\n").some(l=>l.split(" ")[4]==="/data"&&l.includes(" - tmpfs ")));
    assert.equal(readFileSync("/data/.miao-synthetic-platform","utf8"),"synthetic-only");
-   // Only one planned node until platform startup can defer publication of an entire topology.
-   assert.equal(plans.length,1,"Multi-node startup requires a separate topology barrier");
-   const p=plans[0];
+   assert.ok(Array.isArray(plans)&&plans.length>0&&plans.length<=128,"Explicit bounded topology required");
+   for(const key of ["endpointId","storeId","port","discriminator"])assert.equal(new Set(plans.map(p=>p[key])).size,plans.length,"Duplicate planned "+key);
+   assert.ok(plans.every(p=>Boolean(p.previous)===Boolean(plans[0].previous)),"Mixed restoration and commissioning forbidden");
+   for(const p of plans){
    assert.match(p.endpointId,/^[a-zA-Z0-9_-]+$/);
    assert.match(p.storeId,/^[a-zA-Z0-9_-]+$/);
    assert.equal(p.name.replace(/[ .]/g,""),p.storeId);
    assert.ok(Number.isInteger(p.port)&&p.port>=1024&&p.port<=65535);
    assert.ok(Number.isInteger(p.discriminator)&&p.discriminator>=0&&p.discriminator<=4095);
+   }
    assert.ok(typeof token==="string"&&token.length>=32);
    const lease=await open(join(root,".miao-platform-runtime.lock"),"wx",0o600);
    try{
+     for(const p of plans){
      const saved=await lstat(join(root,p.storeId)).catch(e=>{if(e.code==="ENOENT")return undefined;throw e});
      if(p.previous){assert.ok(saved?.isDirectory()&&!saved.isSymbolicLink(),"Missing safe saved node");assert.equal(p.previous.storeId,p.storeId);assert.ok(p.previous.fabrics.length>0);}
      else assert.equal(saved,undefined,"Initial startup refuses existing identity");
+     }
      return new PlatformRuntime(root,lease,structuredClone(plans),token);
    }catch(e){await lease.close();await unlink(join(root,".miao-platform-runtime.lock"));throw e;}
  }
@@ -49,13 +53,22 @@ export class PlatformRuntime {
      this.#platform=new Platform(this,log,config);
      await this.#platform.onStart("native synthetic lifecycle");
      for(let i=0;i<300;i++){
-       if(this.#platform.inventoryReady===true&&this.#nodes.size===this.#plans.size&&[...this.#nodes.values()].every(x=>x.node.lifecycle.isOnline)){
+       if(this.#platform.inventoryReady===true&&this.#nodes.size===this.#plans.size){
+         assert.ok([...this.#nodes.values()].every(x=>!x.node.lifecycle.isOnline),"Node published before topology barrier");
+         for(const {node} of this.#nodes.values())await node.start();
+         assert.ok([...this.#nodes.values()].every(x=>x.node.lifecycle.isOnline),"Incomplete publication");
          this.#state="running";return this.#platform;
        }
        await sleep(25);
      }
      throw Error("Native platform topology did not become ready");
-   }catch(error){this.#state="failed";throw error;}
+   }catch(error){this.#state="failed";await this.close();throw error;}
+ }
+ deferNodeStart(node){
+   assert.ok([...this.#nodes.values()].some(x=>x.node===node),"Unexpected node at startup barrier");
+   if(this.#state==="starting")return true;
+   assert.equal(this.#state,"running","Node start outside allowed lifecycle");
+   return false;
  }
  registerEndpoint(ep){return this.#serialize(async()=>{
    assert.equal(this.#state,"starting");
@@ -66,9 +79,9 @@ export class PlatformRuntime {
      productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
      basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId}});
    this.#nodes.set(ep.id,{node,endpoint:ep});
-   await node.add(ep);
+   try{await node.add(ep);
    if(p.previous)assert.deepEqual(nodeIdentity(node,ep),p.previous,"Stored identity mismatch; no start");
-   ep.serverNode=node;
+   ep.serverNode=node;}catch(error){this.#state="failed";throw error;}
  });}
  unregisterEndpoint(){return Promise.reject(Error("Removal forbidden in migration laboratory"));}
  status(){

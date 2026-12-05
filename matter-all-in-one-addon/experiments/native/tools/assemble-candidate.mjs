@@ -43,6 +43,11 @@ async function walk(dir) {
   if(relative(output,p)==='src/platform.ts'){
     const marker='      const adminToken = process.env.MATTER_AIO_ADMIN_TOKEN;';
     if(!after.includes(marker))throw Error('Native API hook point missing');
+    // Every original node-start call must go through the synthetic topology barrier.
+    const starts=/await (sn|serverNode|existingEndpoint\.serverNode)\.start\(\);/g;
+    if([...after.matchAll(starts)].length!==7)throw Error('Native startup hook count changed; audit required');
+    after=after.replace(starts,(_,node)=>'if (!(process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.deferNodeStart?.('+node+'))) { await '+node+'.start(); }');
+
     after=after.replace(marker,'      // Experimental native host API: disabled outside the synthetic laboratory.\n      if (process.env.MIAO_SYNTHETIC_CI === "1" && (this.matterbridge as any)?.handleRuntimeApi?.(pathname, req, res)) return;\n\n'+marker);
   }
   if(after!==before){await writeFile(p,after);evidence.push({file:relative(output,p),sourceSha256:createHash('sha256').update(before).digest('hex'),candidateSha256:createHash('sha256').update(after).digest('hex')});}
