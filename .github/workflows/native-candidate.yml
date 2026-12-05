@@ -85,3 +85,9 @@ jobs:
           LAB="$PWD/matter-all-in-one-addon/experiments/native"
           docker run --rm --network none --env MIAO_SYNTHETIC_CI=1 --mount "type=bind,src=$LAB/hap-camera-persistence.mjs,dst=/app/hap-camera-persistence.mjs,readonly" --mount "type=bind,src=$LAB/media-binary-smoke.mjs,dst=/app/media-binary-smoke.mjs,readonly" --entrypoint sh miao-native-candidate:ci -ec 'DIR="$(mktemp -d /tmp/miao-native-hap-XXXXXXXX)"; node hap-camera-persistence.mjs "$DIR" first; node hap-camera-persistence.mjs "$DIR" restore; node media-binary-smoke.mjs' | tee native-media.log
           for phase in HAP_CAMERA_FIRST HAP_CAMERA_RESTORE MEDIA_H264_COPY_AAC MEDIA_HEVC_COPY_AAC MEDIA_OPUS_48K_MONO; do grep -q "^MIAO_${phase}_OK$" native-media.log; done
+      - name: Real compiled profile matrix (no mocked Matter endpoint)
+        run: |
+          set -euo pipefail
+          LAB="$PWD/matter-all-in-one-addon/experiments/native"
+          docker run --rm --network none --env MIAO_SYNTHETIC_CI=1 --env MATTER_PATH_ROOT=/tmp/miao-native-profiles/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-profiles/storage --env MATTER_STORAGE_CLEAR=false --mount "type=bind,src=$LAB/profile-native-smoke.mjs,dst=/app/profile-native-smoke.mjs,readonly" --entrypoint sh miao-native-candidate:ci -ec 'mkdir -p /tmp/miao-native-profiles/storage; node profile-native-smoke.mjs' | tee native-profiles.log
+          grep -q '^MIAO_NATIVE_PROFILE_MATRIX_OK$' native-profiles.log

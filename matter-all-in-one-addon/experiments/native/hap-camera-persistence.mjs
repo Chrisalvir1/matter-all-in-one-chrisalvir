@@ -18,7 +18,7 @@ for(const [i,codec] of ["h264","hevc"].entries()){
  const id="camera.synthetic_"+codec,username="02:44:00:00:00:0"+(i+1);
  const record={entityId:id,uuid:uuid.generate(id),username,pincode:"123-45-678",setupId:"LAB"+i,port:51830+i,published:false,isPaired:true,activeController:codec==="hevc"?"SecureVideoController":"CameraController",exportMode:"passthrough_"+codec,strategy:"passthrough_"+codec,state:"idle",name:"Synthetic "+codec,manufacturer:"MIAO lab",model:"Synthetic camera",serialNumber:id,hksvCapable:true,hksvEnabled:true};
  let info=AccessoryInfo.load(username);
- if(!previous){assert.equal(info,undefined);info=AccessoryInfo.create(username);info.displayName=record.name;info.pincode=record.pincode;info.setupID=record.setupId;info.addPairedClient("synthetic-admin",randomBytes(32),1);info.save();}
+ if(!previous){assert.equal(info,null);info=AccessoryInfo.create(username);info.displayName=record.name;info.pincode=record.pincode;info.setupID=record.setupId;info.addPairedClient("synthetic-admin",randomBytes(32),1);info.save();}
  assert.ok(info?.paired());
  const camera=new HomeKitCameraAccessory(platform,id,record,{hasLiveStream:true,streamSourceType:"rtsp",videoCodec:codec,hasAudio:true,audioCodec:"aac_lc",resolution:{width:1920,height:1080},maxFps:30,strategy:record.strategy,requiresTranscoding:false,snapshotSupported:true,hksvCapable:true},{sourceType:"rtsp",url:"rtsp://127.0.0.1:9/synthetic",supportsPassthrough:true,requiresBridge:false});
  try{
