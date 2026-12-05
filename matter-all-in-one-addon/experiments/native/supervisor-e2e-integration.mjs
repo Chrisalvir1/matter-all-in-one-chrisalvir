@@ -165,7 +165,7 @@ ctrlStorage.defaultDriver = "file";
 ctrlStorage.registerBlobDriver(FlatFileBlobStorageDriver);
 ctrlStorage.defaultBlobDriver = "file";
 
-async function startAddon() {
+async function startAddon(useHassioToken = false) {
   const launcher = process.env.MIAO_USE_RUN_SH === "1" ? "sh" : "node";
   const launcherArgs = process.env.MIAO_USE_RUN_SH === "1"
     ? ["/run.sh"]
@@ -173,8 +173,10 @@ async function startAddon() {
   const child = spawn(launcher, launcherArgs, {
     env: {
       ...process.env,
-      MIAO_SYNTHETIC_CI: "1",
-      SUPERVISOR_TOKEN: haToken,
+      MIAO_SYNTHETIC_CI: "0",
+      MIAO_HA_OS_CONTRACT_TEST: "1",
+      SUPERVISOR_TOKEN: useHassioToken ? "" : haToken,
+      HASSIO_TOKEN: useHassioToken ? haToken : "",
       MATTER_STORAGE_PATH: root,
       MATTER_PATH_ROOT: root,
       MATTER_STORAGE_CLEAR: "false",
@@ -279,7 +281,7 @@ try {
   const savedTopology = JSON.parse(readFileSync(join(root, "native-topology.json"), "utf8"));
   assert.equal(savedTopology.plans[0].previous.fabrics.length, 1);
 
-  boot = await startAddon();
+  boot = await startAddon(true);
   currentChild = boot.child;
 
   controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {

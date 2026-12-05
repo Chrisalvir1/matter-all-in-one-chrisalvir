@@ -34,7 +34,7 @@ export class PlatformRuntime {
      assert.ok(process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED==="1"||process.env.MIAO_HA_OS_CONTRACT_TEST==="1","Home Assistant runtime requires explicit authorization");
      if(process.env.MIAO_HA_OS_CONTRACT_TEST==="1")assert.ok(root.startsWith("/tmp/miao-native-"));
    }
-   assert.ok(Array.isArray(plans)&&plans.length>0&&plans.length<=128,"Explicit bounded topology required");
+   assert.ok(Array.isArray(plans)&&plans.length<=128,"Explicit bounded topology required");
    for(const key of ["endpointId","storeId","port","discriminator"])assert.equal(new Set(plans.map(p=>p[key])).size,plans.length,"Duplicate planned "+key);
    assert.ok(plans.every(p=>Boolean(p.previous)===Boolean(plans[0].previous)),"Mixed restoration and commissioning forbidden");
    for(const p of plans){
@@ -44,7 +44,7 @@ export class PlatformRuntime {
    assert.ok(Number.isInteger(p.port)&&p.port>=1024&&p.port<=65535);
    assert.ok(Number.isInteger(p.discriminator)&&p.discriminator>=0&&p.discriminator<=4095);
    }
-   assert.ok(typeof token==="string"&&token.length>=32);
+   assert.ok(token===undefined||typeof token==="string"&&token.length>=32,"Invalid diagnostic credential");
    const lease=await acquireNativeLease(join(root,".miao-platform-runtime.lock"));
    try{
      assert.ok(prepareStorage===undefined||typeof prepareStorage==="function");
@@ -63,7 +63,7 @@ export class PlatformRuntime {
        }
        plans=saved.plans;
      }
-     assert.ok(plans.length>0&&plans.length<=128);
+     assert.ok(plans.length<=128);
      for(const key of ["endpointId","storeId","port","discriminator"])assert.equal(new Set(plans.map(p=>p[key])).size,plans.length);
      for(const p of plans){
      assert.match(p.endpointId,/^[a-zA-Z0-9_-]+$/);
