@@ -18,10 +18,11 @@ Se trasladan solamente `matter-all-in-one-addon/experiments/native/**` y este in
 
 ### Pruebas y build
 
-- Workflow `MIAO Native original migration suite`: run `47446365819`, éxito; conserva sus seis pruebas históricas.
-- Workflow `MIAO Native core regression`: run `47446365772`, éxito en x64 y ARM64; conserva las doce pruebas nuevas del laboratorio y Matter.js 0.18.1.
-- Build and Test existente: run `47446365748`, éxito con 781 pruebas.
-- Validación ARM64 del add-on: run `47446366007`, éxito.
+- Workflow `MIAO Native isolated feasibility`: run `47453543858`, seis jobs históricos (commissioning, native y wrapper migration en x64/ARM64), todos en éxito.
+- Workflow `MIAO Native core regression`: run `47453543848`, núcleo Matter.js y adaptador de compatibilidad en x64 y ARM64, todos en éxito; conserva las doce pruebas nuevas del laboratorio.
+- Build and Test existente: run `47453543790`, éxito con 781 pruebas y contrato WebSocket de HA Core.
+- Validación ARM64 del add-on: run `47453543768`, éxito.
+- Code scanning AI findings: run `47453547598`, éxito.
 - En el candidato privado generado por `assemble-candidate.mjs`: 91 archivos de suite / 781 pruebas pasan; typecheck, build frontend/backend y `npm audit` (0 vulnerabilidades) pasan. Los imports de la aplicación se remapearon en una copia desechable; los fuentes y tests originales no se editaron.
 - `@miao/native-endpoints`: pruebas del adaptador pasan; paquete no declara Matterbridge. El importador toma el cierre de imports estáticos/literales de Matterbridge 3.11.6, conserva licencias y hashes de procedencia y rechaza CLI, frontend, backend, gestores de plataforma, MatterNode/Controller/Storage y servicios runner.
 - Persistencia HAP sintética en dos procesos: se restauraron el UUID, username, AID/IID, puerto, PIN/setup ID, pares/permisos y resumen criptográfico de claves, además de registros de cámara sintéticos. No se publicaron accesorios ni se usaron datos reales.
