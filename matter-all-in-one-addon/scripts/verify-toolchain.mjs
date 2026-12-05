@@ -24,7 +24,7 @@ for (const name of ["build.yml", "publish.yml", "publish-addon-image.yml"]) {
 }
 const docker = read("matter-all-in-one-addon/Dockerfile");
 const runtime = JSON.parse(read("matter-all-in-one-addon/runtime-package.json"));
-const expectedRuntime = { ...pkg, dependencies: { ...pkg.dependencies, matterbridge: pkg.devDependencies.matterbridge } };
+const expectedRuntime = { ...pkg, dependencies: { ...pkg.dependencies } };
 delete expectedRuntime.devDependencies;
 delete expectedRuntime.peerDependencies;
 assert.deepEqual(runtime, expectedRuntime, "Runtime manifest drift: run node scripts/sync-runtime-lock.mjs");
@@ -32,7 +32,7 @@ const devLock = JSON.parse(read("matter-all-in-one-addon/package-lock.json"));
 const runtimeLock = JSON.parse(read("matter-all-in-one-addon/runtime-package-lock.json"));
 assert.deepEqual(runtimeLock.packages[""].dependencies, runtime.dependencies, "Runtime lockfile drift");
 assert.equal(runtimeLock.packages[""].version, runtime.version);
-assert.equal(runtimeLock.packages["node_modules/matterbridge"].version, pkg.devDependencies.matterbridge);
+assert.ok(!Object.keys(runtimeLock.packages).some(k => /node_modules\/(matterbridge|@matterbridge\/)/.test(k)));
 for (const name of ["werift", "ws"]) {
   assert.match(pkg.dependencies[name], /^\d+\.\d+\.\d+$/, `${name} must be an exact approved addon version`);
   assert.equal(pkg.overrides[name], "$" + name, `${name} must follow the addon pin`);
@@ -44,9 +44,9 @@ for (const name of ["werift", "ws"]) {
   }
   assert.equal(devLock.packages["node_modules/" + name].integrity, runtimeLock.packages["node_modules/" + name].integrity);
 }
-assert.ok(docker.includes("COPY runtime-package.json ./package.json"));
-assert.ok(docker.includes("COPY runtime-package-lock.json ./package-lock.json"));
-assert.ok(docker.includes("ENV PATH=/app/node_modules/.bin:$PATH"));
+assert.ok(docker.includes("COPY package.json package-lock.json ./"));
+assert.ok(docker.includes("native-launch.mjs"));
+assert.ok(docker.includes("/run.sh"));
 assert.ok(!/npm install[^\n]*-g[^\n]*matterbridge/.test(docker), "Do not install a second global Matterbridge");
 
 const npmVersion = pkg.packageManager.split("@")[1];
@@ -55,7 +55,7 @@ const base = read("matter-all-in-one-addon/build.yaml");
 const digest = docker.match(/node:[^\s]+@(sha256:[a-f0-9]{64})/)?.[1];
 assert.ok(digest, "Docker base image must have a digest");
 assert.equal((base.match(new RegExp(digest, "g")) ?? []).length, 2, "Both HA architectures must match Docker base digest");
-assert.equal(pkg.peerDependencies.matterbridge, `>=${pkg.devDependencies.matterbridge}`);
+assert.equal(pkg.dependencies["@matter/main"], "0.18.1");
 const arm = read(".github/workflows/arm64-validation.yml");
 assert.ok(arm.includes("scripts/verify-runtime.mjs"));
-console.log(`Toolchain synchronized: Node ${version}, ${pkg.packageManager}, Matterbridge ${pkg.devDependencies.matterbridge}`);
+console.log(`Toolchain synchronized: Node ${version}, ${pkg.packageManager}, Matter.js ${pkg.dependencies["@matter/main"]}`);
