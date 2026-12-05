@@ -10,12 +10,17 @@ const storage=realpathSync(process.env.MATTER_STORAGE_PATH??"");
 assert.ok(storage.startsWith("/tmp/miao-native-"));assert.equal(process.env.MATTER_PATH_ROOT,storage);assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
 const phase=process.argv[2],snapshot=join(storage,"standalone-contract.json");
 const control=process.env.MIAO_LEGACY_CONTROL==="1";
+const variant=process.env.MIAO_MIGRATION_VARIANT??"both";
+assert.ok(["both","wrapper-only","host-only"].includes(variant));
+const nativeWrapper=phase==="native"&&!control&&variant!=="host-only";
+const nativeHost=phase==="native"&&!control&&variant!=="wrapper-only";
+console.log("STANDALONE_VARIANT",variant,control?"legacy-control":"migration");
 if(process.env.MIAO_CASE_TRACE==="1")Logger.level=LogLevel.INFO;
 console.log("STANDALONE_PHASE_BEGIN",phase);
 assert.ok(["legacy","native","rollback"].includes(phase));assert.equal(existsSync(snapshot),phase!=="legacy");
 const previous=phase==="legacy"?null:JSON.parse(readFileSync(snapshot,"utf8"));
 const plans=[{storeId:"LabSwitchOne",deviceName:"Lab Switch One",endpointId:"lab_switch_one",uniqueId:"lab-switch-one",serialNumber:"lab-switch-one",port:5551,discriminator:2576,number:1},{storeId:"LabSwitchTwo",deviceName:"Lab Switch Two",endpointId:"lab_switch_two",uniqueId:"lab-switch-two",serialNumber:"lab-switch-two",port:5552,discriminator:2848,number:1}];
-const {MatterbridgeEndpoint,onOffLight}=await import(phase==="native"&&!control?"@miao/native-endpoints":"matterbridge");
+const {MatterbridgeEndpoint,onOffLight}=await import(nativeWrapper?"@miao/native-endpoints":"matterbridge");
 const endpoints=plans.map(p=>{
  const ep=new MatterbridgeEndpoint(onOffLight,{id:p.endpointId,mode:"server"});
  ep.createDefaultBasicInformationClusterServer(p.deviceName,p.serialNumber,0xfff1,"MIAO lab",0x8000,p.deviceName);
@@ -31,7 +36,7 @@ try{
   endpoints[i].addCommandHandler("off",async()=>commands[i].push("off"));
  }
  if(previous)for(let i=0;i<plans.length;i++)Object.assign(plans[i],previous[i]);
- if(phase==="native"&&!control){
+ if(nativeHost){
    host=await StandaloneHost.restore(storage,plans);
    const {NativePlatformAdapter}=await import("@miao/native-endpoints");
    const platform=new NativePlatformAdapter(host,{},{name:"miao-standalone-fixture"});

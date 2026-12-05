@@ -95,3 +95,31 @@ jobs:
           for phase in FIRST RESTORE; do grep -q "^MIAO_MULTI_PLATFORM_${phase}_OK$" multi-platform.log; grep -q "^MIAO_MULTI_PLATFORM_CLOSED_${phase}$" multi-platform.log; done
           docker run --rm --network "$NET" --tmpfs /data:rw,nosuid,nodev,size=32m --mount "type=bind,src=$LAB/multi-platform-integration.mjs,dst=/app/multi-platform-integration.mjs,readonly" --mount "type=bind,src=$LAB/platform-runtime.mjs,dst=/app/platform-runtime.mjs,readonly" --mount "type=bind,src=$LAB/runtime-api.mjs,dst=/app/runtime-api.mjs,readonly" --mount "type=bind,src=$LAB/runtime-diagnostics.mjs,dst=/app/runtime-diagnostics.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-multi/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-multi/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-multi/storage; timeout 120 node multi-platform-integration.mjs missing' | tee missing-topology.log
           grep -q '^MIAO_TOPOLOGY_MISSING_REJECTED_OK$' missing-topology.log
+  rollback-isolation:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        variant: [wrapper-only, host-only]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Isolate wrapper substitution from host lifecycle change
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
+          NET="miao-isolate-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
+          cp matter-all-in-one-addon/experiments/native/standalone-{host,migration}.mjs "$LAB/"
+          cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
+          printf '%s\n' '{"name":"miao-isolation-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1","matterbridge":"3.11.6","@miao/native-endpoints":"file:./compat"},"overrides":{"ws":"8.23.1","werift":"0.29.3"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
+          docker build -t miao-rollback-isolation:ci "$LAB"
+          docker network create --internal --ipv6 "$NET"
+          docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --env MIAO_MIGRATION_VARIANT="$VARIANT" --env MIAO_CASE_TRACE=1 miao-rollback-isolation:ci sh -ec 'node standalone-migration.mjs legacy; if [ "$MIAO_MIGRATION_VARIANT" = wrapper-only ]; then mv node_modules/matterbridge /tmp/legacy-matterbridge; mv node_modules/@matterbridge /tmp/legacy-scope; fi; node standalone-migration.mjs native; if [ "$MIAO_MIGRATION_VARIANT" = wrapper-only ]; then mv /tmp/legacy-matterbridge node_modules/matterbridge; mv /tmp/legacy-scope node_modules/@matterbridge; fi; node standalone-migration.mjs rollback' | tee "$LAB/results.log"
+          for phase in LEGACY NATIVE ROLLBACK; do grep -q "^STANDALONE_${phase}_OK$" "$LAB/results.log"; done
