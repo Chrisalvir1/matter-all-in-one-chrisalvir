@@ -1,4 +1,5 @@
-/** Full isolated Supervisor + Home Assistant + Ingress (8283) + API (8285) E2E test.
+/** Full isolated Supervisor + Home Assistant + Ingress (8283) + API (8285)
+ *  + Real Commissioned Matter Controller + Full Restart Recovery E2E test.
  *  Runs inside a disposable container with /data tmpfs; production guard remains active.
  */
 import assert from "node:assert/strict";
@@ -29,13 +30,38 @@ const diagToken = "synthetic-diagnostics-token-".repeat(2);
 let currentState = "off";
 let wsConnections = 0;
 let activeSocket = null;
+let subscriptionId = null;
 const calls = [];
 
 const simServer = http.createServer((req, res) => {
+  if (req.headers.authorization !== `Bearer ${haToken}`) {
+    res.writeHead(401, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ message: "Unauthorized" }));
+    return;
+  }
   res.writeHead(200, { "Content-Type": "application/json" });
   res.end(JSON.stringify({ result: "ok", data: { state: "RUNNING", version: "2026.12.0" } }));
 });
 const wss = new WebSocketServer({ server: simServer });
+function publishState(val) {
+  const prev = currentState;
+  currentState = val;
+  if (!activeSocket || !subscriptionId) return;
+  activeSocket.send(JSON.stringify({
+    id: subscriptionId,
+    type: "event",
+    event: {
+      event_type: "state_changed",
+      data: {
+        entity_id: "switch.supervisor_lab",
+        old_state: { entity_id: "switch.supervisor_lab", state: prev, attributes: { friendly_name: "Supervisor Lab Switch" } },
+        new_state: { entity_id: "switch.supervisor_lab", state: currentState, attributes: { friendly_name: "Supervisor Lab Switch" } },
+      },
+      origin: "LOCAL",
+      time_fired: new Date().toISOString(),
+    },
+  }));
+}
 wss.on("connection", (socket) => {
   wsConnections++;
   activeSocket = socket;
@@ -82,6 +108,7 @@ wss.on("connection", (socket) => {
         result([]);
         break;
       case "subscribe_events":
+        if (msg.event_type === "state_changed") subscriptionId = msg.id;
         result(null);
         break;
       case "ping":
@@ -89,8 +116,8 @@ wss.on("connection", (socket) => {
         break;
       case "call_service":
         calls.push({ domain: msg.domain, service: msg.service, entityId: msg.target?.entity_id });
-        currentState = msg.service === "turn_on" ? "on" : "off";
         result({ context: { id: "sup" }, response: null });
+        publishState(msg.service === "turn_on" ? "on" : "off");
         break;
       default:
         result(null);
@@ -129,28 +156,40 @@ writeFileSync(launchConfigPath, JSON.stringify({
   }],
 }));
 
-const launcher = process.env.MIAO_USE_RUN_SH === "1" ? "sh" : "node";
-const launcherArgs = process.env.MIAO_USE_RUN_SH === "1"
-  ? ["/run.sh", launchConfigPath]
-  : ["/app/native-launch.mjs", launchConfigPath];
+const { Environment, Filesystem, StorageService } = await import("@matter/general");
+const { NodeJsFilesystem, FileStorageDriver, FlatFileBlobStorageDriver } = await import("@matter/nodejs");
+const { ServerNode, Logger, LogLevel } = await import("@matter/main");
+const { OnOffClient } = await import("@matter/main/behaviors/on-off");
+Logger.level = LogLevel.ERROR;
 
-const child = spawn(launcher, launcherArgs, {
-  env: {
-    ...process.env,
-    MIAO_SYNTHETIC_CI: "1",
-    MATTER_STORAGE_PATH: root,
-    MATTER_PATH_ROOT: root,
-    MATTER_STORAGE_CLEAR: "false",
-  },
-  stdio: ["ignore", "pipe", "pipe"],
-});
+const ctrlDir = mkdtempSync("/tmp/miao-sup-ctrl-");
+const ctrlEnv = new Environment("miao-sup-ctrl", Environment.default);
+ctrlEnv.set(Filesystem, new NodeJsFilesystem(ctrlDir));
+const ctrlStorage = new StorageService(ctrlEnv);
+ctrlStorage.registerDriver(FileStorageDriver);
+ctrlStorage.defaultDriver = "file";
+ctrlStorage.registerBlobDriver(FlatFileBlobStorageDriver);
+ctrlStorage.defaultBlobDriver = "file";
 
-let stdout = "";
-let stderr = "";
-child.stdout.on("data", (d) => { stdout += d.toString(); });
-child.stderr.on("data", (d) => { stderr += d.toString(); });
-
-try {
+async function startAddon() {
+  const launcher = process.env.MIAO_USE_RUN_SH === "1" ? "sh" : "node";
+  const launcherArgs = process.env.MIAO_USE_RUN_SH === "1"
+    ? ["/run.sh", launchConfigPath]
+    : ["/app/native-launch.mjs", launchConfigPath];
+  const child = spawn(launcher, launcherArgs, {
+    env: {
+      ...process.env,
+      MIAO_SYNTHETIC_CI: "1",
+      MATTER_STORAGE_PATH: root,
+      MATTER_PATH_ROOT: root,
+      MATTER_STORAGE_CLEAR: "false",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (d) => { stdout += d.toString(); });
+  child.stderr.on("data", (d) => { stderr += d.toString(); });
   for (let i = 0; i < 600 && !stdout.includes("MIAO_NATIVE_LAB_READY"); i++) {
     if (child.exitCode !== null) {
       throw new Error(`Launcher exited early (${child.exitCode}):\n${stderr}\n${stdout}`);
@@ -158,49 +197,105 @@ try {
     await sleep(50);
   }
   assert.ok(stdout.includes("MIAO_NATIVE_LAB_READY"), `Launcher did not become ready:\n${stderr}\n${stdout}`);
+  return { child, getStderr: () => stderr };
+}
 
-  // 1. Verify Ingress frontend on port 8283
+let currentChild = null;
+let controller = null;
+try {
+  // Verify Supervisor auth enforces Bearer token
+  assert.equal((await fetch(`http://127.0.0.1:${simPort}/core/api/config`)).status, 401);
+  assert.equal((await fetch(`http://127.0.0.1:${simPort}/core/api/config`, { headers: { Authorization: `Bearer ${haToken}` } })).status, 200);
+
+  // === BOOT 1: Full Supervisor startup + Ingress + API + Commission Real Matter Controller ===
+  let boot = await startAddon();
+  currentChild = boot.child;
+
   const ingressResp = await fetch("http://127.0.0.1:8283/", { signal: AbortSignal.timeout(3000) });
   assert.equal(ingressResp.status, 200);
-  const ingressHtml = await ingressResp.text();
-  assert.ok(ingressHtml.includes("<html") || ingressHtml.includes("<!doctype html"), "Expected frontend HTML on 8283");
+  assert.ok((await ingressResp.text()).toLowerCase().includes("<!doctype html"));
 
-  // 2. Verify API on port 8285
   const statusResp = await fetch("http://127.0.0.1:8285/api/custom/status", { signal: AbortSignal.timeout(3000) });
-  assert.equal(statusResp.status, 200);
-  const statusJson = await statusResp.json();
-  assert.equal(statusJson.inventoryReady, true);
+  assert.equal((await statusResp.json()).inventoryReady, true);
 
-  const devicesResp = await fetch("http://127.0.0.1:8285/api/custom/devices", { signal: AbortSignal.timeout(3000) });
-  assert.equal(devicesResp.status, 200);
-  const devices = await devicesResp.json();
-  const labDev = devices.find((d) => d.entityId === "switch.supervisor_lab");
-  assert.ok(labDev && labDev.exported === true, "Expected exported switch.supervisor_lab");
-
-  // 3. Verify Diagnostics auth + Runtime API
-  assert.equal((await fetch("http://127.0.0.1:8285/api/v1/diagnostics", { signal: AbortSignal.timeout(2000) })).status, 401);
-  const diagResp = await fetch("http://127.0.0.1:8285/api/v1/diagnostics", {
+  assert.equal((await fetch("http://127.0.0.1:8285/api/v1/diagnostics")).status, 401);
+  const diag1 = await (await fetch("http://127.0.0.1:8285/api/v1/diagnostics", {
     headers: { Authorization: `Bearer ${diagToken}` },
-    signal: AbortSignal.timeout(2000),
-  });
-  assert.equal(diagResp.status, 200);
-  const diagJson = await diagResp.json();
-  assert.equal(diagJson.status.endpointCount, 1);
+  })).json();
+  assert.equal(diag1.status.endpointCount, 1);
 
-  // 4. Verify HA WebSocket auto-reconnect
+  controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
+    environment: ctrlEnv,
+    id: "supervisor-e2e-controller",
+    network: { port: 15541 },
+  });
+  let peer = await controller.peers.commission({
+    id: "supervisor-e2e-peer",
+    passcode: 20202021,
+    discriminator: 2580,
+  });
+  await peer.start();
+  for (let i = 0; i < 400 && !peer.lifecycle.isConnected; i++) await sleep(25);
+  assert.equal(peer.lifecycle.isConnected, true);
+  const remote1 = peer.parts.get(1);
+  assert.ok(remote1);
+  await remote1.commandsOf(OnOffClient).on();
+  await remote1.commandsOf(OnOffClient).off();
+  assert.deepEqual(calls, [
+    { domain: "switch", service: "turn_on", entityId: "switch.supervisor_lab" },
+    { domain: "switch", service: "turn_off", entityId: "switch.supervisor_lab" },
+  ]);
+  await controller.close();
+  controller = null;
+
+  // Verify HA WebSocket auto-reconnect
   const prevWsCount = wsConnections;
   activeSocket?.close();
   for (let i = 0; i < 200 && wsConnections <= prevWsCount; i++) await sleep(50);
-  assert.ok(wsConnections > prevWsCount, "Expected Home Assistant WebSocket to reconnect automatically");
+  assert.ok(wsConnections > prevWsCount, "Expected HA WebSocket to reconnect automatically");
 
-  // 5. Verify coordinated SIGTERM shutdown
-  child.kill("SIGTERM");
-  const [code] = await once(child, "exit");
-  assert.equal(code, 0, `Expected clean exit 0 on SIGTERM, got ${code}:\n${stderr}`);
-  console.log("MIAO_SUPERVISOR_E2E_INTEGRATION_OK");
+  // Coordinated SIGTERM shutdown
+  currentChild.kill("SIGTERM");
+  const [code1] = await once(currentChild, "exit");
+  assert.equal(code1, 0, `Boot 1 SIGTERM failed (${code1}): ${boot.getStderr()}`);
+  currentChild = null;
+
+  // === BOOT 2: Full Addon Restart -> Topology Recovery + Same Controller WITHOUT Re-Pairing ===
+  const savedTopology = JSON.parse(readFileSync(join(root, "native-topology.json"), "utf8"));
+  assert.equal(savedTopology.plans[0].previous.fabrics.length, 1);
+
+  boot = await startAddon();
+  currentChild = boot.child;
+
+  controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
+    environment: ctrlEnv,
+    id: "supervisor-e2e-controller",
+    network: { port: 15541 },
+  });
+  peer = controller.peers.get("supervisor-e2e-peer");
+  assert.ok(peer, "Boot 2 must reconnect previously commissioned peer without re-pairing");
+  await peer.start();
+  for (let i = 0; i < 400 && !peer.lifecycle.isConnected; i++) await sleep(25);
+  assert.equal(peer.lifecycle.isConnected, true);
+  const remote2 = peer.parts.get(1);
+  assert.ok(remote2);
+  await remote2.commandsOf(OnOffClient).on();
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].service, "turn_on");
+  await controller.close();
+  controller = null;
+
+  currentChild.kill("SIGTERM");
+  const [code2] = await once(currentChild, "exit");
+  assert.equal(code2, 0, `Boot 2 SIGTERM failed (${code2}): ${boot.getStderr()}`);
+  currentChild = null;
+
+  console.log("MIAO_SUPERVISOR_CONTROLLER_AND_RESTART_E2E_OK");
 } finally {
-  if (child.exitCode === null) child.kill("SIGKILL");
+  await controller?.close().catch(() => {});
+  if (currentChild && currentChild.exitCode === null) currentChild.kill("SIGKILL");
   wss.close();
   simServer.close();
+  rmSync(ctrlDir, { recursive: true, force: true });
   rmSync(root, { recursive: true, force: true });
 }
