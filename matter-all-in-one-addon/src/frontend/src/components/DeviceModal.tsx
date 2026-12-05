@@ -1253,10 +1253,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           >
             <span style={{ fontSize: 18 }}>🌐</span>
             <div>
-              <strong style={{ color: "#60a5fa" }}>Modo Coexistencia HAP + Matter Multi-Admin:</strong>{" "}
-              Accesorio activo en <strong>HomeKit HAP (Apple Home)</strong>. Puedes publicar y escanear este código QR de Matter en <strong>Google Home</strong>, <strong>Alexa</strong> o <strong>SmartThings</strong> para controlarlo en todas tus plataformas.
+              <strong style={{ color: "#60a5fa" }}>Exclusividad de Protocolo (HAP activo):</strong>{" "}
+              Este accesorio está exportado actualmente mediante <strong>HomeKit HAP (Apple Home)</strong>. Para evitar duplicados e interferencias, un accesorio se exporta exclusivamente por <strong>Matter</strong> o por <strong>HomeKit HAP</strong> (nunca ambos simultáneamente).
               <span style={{ display: "block", fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
-                💡 Importante: Como ya lo tienes en Apple Casa vía HAP, escanea este código Matter exclusivamente en Google Home, Alexa o SmartThings para evitar duplicados en tu iPhone.
+                💡 Si deseas compartirlo con varias plataformas (Apple Home, Google Home, Alexa, SmartThings) mediante Matter Multi-Admin, retira primero la exportación HAP tras confirmar tu respaldo.
               </span>
             </div>
           </div>
@@ -1402,7 +1402,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     }}
                   >
                     {isDeviceHapPublished
-                      ? "Activar Matter Multi-Admin (Google, Alexa, SmartThings)"
+                      ? "Matter bloqueado mientras HAP esté activo"
                       : "Activar Matter (Multi-plataforma)"}
                   </div>
                   <div
@@ -1413,11 +1413,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     }}
                   >
                     {isExported
-                      ? isDeviceHapPublished
-                        ? "✓ Matter activo para Google Home, Alexa o SmartThings"
-                        : "✓ Accesorio publicado en Matter"
+                      ? "✓ Accesorio publicado en Matter"
                       : isDeviceHapPublished
-                      ? "HAP está activo en Apple Casa. Activa aquí para compartir con Google/Alexa"
+                      ? "HAP activo en Apple Casa (exclusividad Matter/HAP)"
                       : "Apagado (activa el switch para publicar en Matter)"}
                   </div>
                 </div>
@@ -1428,7 +1426,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     onChange={() => {
                       void handleToggleCompositeExport();
                     }}
-                    disabled={isBusy}
+                    disabled={isBusy || (isDeviceHapPublished && !isExported)}
                   />
                   <span />
                 </label>

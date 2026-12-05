@@ -444,6 +444,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           </div>
+
+          <div
+            className="settings-card"
+            style={{
+              marginTop: "14px",
+              padding: "14px",
+              borderRadius: "10px",
+              border: "1px solid var(--border)",
+              background: "rgba(255,255,255,0.02)",
+            }}
+          >
+            <h3 style={{ margin: "0 0 8px 0", fontSize: "14px" }}>
+              🤖 API, MCP e Inteligencia Artificial
+            </h3>
+            <p style={{ margin: "0 0 8px 0", fontSize: "12px", color: "var(--muted)" }}>
+              Acceso opcional de solo lectura y reparaciones internas autorizadas (sin SSH ni ejecución de código arbitrario).
+            </p>
+            <div style={{ display: "grid", gap: "6px", fontSize: "12px" }}>
+              <div>
+                <strong>API interna (Ingress/Loopback):</strong> <code>http://127.0.0.1:8285/api/v1/diagnostics</code>
+              </div>
+              <div>
+                <strong>MCP Streamable HTTP:</strong> <code>http://127.0.0.1:8290/mcp</code> (opt-in con <code>mcp_enabled: true</code> y <code>mcp_credentials</code> con caducidad y permisos por herramienta)
+              </div>
+              <div>
+                <strong>MCP stdio local:</strong> <code>node /app/mcp/server.mjs</code> (requiere <code>MIAO_API_PORT</code> y <code>MIAO_DIAGNOSTICS_TOKEN</code> independiente)
+              </div>
+              <div>
+                <strong>Asistentes compatibles:</strong> Codex CLI/app, Gemini CLI, Claude Code (stdio/HTTP Bearer); ChatGPT, Grok y Perplexity requieren ruta HTTPS autorizada y credenciales independientes (ver <code>MCP_CLIENT_COMPATIBILITY.md</code>).
+              </div>
+              <div>
+                <strong>Multi-Admin / Emparejamientos activos:</strong>{" "}
+                {stats ? `${stats.pairedTotal} emparejado(s) de ${stats.exportedNodes} exportado(s)` : "Disponible en estado del motor"}
+              </div>
+            </div>
+          </div>
         </div>
         <DevelopmentSupport />
       </section>

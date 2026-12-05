@@ -3,12 +3,16 @@ import {
   getDefaultExportProfileId,
   getExportProfile,
   getExportProfiles,
+  recommendProtocolAndProfile,
 } from "../src/device-profiles.js";
 
 describe("device export profiles", () => {
   it("offers an on/off outlet alternative for lights without changing defaults", () => {
     expect(getExportProfile("light", "onOffPlugInUnit")).toEqual(
-      expect.objectContaining({ id: "onOffPlugInUnit", appleHome: "supported" }),
+      expect.objectContaining({
+        id: "onOffPlugInUnit",
+        appleHome: "supported",
+      }),
     );
     expect(getDefaultExportProfileId("light")).toBe("dimmableLight");
     expect(getDefaultExportProfileId("switch")).toBe("onOffPlugInUnit");
@@ -69,5 +73,46 @@ describe("device export profiles", () => {
       }),
     );
     expect(getDefaultExportProfileId("camera")).toBe("camera");
+  });
+
+  it("recommends protocol and profile from real HA capabilities without inventing features", () => {
+    expect(
+      recommendProtocolAndProfile({
+        domain: "light",
+        supported_color_modes: ["onoff"],
+      }),
+    ).toMatchObject({
+      recommendedProtocol: "matter",
+      matterProfileId: "onOffLight",
+    });
+
+    expect(
+      recommendProtocolAndProfile({
+        domain: "light",
+        supported_color_modes: ["rgb", "color_temp"],
+      }),
+    ).toMatchObject({
+      recommendedProtocol: "matter",
+      matterProfileId: "extendedColorLight",
+    });
+
+    expect(
+      recommendProtocolAndProfile({
+        domain: "alarm_control_panel",
+      }),
+    ).toMatchObject({
+      recommendedProtocol: "hap",
+      hapProfileId: "security_system",
+    });
+
+    expect(
+      recommendProtocolAndProfile({
+        domain: "cover",
+        device_class: "garage",
+      }),
+    ).toMatchObject({
+      recommendedProtocol: "hap",
+      hapProfileId: "garage_door",
+    });
   });
 });

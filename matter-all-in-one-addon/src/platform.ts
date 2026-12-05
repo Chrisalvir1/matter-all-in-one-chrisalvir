@@ -531,8 +531,47 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       const raw = await fs.readFile("/data/homekit-accessories.json", "utf8");
       const list = JSON.parse(raw);
       if (Array.isArray(list)) {
+        const seenPorts = new Map<number, string>();
+        const seenUsernames = new Map<string, string>();
+        const seenSetupIds = new Map<string, string>();
         for (const rec of list) {
           if (rec && rec.entityId && rec.hapProfile) {
+            if (this.hapAccessoryRecords.has(rec.entityId)) {
+              const msg = `Duplicate HAP record detected for ${rec.entityId}; preserving stored identity without deleting.`;
+              this.log.warn(msg);
+              this.recordEntityDiagnostic(rec.entityId, msg);
+              continue;
+            }
+            if (typeof rec.port === "number") {
+              const prevPortOwner = seenPorts.get(rec.port);
+              if (prevPortOwner && prevPortOwner !== rec.entityId) {
+                const msg = `Duplicate HAP port ${rec.port} detected between ${prevPortOwner} and ${rec.entityId}; preserving records.`;
+                this.log.warn(msg);
+                this.recordEntityDiagnostic(rec.entityId, msg);
+              } else {
+                seenPorts.set(rec.port, rec.entityId);
+              }
+            }
+            if (typeof rec.username === "string") {
+              const prevUserOwner = seenUsernames.get(rec.username);
+              if (prevUserOwner && prevUserOwner !== rec.entityId) {
+                const msg = `Duplicate HAP MAC/username ${rec.username} detected between ${prevUserOwner} and ${rec.entityId}; preserving records.`;
+                this.log.warn(msg);
+                this.recordEntityDiagnostic(rec.entityId, msg);
+              } else {
+                seenUsernames.set(rec.username, rec.entityId);
+              }
+            }
+            if (typeof rec.setupId === "string") {
+              const prevSetupOwner = seenSetupIds.get(rec.setupId);
+              if (prevSetupOwner && prevSetupOwner !== rec.entityId) {
+                const msg = `Duplicate HAP setupId ${rec.setupId} detected between ${prevSetupOwner} and ${rec.entityId}; preserving records.`;
+                this.log.warn(msg);
+                this.recordEntityDiagnostic(rec.entityId, msg);
+              } else {
+                seenSetupIds.set(rec.setupId, rec.entityId);
+              }
+            }
             this.hapAccessoryRecords.set(rec.entityId, rec);
           }
         }
@@ -638,6 +677,17 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     const exportId = this.controlToExportId?.get(entityId) ?? entityId;
     const related = new Set([entityId, exportId]);
     const deviceId = (this.ha as any)?.hassEntities?.get(entityId)?.device_id;
+    if (deviceId) {
+      for (const [siblingId, siblingMeta] of (
+        this.ha as any
+      )?.hassEntities?.entries?.() ?? []) {
+        if (siblingMeta?.device_id === deviceId) {
+          related.add(siblingId);
+          const mappedExport = this.controlToExportId?.get(siblingId);
+          if (mappedExport) related.add(mappedExport);
+        }
+      }
+    }
     const composite = deviceId
       ? this.getCompositeCandidate(entityId)
       : undefined;
@@ -3730,6 +3780,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                 );
                 return;
               }
+              const conflict = this.exportProtocolConflict(entityId, "matter");
+              if (conflict) {
+                this.recordEntityDiagnostic(entityId, conflict);
+                this.log.warn(conflict);
+                this.pendingRestore.delete(exportedId);
+                return;
+              }
               await this.activateComposite(entityId);
               this.pendingRestore.delete(exportedId);
               return;
@@ -4290,10 +4347,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   }> {
     return this.runMatterAccessoryOperation(entityId, async () => {
       // Cameras use the existing HAP camera path; all other registrations here are Matter.
-      if (!entityId.startsWith("camera.")) {
-        const conflict = this.exportProtocolConflict(entityId, "matter");
-        if (conflict) return { success: false, error: conflict };
-      }
+      const targetProtocol = entityId.startsWith("camera.") ? "hap" : "matter";
+      const conflict = this.exportProtocolConflict(entityId, targetProtocol);
+      if (conflict) return { success: false, error: conflict };
       if (entityId.startsWith("mqtt.")) {
         return {
           success: false,
@@ -4840,11 +4896,84 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           "El accesorio Matter no está activo o su nodo aún no está listo.",
       };
     }
+    if (
+      (serverNode as any).lifecycle &&
+      (serverNode as any).lifecycle.isOnline === false
+    ) {
+      return {
+        success: false,
+        error:
+          "El nodo Matter está fuera de línea; no puede abrir ventana Multi-Admin.",
+      };
+    }
     try {
       let opened = false;
+      let dynamicPairingCode: string | null = null;
+      let dynamicManualCode: string | null = null;
+      const commissionedFabrics = Object.keys(
+        (serverNode as any).state?.commissioning?.fabrics ?? {},
+      ).length;
 
-      // 1. Try Matter.js ServerNode behavior via agent transaction
-      if (typeof (serverNode as any).act === "function") {
+      // 1. If already commissioned, prefer Enhanced Commissioning Window (fresh PAKE passcode/QR)
+      if (commissionedFabrics > 0) {
+        try {
+          const { DeviceCommissioner, PaseServer } = await loadBridgeProtocol();
+          const { Crypto } = await import("@matter/general");
+          const { QrPairingCodeCodec, ManualPairingCodeCodec } =
+            await import("@matter/types");
+          const commissioner = (serverNode as any).env?.get?.(
+            DeviceCommissioner,
+          );
+          const crypto = (serverNode as any).env?.get?.(Crypto);
+          if (
+            commissioner &&
+            crypto &&
+            typeof commissioner.allowEnhancedCommissioning === "function"
+          ) {
+            const passcode = 20202022 + Math.floor(Math.random() * 70000000);
+            const discriminator = Math.floor(Math.random() * 4096);
+            const salt = crypto.randomBytes(32);
+            const iterations = 1000;
+            const paseServer = await PaseServer.fromPin(crypto, passcode, {
+              iterations,
+              salt,
+            });
+            await commissioner.allowEnhancedCommissioning(
+              discriminator,
+              paseServer,
+            );
+            const vid = Number(
+              (serverNode as any).state?.basicInformation?.vendorId ?? 0xfff1,
+            );
+            const pid = Number(
+              (serverNode as any).state?.basicInformation?.productId ?? 0x8000,
+            );
+            dynamicPairingCode = QrPairingCodeCodec.encode([
+              {
+                version: 0,
+                vendorId: vid,
+                productId: pid,
+                flowType: 0,
+                discoveryCapabilities: 4,
+                discriminator,
+                passcode,
+              },
+            ]);
+            dynamicManualCode = ManualPairingCodeCodec.encode({
+              discriminator,
+              passcode,
+            });
+            opened = true;
+          }
+        } catch (enhErr) {
+          this.log.debug(
+            `Enhanced commissioning fallback to basic window: ${enhErr}`,
+          );
+        }
+      }
+
+      // 2. Try Matter.js ServerNode behavior via agent transaction
+      if (!opened && typeof (serverNode as any).act === "function") {
         try {
           await (serverNode as any).act(async (agent: any) => {
             const comm =
@@ -4887,6 +5016,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       }
 
       const connection = this.getMatterConnectionInfo(endpoint);
+      const pairingCode = dynamicPairingCode ?? connection.pairingCode;
+      const manualPairingCode =
+        dynamicManualCode ?? connection.manualPairingCode;
       const timestamp = new Date().toLocaleTimeString("es-MX", {
         hour: "2-digit",
         minute: "2-digit",
@@ -4904,8 +5036,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
       return {
         success: true,
-        pairingCode: connection.pairingCode,
-        manualPairingCode: connection.manualPairingCode,
+        pairingCode,
+        manualPairingCode,
         windowTimeout: 900,
       };
     } catch (error) {

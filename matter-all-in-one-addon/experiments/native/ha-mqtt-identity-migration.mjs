@@ -54,7 +54,7 @@ const productName = getHaDeviceModel(undefined, legacyExportId, onOffPlugInUnit.
 Logger.level = process.env.MIAO_CASE_TRACE === "1" ? LogLevel.INFO : LogLevel.ERROR;
 
 async function until(condition, label = "condition") {
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 1200; i++) {
     if (await condition()) return;
     await sleep(25);
   }

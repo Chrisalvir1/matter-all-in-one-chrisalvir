@@ -43,7 +43,8 @@ const profilesByDomain: Record<string, DeviceExportProfile[]> = {
     {
       id: "onOffPlugInUnit",
       label: "Enchufe On/Off",
-      description: "Luz mostrada como toma de corriente con encendido y apagado.",
+      description:
+        "Luz mostrada como toma de corriente con encendido y apagado.",
       appleHome: "supported",
     },
     {
@@ -379,4 +380,155 @@ export function getDefaultExportProfileId(
 ): string | undefined {
   if (domain === "sensor") return sensorProfileByDeviceClass[deviceClass ?? ""];
   return defaultProfileByDomain[domain];
+}
+
+export interface ProtocolProfileRecommendation {
+  recommendedProtocol: "matter" | "hap";
+  matterProfileId?: string;
+  hapProfileId?: string;
+  reason: string;
+  detectedCapabilities: string[];
+}
+
+/**
+ * Recommends the best exclusive protocol (Matter or HAP) and profile
+ * using real Home Assistant entity metadata and capabilities.
+ * Never mutates the HA entity or advertises unsupported capabilities.
+ */
+export function recommendProtocolAndProfile(entity: {
+  domain: string;
+  device_class?: string;
+  supported_features?: number;
+  supported_color_modes?: string[];
+  hvac_modes?: string[];
+  preset_modes?: string[];
+  unit_of_measurement?: string;
+  attributes?: Record<string, unknown>;
+}): ProtocolProfileRecommendation {
+  const attrs = entity.attributes ?? {};
+  const domain = entity.domain;
+  const deviceClass =
+    entity.device_class ?? (attrs.device_class as string | undefined);
+  const colorModes =
+    entity.supported_color_modes ??
+    (Array.isArray(attrs.supported_color_modes)
+      ? (attrs.supported_color_modes as string[])
+      : []);
+  const hvacModes =
+    entity.hvac_modes ??
+    (Array.isArray(attrs.hvac_modes) ? (attrs.hvac_modes as string[]) : []);
+  const presetModes =
+    entity.preset_modes ??
+    (Array.isArray(attrs.preset_modes) ? (attrs.preset_modes as string[]) : []);
+  const supportedFeatures =
+    entity.supported_features ??
+    (typeof attrs.supported_features === "number"
+      ? attrs.supported_features
+      : 0);
+  const unit =
+    entity.unit_of_measurement ??
+    (attrs.unit_of_measurement as string | undefined);
+
+  const caps: string[] = [];
+  if (deviceClass) caps.push(`device_class=${deviceClass}`);
+  if (colorModes.length) caps.push(`color_modes=${colorModes.join(",")}`);
+  if (hvacModes.length) caps.push(`hvac_modes=${hvacModes.join(",")}`);
+  if (presetModes.length) caps.push(`preset_modes=${presetModes.join(",")}`);
+  if (supportedFeatures) caps.push(`supported_features=${supportedFeatures}`);
+  if (unit) caps.push(`unit=${unit}`);
+
+  if (domain === "camera") {
+    return {
+      recommendedProtocol: "hap",
+      hapProfileId: "camera",
+      reason:
+        "Las cámaras requieren HomeKit HAP (SRTP/HKSV3/WebRTC/Talk) para Live View y grabación en Apple Casa.",
+      detectedCapabilities: caps,
+    };
+  }
+  if (domain === "alarm_control_panel") {
+    return {
+      recommendedProtocol: "hap",
+      hapProfileId: "security_system",
+      reason:
+        "Los paneles de alarma (incluyendo armed_vacation) se representan nativamente en Apple Casa mediante HomeKit Security System.",
+      detectedCapabilities: caps,
+    };
+  }
+  if (domain === "humidifier") {
+    return {
+      recommendedProtocol: "hap",
+      hapProfileId:
+        deviceClass === "dehumidifier" ? "dehumidifier" : "humidifier",
+      reason:
+        "Humidificador/Deshumidificador dispone de servicio nativo HomeKit HumidifierDehumidifier en Apple Casa.",
+      detectedCapabilities: caps,
+    };
+  }
+  if (
+    domain === "media_player" &&
+    (deviceClass === "tv" || deviceClass === "receiver")
+  ) {
+    return {
+      recommendedProtocol: "hap",
+      hapProfileId: "television",
+      reason:
+        "Televisor/Receptor cuenta con servicio HomeKit Television (entradas y control remoto) en Apple Casa.",
+      detectedCapabilities: caps,
+    };
+  }
+  if (
+    domain === "valve" ||
+    (domain === "switch" &&
+      (deviceClass === "faucet" || deviceClass === "irrigation"))
+  ) {
+    return {
+      recommendedProtocol: "hap",
+      hapProfileId:
+        deviceClass === "irrigation" ? "valve_irrigation" : "valve_faucet",
+      reason:
+        "Válvula/Riego cuenta con icono y temporizador nativo HomeKit Valve en Apple Casa.",
+      detectedCapabilities: caps,
+    };
+  }
+  if (
+    domain === "cover" &&
+    (deviceClass === "garage" || deviceClass === "gate")
+  ) {
+    return {
+      recommendedProtocol: "hap",
+      hapProfileId: "garage_door",
+      reason:
+        "Portón/Garaje ofrece apertura segura y estado obstruido nativo en Apple Casa vía HomeKit GarageDoorOpener.",
+      detectedCapabilities: caps,
+    };
+  }
+  if (domain === "light") {
+    const hasRgb = colorModes.some((m) =>
+      ["rgb", "rgbw", "rgbww", "hs", "xy"].includes(m),
+    );
+    const hasCt = colorModes.includes("color_temp");
+    const hasBrightness = hasRgb || hasCt || colorModes.includes("brightness");
+    const matterProfileId = hasRgb
+      ? "extendedColorLight"
+      : hasCt
+        ? "colorTemperatureLight"
+        : hasBrightness
+          ? "dimmableLight"
+          : "onOffLight";
+    return {
+      recommendedProtocol: "matter",
+      matterProfileId,
+      hapProfileId: "light_hap",
+      reason: `Luz Matter nativa (${matterProfileId}) detectada desde supported_color_modes sin anunciar capacidades inexistentes.`,
+      detectedCapabilities: caps,
+    };
+  }
+  const defaultMatter = getDefaultExportProfileId(domain, deviceClass);
+  return {
+    recommendedProtocol: "matter",
+    matterProfileId: defaultMatter,
+    reason: `Perfil Matter nativo (${defaultMatter ?? domain}) compatible con Apple Casa y Multi-Admin.`,
+    detectedCapabilities: caps,
+  };
 }

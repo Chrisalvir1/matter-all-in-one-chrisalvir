@@ -87,7 +87,7 @@ test("Native MCP lifecycle serves authenticated read-only tools and closes its l
     );
     try {
       const { tools } = await client.listTools();
-      assert.equal(tools.length, 3);
+      assert.equal(tools.length, 8);
       assert.ok(tools.every((tool) => tool.annotations.readOnlyHint === true));
       const result = await client.callTool({
         name: "miao_runtime_status",

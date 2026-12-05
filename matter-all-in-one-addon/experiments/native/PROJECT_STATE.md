@@ -186,6 +186,15 @@ Trabajo en paralelo de retirada de MQTT, subsistemas cámara y frontend. Nueva p
 - **Evidencia real HEVC `hvc1` y Talk dúplex (`hap-hksv-talk-e2e.mjs`):** `HevcRecordingDelegate` emite segmento fMP4 con átomo `hvc1` real (`linux/amd64`: `initBytes=3693`, `linux/arm64`: `initBytes=3688`), y Talk dúplex simultáneo (Cámara -> Casa SRTP + Casa -> Cámara `TuyaHapTalkback` Opus -> PCMU RTP) aprueba en `linux/amd64` y `linux/arm64`.
 - **Documentación de validación física y rollback:** consolidada en `CONTROLLED_PHYSICAL_VALIDATION.md` y `MIGRATION_ROLLBACK.md`.
 
+## Relevo y Cierre Integral P0–P10 (desde `617b337` -> RC)
+- **P0 (Runtime real HA OS + causa raíz rollback CASE):** Resuelto `Timed out waiting for peer connected` en `ha-mqtt-identity-migration.mjs` (aislamiento de controlador en proceso independiente + presupuesto de 30s acorde al ciclo `10s connect + 15s probe` de Matter.js); añadido `ha-os-contract.test.mjs` (`3/3` pass: `exit 78`, `MIAO_SYNTHETIC_CI=0` + `MIAO_HA_OS_CONTRACT_TEST=1`, `404` sin `diagnostics_token`).
+- **P1 (Exclusividad Matter/HAP atómica + Multi-Admin):** `exportProtocolConflict` expande entidades hermanas por `device_id` y cámaras HAP; `loadHapAccessoryRecords` detecta y conserva duplicados sin borrarlos; `openMatterCommissioningWindow` soporta Enhanced Commissioning Window (PAKE + QR/manual dinámicos) en nodos comisionados; `DeviceModal.tsx` elimina la etiqueta de coexistencia simultánea.
+- **P2 (Matterbridge 3.11.6 + 25 plugins):** Incorporado cierre determinístico de sockets/tracks WebRTC (`camera-session-manager.ts`, `camera-webrtc-adapter.ts`, `test/camera-session-lifecycle.test.ts`), paridad de endpoints (`test/matterbridge-3116-parity.test.ts`) y clasificación semántica de los 25 plugins en `auditorias/upstream-2026-12-05/README.md`.
+- **P3 (HomeKit Bridge + Apple Casa iOS 27):** Añadido `recommendProtocolAndProfile` en `src/device-profiles.ts` basado en `domain`, `device_class`, `supported_color_modes`, `hvac_modes`, `preset_modes`, `supported_features` y unidades (`test/device-profiles.test.ts`).
+- **P4 (API, MCP y Frontend UI):** Ampliado `runtime-api.mjs` y `mcp/{reader,tools}.mjs` a 8 herramientas de solo lectura (con redacción de secretos) + `miao_apply_repair` con aprobación explícita y auditoría; añadida sección `"API, MCP e Inteligencia Artificial"` en `SettingsModal.tsx`.
+- **P5–P6:** Conservados íntegros (PayPal oficial `AUYWXZAGZ9GY8`, arquitectura autónoma sin motores externos).
+- **P7–P9:** Suite Vitest completa **78/78 archivos (660/660 pruebas)**, `typecheck`, `build` y suite E2E completa en `miao-native:rc` (`sha256:261cf8ff2832f58afcdfe99828b1cb699f9a117a18c71826c23e72490b90f4ce`, `592,618,519` bytes) aprobados; validación física en hardware real pendiente de autorización del propietario.
+
 
 ## Actualización acumulativa de compatibilidad — continuación desde f3bebbe (2026-12-05)
 Se conservó el HEAD remoto de Antigravity y se leyeron MIGRATION_ROLLBACK.md y CONTROLLED_PHYSICAL_VALIDATION.md. Producción continúa bloqueada. Se abandona el objetivo anterior de reducción agresiva de imagen; referencia aceptada aproximadamente 586 MB.

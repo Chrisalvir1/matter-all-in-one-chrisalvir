@@ -100,10 +100,16 @@ describe("Light Entity Comprehensive Audit (18 Requirements)", () => {
     await exported.invokeCommand("on");
     await exported.invokeCommand("off");
     expect(platform.ha.callService).toHaveBeenNthCalledWith(
-      1, "light", "turn_on", "light.outlet_profile",
+      1,
+      "light",
+      "turn_on",
+      "light.outlet_profile",
     );
     expect(platform.ha.callService).toHaveBeenNthCalledWith(
-      2, "light", "turn_off", "light.outlet_profile",
+      2,
+      "light",
+      "turn_off",
+      "light.outlet_profile",
     );
   });
 
