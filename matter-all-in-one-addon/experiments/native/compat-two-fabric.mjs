@@ -21,7 +21,6 @@ const { AggregatorEndpoint } = await import("@matter/main/endpoints/aggregator")
 const snapshot = join(storage, "synthetic-wrapper-fabric.json");
 const restoring = existsSync(snapshot);
 assert.equal(process.argv[2], restoring ? "native" : "legacy");
-const saved = restoring ? JSON.parse(readFileSync(snapshot, "utf8")) : undefined;
 const server = await ServerNode.create({
   id: "Matterbridge",
   network: { port: 5547 },
@@ -63,7 +62,14 @@ try {
   controller2 = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, { id: "miao-synthetic-controller-two", network: { port: 5549 } });
   let peer2=controller2.peers.get('lab-peer-two');
   if(restoring) assert.ok(peer2,'Missing second controller; do not recommission');
-  else peer2=await controller2.peers.commission({id:'lab-peer-two',pairingCode:server.state.commissioning.pairingCodes.manualPairingCode});
+  else {
+    assert.equal(peer2, undefined);
+    assert.equal(Object.keys(server.state.commissioning.fabrics).length, 1);
+    const window = await peer.openEnhancedCommissioningWindow();
+    assert.ok(window.manualPairingCode);
+    assert.notEqual(window.manualPairingCode, server.state.commissioning.pairingCodes.manualPairingCode);
+    peer2 = await controller2.peers.commission({id:'lab-peer-two', pairingCode:window.manualPairingCode});
+  }
   await peer2.start();
   const remote2=peer2.parts.get(light.number)??peer2.parts.get(aggregator.number)?.parts.get(light.number);
   assert.ok(remote2);
@@ -77,7 +83,7 @@ try {
   const deviceTypes = Array.from(light.state.descriptor.deviceTypeList, d => ({ deviceType: d.deviceType, revision: d.revision }));
   const identity = { aggregator: aggregator.number, light: light.number, endpointId: light.id, fabrics, basic, deviceTypes };
   if (restoring) {
-    assert.ok(JSON.stringify(identity)===JSON.stringify(JSON.parse(readFileSync(snapshot,"utf8"))),"Synthetic semantic identity changed");
+    assert.deepEqual(identity, JSON.parse(readFileSync(snapshot,"utf8")), "Synthetic semantic identity changed");
     console.log("SYNTHETIC_NATIVE_COMPAT_TWO_FABRIC_RECONNECT_OK");
   } else {
     writeFileSync(snapshot, JSON.stringify(identity));
