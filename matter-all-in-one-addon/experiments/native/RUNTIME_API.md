@@ -1,0 +1,7 @@
+# MIAO Native runtime / API contract (draft)
+
+The add-on owns its runtime and transport API: lifecycle, register/unregister, commands, state, fabric/session metadata and diagnostics. No dependency on the Matterbridge runner or frontend. Preserve existing Ingress 8283, local UI/API 8285, original /api/custom routes, auth, SSE, camera/PTZ/Talk and existing read-only diagnostic token. No port 8284 frontend in the autonomous target. No extra HTTP listener for the new API.
+
+The synthetic NativeHost currently provides start, close, registerEndpoint and a redacted status() response. Endpoint removal is deliberately rejected in migration mode; full operational registration/removal and HA lifecycle remain pending. No production approval, no real storage read, no auto commissioning or reset.
+
+Planned REST /api/v1/system/health and /api/v1/runtime/status, authenticated, read-only, no raw fabrics, keys, tokens, pairing codes, signed stream URLs or private storage. Compatibility tests must retain existing response schemas; scope any future external API separately from Ingress admin privileges. Future API for camera inventory/capabilities/streams/snapshots/media sessions and a read-only MCP adapter should use explicit opt-in and per-resource authorization, with no secrets in logs. Destructive actions require separate authorization and confirmation; no API for automatic resets in migration mode.

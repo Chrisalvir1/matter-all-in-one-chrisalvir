@@ -30,6 +30,7 @@ const server = await ServerNode.create({
 });
 let controller;
 let controller2;
+let host;
 try {
   const aggregator = new Endpoint(AggregatorEndpoint, { id: "Matterbridge" });
   await server.add(aggregator);
@@ -41,9 +42,14 @@ try {
   const commands=[];
   light.addCommandHandler('on',async()=>{commands.push('on');});
   light.addCommandHandler('off',async()=>{commands.push('off');});
-  await aggregator.add(light);
+  if (restoring) {
+    const saved = JSON.parse(readFileSync(snapshot, "utf8"));
+    const { NativeHost } = await import("./native-host.mjs");
+    host = new NativeHost({server, aggregator, storage, expected:[{id:saved.endpointId,number:saved.light}]});
+    await host.registerEndpoint(light);
+  } else await aggregator.add(light);
   controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, { id: "miao-synthetic-controller", network: { port: 5548 } });
-  await server.start();
+  if (host) await host.start(); else await server.start();
   let peer = controller.peers.get("lab-peer");
   if (restoring) {
     assert.ok(peer, "Missing saved controller peer: do not commission again");
@@ -84,11 +90,13 @@ try {
   const identity = { aggregator: aggregator.number, light: light.number, endpointId: light.id, fabrics, basic, deviceTypes };
   if (restoring) {
     assert.deepEqual(identity, JSON.parse(readFileSync(snapshot,"utf8")), "Synthetic semantic identity changed");
+    assert.deepEqual(host.status(), {apiVersion:"1",engine:"matter.js",mode:"synthetic-laboratory",lifecycle:"running",commissioned:true,fabricCount:2,endpointCount:1,expectedEndpointCount:1,productionReady:false});
+    console.log("SYNTHETIC_NATIVE_HOST_API_OK");
     console.log("SYNTHETIC_NATIVE_COMPAT_TWO_FABRIC_RECONNECT_OK");
   } else {
     writeFileSync(snapshot, JSON.stringify(identity));
     console.log("SYNTHETIC_TWO_FABRIC_LEGACY_CREATED");
   }
 } finally {
-  try { await controller2?.close(); await controller?.close(); } finally { await server.close(); }
+  try { await controller2?.close(); await controller?.close(); } finally { if (host) await host.close(); else await server.close(); }
 }

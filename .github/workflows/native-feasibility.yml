@@ -116,12 +116,15 @@ jobs:
           LAB="$(mktemp -d /tmp/miao-native-XXXXXXXX)"
           NET="miao-compat-fabrics-${GITHUB_RUN_ID}"
           trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
-          cp matter-all-in-one-addon/experiments/native/compat-two-fabric.mjs "$LAB/"
+          cp matter-all-in-one-addon/experiments/native/compat-two-fabric.mjs matter-all-in-one-addon/experiments/native/native-host.mjs "$LAB/"
           cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
           printf '%s\n' '{"name":"miao-compat-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.1","matterbridge":"3.11.6","@miao/native-endpoints":"file:./compat"},"overrides":{"ws":"8.23.1","werift":"0.29.3"}}' > "$LAB/package.json"
-          printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY compat-two-fabric.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
+          printf '%s\n' 'FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY compat-two-fabric.mjs native-host.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
           docker build -t miao-compat-fabric:ci "$LAB"
           docker network create --internal --ipv6 "$NET"
           docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 miao-compat-fabric:ci sh -ec 'node compat-two-fabric.mjs legacy && rm -rf node_modules/matterbridge node_modules/@matterbridge && node compat-two-fabric.mjs native' | tee "$LAB/results.log"
           grep -q '^SYNTHETIC_TWO_FABRIC_LEGACY_CREATED$' "$LAB/results.log"
-          grep -q '^SYNTHETIC_NATIVE_COMPAT_TWO_FABRIC_RECONNECT_OK$' "$LAB/results.log"
+          grep -q '^SYNTHETIC_NATIVE_COMPAT_TWO_FABRIC_RECONNECT_OK
+ "$LAB/results.log"
+          grep -q '^SYNTHETIC_NATIVE_HOST_API_OK
+ "$LAB/results.log"
