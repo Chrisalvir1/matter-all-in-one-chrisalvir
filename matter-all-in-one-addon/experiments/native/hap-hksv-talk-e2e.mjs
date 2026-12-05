@@ -289,24 +289,22 @@ try {
   const talkback = new TuyaHapTalkback("127.0.0.1", Buffer.alloc(0), async () => peer, () => {});
   const talkPort = await talkback.prepare();
   assert.ok(talkPort > 0);
-  talkback.configure({ pt: 110, sample_rate: 16, channel: 1 }, true);
+  talkback.configure({ codec: AudioStreamingCodecType.OPUS, pt: 110, sample_rate: 24, channel: 1 }, true);
   for (let i = 0; i < 40 && peerStarted < 1; i++) await sleep(25);
   assert.equal(peerStarted, 1);
 
-  const rtpSender = await bindUdp();
-  for (let seq = 1; seq <= 10; seq++) {
-    const rtp = Buffer.alloc(172);
-    rtp[0] = 0x80;
-    rtp[1] = 110;
-    rtp.writeUInt16BE(seq, 2);
-    rtp.writeUInt32BE(seq * 160, 4);
-    rtpSender.send(rtp, talkPort, "127.0.0.1");
-  }
-  for (let i = 0; i < 200 && talkback.forwardedPackets < 10; i++) await sleep(25);
-  assert.equal(talkback.receivedPackets, 10);
+  const rtpTx = spawnSync(ff, [
+    "-hide_banner", "-loglevel", "error",
+    "-re",
+    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
+    "-c:a", "libopus", "-ac", "1", "-ar", "48000", "-b:a", "24k",
+    "-payload_type", "110", "-f", "rtp", `rtp://127.0.0.1:${talkPort}`,
+  ], { encoding: "utf8" });
+  assert.equal(rtpTx.status, 0, `Talkback RTP sender failed: ${rtpTx.stderr}`);
+  for (let i = 0; i < 300 && talkback.forwardedPackets < 10; i++) await sleep(25);
+  assert.ok(talkback.receivedPackets >= 10, `Expected >=10 received Talkback packets, got ${talkback.receivedPackets}`);
   assert.ok(talkback.forwardedPackets >= 10, `Expected >=10 forwarded Talkback frames, got ${talkback.forwardedPackets}`);
   assert.ok(peerFrames.length >= 10, `Expected >=10 peerFrames, got ${peerFrames.length}`);
-  rtpSender.close();
   talkback.close();
   console.log("MIAO_BLOCKER7_DELEGATE_TALKBACK_OK", { received: talkback.receivedPackets, forwarded: talkback.forwardedPackets, peerFrames: peerFrames.length });
 } finally {
