@@ -60,7 +60,10 @@ export class PlatformRuntime {
      assert.ok(p.active===undefined||typeof p.active==="boolean");
      const saved=await lstat(join(root,p.storeId)).catch(e=>{if(e.code==="ENOENT")return undefined;throw e});
      if(p.previous){assert.ok(saved?.isDirectory()&&!saved.isSymbolicLink(),"Missing safe saved node");assert.equal(p.previous.storeId,p.storeId);assert.ok(Array.isArray(p.previous.fabrics));}
-     else assert.equal(saved,undefined,"Initial startup refuses existing identity");
+     else if(p.transaction==="creating"&&p.reservedIdentity){
+       assert.ok(!saved||saved.isDirectory()&&!saved.isSymbolicLink(),"Unsafe reserved storage");
+     }else assert.equal(saved,undefined,"Initial startup refuses existing identity");
+     if(p.transaction==="deactivating"){p.active=false;p.transaction="inactive";}
      }
      return new PlatformRuntime(root,lease,structuredClone(plans),token);
    }catch(e){await lease.close();await unlink(join(root,".miao-platform-runtime.lock"));throw e;}
@@ -122,11 +125,13 @@ export class PlatformRuntime {
  get publicationCount(){return this.#publicationCount;}
  registerEndpoint(ep){return this.#serialize(async()=>{
    let createdNode;
+   let plan;
    try{
    assert.ok(["starting","running"].includes(this.#state),"Host is not accepting devices");
    let p=this.#plans.get(ep.id);
    if(!p){
      assert.equal(this.#state,"running","Unplanned startup identity");
+     assert.ok(this.#plans.size<128,"Topology limit reached");
      assert.match(ep.id,/^[a-zA-Z0-9_-]+$/);
      const storeId=ep.deviceName.replace(/[ .]/g,"");
      assert.match(storeId,/^[a-zA-Z0-9_-]+$/);
@@ -141,14 +146,28 @@ export class PlatformRuntime {
      let discriminator=0;
      while(discriminators.has(discriminator)&&discriminator<4095)discriminator++;
      assert.ok(!discriminators.has(discriminator),"No discriminator available");
-     p={endpointId:ep.id,storeId,name:ep.deviceName,port,discriminator,active:false};
+     p={endpointId:ep.id,storeId,name:ep.deviceName,port,discriminator,active:false,transaction:"creating",reservedIdentity:{uniqueId:ep.uniqueId,serialNumber:ep.serialNumber}};
      this.#plans.set(ep.id,p);
      try{await this.#persist();}catch(error){this.#plans.delete(ep.id);throw error;}
+   }
+   plan=p;
+   for(const other of this.#plans.values()){
+     if(other.endpointId===ep.id)continue;
+     const identity=other.previous||other.reservedIdentity;
+     assert.ok(!identity||identity.uniqueId!==ep.uniqueId,"Reserved identity conflict");
+     assert.ok(!identity||identity.serialNumber!==ep.serialNumber,"Reserved serial conflict");
+   }
+   if(p.reservedIdentity){
+     assert.equal(ep.uniqueId,p.reservedIdentity.uniqueId);
+     assert.equal(ep.serialNumber,p.reservedIdentity.serialNumber);
    }
    assert.ok(p&&ep.mode==="server"&&ep.deviceName===p.name,"Unexpected endpoint");
    assert.ok(!this.#nodes.has(ep.id),"Duplicate registration");
    assert.ok(![...this.#nodes.values()].some(x=>x.endpoint.uniqueId===ep.uniqueId),"Duplicate unique identity");
    if(p.previous){assert.equal(ep.uniqueId,p.previous.uniqueId);assert.equal(ep.serialNumber,p.previous.serialNumber);}
+   p.transaction="creating";
+   p.reservedIdentity={uniqueId:ep.uniqueId,serialNumber:ep.serialNumber};
+   await this.#persist();
    const node=await ServerNode.create({id:p.storeId,network:{port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
      productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
      basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId}});
@@ -157,18 +176,26 @@ export class PlatformRuntime {
    await node.add(ep);
    if(p.previous)assert.deepEqual(nodeIdentity(node,ep),p.previous,"Stored identity mismatch; no start");
    ep.serverNode=node;
+   p.previous=nodeIdentity(node,ep);
+   await this.#persist();
    p.active=true;
    if(this.#state==="running"){
      await node.start();
      this.#publicationCount++;
    }
    p.previous=nodeIdentity(node,ep);
+   p.transaction="active";
    await this.#persist();
    }catch(error){
      const owned=this.#nodes.get(ep.id);
      if(createdNode){
+       if(plan){plan.previous=nodeIdentity(createdNode,ep);plan.active=false;plan.transaction="inactive";}
        await createdNode.close();
        if(owned?.node===createdNode)this.#nodes.delete(ep.id);
+       try{await this.#persist();}catch(persistenceError){
+         this.#state="failed";
+         throw new AggregateError([error,persistenceError],"Registration recovery requires restart");
+       }
      }
      if(this.#state==="starting"&&!this.#closing)this.#state="failed";
      throw error;
@@ -185,13 +212,22 @@ export class PlatformRuntime {
    assert.ok(this.#removals.delete(endpoint),"Explicit removal authorization required");
    const owned=this.#nodes.get(endpoint.id);
    assert.equal(owned?.endpoint,endpoint,"Unknown endpoint");
-   const identity=nodeIdentity(owned.node,endpoint);
-   await owned.node.close();
    const plan=this.#plans.get(endpoint.id);
-   plan.previous=identity;
+   const prior=structuredClone(plan);
+   plan.previous=nodeIdentity(owned.node,endpoint);
+   plan.transaction="deactivating";
+   try{await this.#persist();}catch(error){Object.assign(plan,prior);throw error;}
+   try{await owned.node.close();}catch(error){
+     this.#state="failed";
+     throw error;
+   }
    plan.active=false;
-   await this.#persist();
+   plan.transaction="inactive";
    this.#nodes.delete(endpoint.id);
+   try{await this.#persist();}catch(error){
+     this.#state="failed";
+     throw error;
+   }
  });}
  status(){
    if(this.#state==="closed")return {lifecycle:"closed",commissioned:false,fabricCount:0,endpointCount:0,expectedEndpointCount:this.#activePlans().length};
