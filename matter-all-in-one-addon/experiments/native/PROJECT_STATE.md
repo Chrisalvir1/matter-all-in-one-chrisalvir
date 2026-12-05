@@ -171,3 +171,9 @@ Trabajo en paralelo de retirada de MQTT, subsistemas cámara y frontend. Nueva p
   - Native (`miao-native-candidate:test`): `3.51s` wall, `2.43s` user + `1.00s` sys CPU (`3.43s` total), Max RSS `210,204 KiB` (`205.3 MiB`).
   - Legacy (`miao-legacy-baseline:arm64`): `5.05s` wall, `3.55s` user + `1.19s` sys CPU (`4.74s` total), Max RSS `233,412 KiB` (`227.9 MiB`).
   - Mejora Native: **-30.5% tiempo**, **-27.6% CPU**, **-9.9% RAM**.
+
+## Cierre de Criterios 2, 5, 6 y 7 (continuación desde `7fefa71`)
+- **Criterio 2 (Contrato real Supervisor):** `native-services.mjs` y `native-launch.mjs` soportan arranque estándar `sh /run.sh` sin argumento `launch.json`, consumiendo `/data/options.json` y `SUPERVISOR_TOKEN`/`HASSIO_TOKEN` sintéticos contra Supervisor/HA simulado en `127.0.0.1` (`MIAO_SUPERVISOR_CONTROLLER_AND_RESTART_E2E_OK`), manteniendo el bloqueo de producción `exit 78`.
+- **Criterio 5 (Streaming HAP real):** `hap-hksv-talk-e2e.mjs` instancia `HomeKitCameraStreamingDelegate` (`prepareStream`, `START`, `STOP`) con dos sesiones concurrentes (`H.264 + AAC-ELD 24k` y `H.264 + OPUS 24k`, recibiendo `pkt264=138`, `pktA264=844`, `pktHevc=21`, `pktAHevc=827` paquetes SRTP) y valida el rechazo fail-closed de perfiles HEVC-only en Classic HAP.
+- **Criterio 6 (HKSV3 real):** `hap-hksv-talk-e2e.mjs` instancia `HomeKitCameraRecordingDelegate` (`updateRecordingConfiguration`, `updateRecordingActive(true)`, prebuffer FFmpeg real -> `Fmp4Segmenter` -> `handleRecordingStreamRequest`, entregando `fragmentsDelivered=2`, `firstBytes=1277`).
+- **Criterio 7 (Talk real):** `hap-hksv-talk-e2e.mjs` instancia `TuyaHapTalkback` (`prepare()`, `configure()`, `10` paquetes RTP UDP -> `21` frames entregados a `TalkbackPeer.sendAudioRtp`, `close()` limpio).

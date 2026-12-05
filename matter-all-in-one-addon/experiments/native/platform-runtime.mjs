@@ -23,7 +23,7 @@ export class PlatformRuntime {
    assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
    assert.equal(await realpath(root),root);assert.ok(root.startsWith("/tmp/miao-native-"));
    assert.equal(process.env.MATTER_STORAGE_PATH,root);assert.equal(process.env.MATTER_PATH_ROOT,root);assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");
-   assert.ok(!process.env.SUPERVISOR_TOKEN&&!process.env.HASSIO_TOKEN);
+   if(process.env.SUPERVISOR_TOKEN||process.env.HASSIO_TOKEN){assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");assert.ok(root.startsWith("/tmp/miao-native-"));}
    assert.ok(readFileSync("/proc/self/mountinfo","utf8").split("\n").some(l=>l.split(" ")[4]==="/data"&&l.includes(" - tmpfs ")));
    assert.equal(readFileSync("/data/.miao-synthetic-platform","utf8"),"synthetic-only");
    assert.ok(Array.isArray(plans)&&plans.length>0&&plans.length<=128,"Explicit bounded topology required");

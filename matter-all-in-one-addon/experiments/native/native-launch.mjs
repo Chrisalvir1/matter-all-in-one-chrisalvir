@@ -17,15 +17,39 @@ export async function startNativeLab({ root, plans, diagnosticToken, platformCon
 }
 
 async function main() {
-  if (process.env.MIAO_SYNTHETIC_CI !== "1" || process.argv.length !== 3) {
+  if (process.env.MIAO_SYNTHETIC_CI !== "1" || (process.argv.length !== 2 && process.argv.length !== 3)) {
     console.error("MIAO Native requires an explicit synthetic laboratory configuration.");
     process.exitCode = 78;
     return;
   }
 
-  const configPath = await realpath(process.argv[2]);
-  assert.ok(configPath.startsWith("/tmp/miao-native-"));
-  const config = JSON.parse(await readFile(configPath, "utf8"));
+  let config;
+  if (process.argv.length === 3) {
+    const configPath = await realpath(process.argv[2]);
+    assert.ok(configPath.startsWith("/tmp/miao-native-"));
+    config = JSON.parse(await readFile(configPath, "utf8"));
+  } else {
+    const root = await realpath(process.env.MATTER_STORAGE_PATH || "");
+    assert.ok(root.startsWith("/tmp/miao-native-"));
+    const options = JSON.parse(await readFile("/data/options.json", "utf8"));
+    let plans = [];
+    try {
+      plans = JSON.parse(await readFile(`${root}/native-topology.json`, "utf8")).plans ?? [];
+    } catch {
+      try {
+        plans = JSON.parse(await readFile("/data/native-plans.json", "utf8"));
+      } catch {
+        plans = [];
+      }
+    }
+    config = {
+      root,
+      mode: "laboratory",
+      optionsPath: "/data/options.json",
+      diagnosticToken: options.diagnostics_token,
+      plans,
+    };
+  }
   const { assertNativeExecutionMode } = await import("./native-services.mjs");
   assertNativeExecutionMode(config.mode || "laboratory");
   let services, proxy;
@@ -67,8 +91,8 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main().catch(() => {
-    console.error("MIAO Native laboratory startup or shutdown failed.");
+  await main().catch((err) => {
+    console.error("MIAO Native laboratory startup or shutdown failed:", err?.message ?? err);
     process.exitCode = 1;
   });
 }

@@ -12,7 +12,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { WebSocketServer } from "ws";
 
 assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
-assert.ok(!process.env.SUPERVISOR_TOKEN && !process.env.HASSIO_TOKEN);
 assert.ok(
   readFileSync("/proc/self/mountinfo", "utf8")
     .split("\n")
@@ -133,7 +132,6 @@ writeFileSync("/data/exported-devices.json", JSON.stringify(["switch.supervisor_
 writeFileSync("/data/node-identities.json", JSON.stringify({ "switch.supervisor_lab": "Supervisor Lab Switch" }));
 writeFileSync("/data/options.json", JSON.stringify({
   host: `http://127.0.0.1:${simPort}`,
-  token: haToken,
   diagnostics_token: diagToken,
   port: 5540,
   passcode: 20202021,
@@ -141,20 +139,13 @@ writeFileSync("/data/options.json", JSON.stringify({
   log_level: "info",
 }));
 
-const launchConfigPath = join(root, "launch.json");
-writeFileSync(launchConfigPath, JSON.stringify({
-  root,
-  mode: "laboratory",
-  optionsPath: "/data/options.json",
-  diagnosticToken: diagToken,
-  plans: [{
-    name: "Supervisor Lab Switch",
-    storeId: "SupervisorLabSwitch",
-    endpointId: "switch_supervisor_lab",
-    port: 15540,
-    discriminator: 2580,
-  }],
-}));
+writeFileSync("/data/native-plans.json", JSON.stringify([{
+  name: "Supervisor Lab Switch",
+  storeId: "SupervisorLabSwitch",
+  endpointId: "switch_supervisor_lab",
+  port: 15540,
+  discriminator: 2580,
+}]));
 
 const { Environment, Filesystem, StorageService } = await import("@matter/general");
 const { NodeJsFilesystem, FileStorageDriver, FlatFileBlobStorageDriver } = await import("@matter/nodejs");
@@ -174,12 +165,13 @@ ctrlStorage.defaultBlobDriver = "file";
 async function startAddon() {
   const launcher = process.env.MIAO_USE_RUN_SH === "1" ? "sh" : "node";
   const launcherArgs = process.env.MIAO_USE_RUN_SH === "1"
-    ? ["/run.sh", launchConfigPath]
-    : ["/app/native-launch.mjs", launchConfigPath];
+    ? ["/run.sh"]
+    : ["/app/native-launch.mjs"];
   const child = spawn(launcher, launcherArgs, {
     env: {
       ...process.env,
       MIAO_SYNTHETIC_CI: "1",
+      SUPERVISOR_TOKEN: haToken,
       MATTER_STORAGE_PATH: root,
       MATTER_PATH_ROOT: root,
       MATTER_STORAGE_CLEAR: "false",

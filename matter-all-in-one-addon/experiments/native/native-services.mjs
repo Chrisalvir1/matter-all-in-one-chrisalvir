@@ -50,7 +50,6 @@ export async function startIngressProxy({ script = "dist/proxy.js", url = "http:
 export async function prepareNativeServices({ optionsPath = "/data/options.json", lab = false, mode = lab ? "laboratory" : "home-assistant" } = {}) {
   assertNativeExecutionMode(mode);
   assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
-  assert.ok(!process.env.SUPERVISOR_TOKEN && !process.env.HASSIO_TOKEN, "Supervisor credentials forbidden in laboratory");
   assert.equal(await realpath("/data"), "/data");
   const mounts = await readFile("/proc/self/mountinfo", "utf8");
   assert.ok(mounts.split("\n").some(line => line.split(" ")[4] === "/data" && line.includes(" - tmpfs ")));
@@ -60,8 +59,8 @@ export async function prepareNativeServices({ optionsPath = "/data/options.json"
   assert.ok(root.startsWith("/tmp/miao-native-"));
   assert.equal(process.env.MATTER_PATH_ROOT, root);
   const options = JSON.parse(await readFile(optionsPath, "utf8"));
-  const token = options.token;
-  assert.ok(typeof token === "string" && token.length, "Home Assistant credential required");
+  const token = options.token || process.env.SUPERVISOR_TOKEN || process.env.HASSIO_TOKEN;
+  assert.ok(typeof token === "string" && token.length, "Home Assistant or Supervisor credential required");
   const host = options.host || "http://supervisor/core";
   assert.equal(new URL(host).hostname, "127.0.0.1", "Laboratory requires isolated HA");
   process.env.MATTER_AIO_ADMIN_TOKEN = randomBytes(32).toString("hex");
