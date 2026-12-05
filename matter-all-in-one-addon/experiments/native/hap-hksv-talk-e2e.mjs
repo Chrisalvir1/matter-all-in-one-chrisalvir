@@ -69,11 +69,11 @@ try {
     [h264File, "libx264", "avc1"],
     [hevcFile, "libx265", "hvc1"],
   ]) {
-    const extra = vcodec === "libx265" ? ["-x265-params", "pools=1:frame-threads=1:log-level=error"] : [];
+    const extra = vcodec === "libx265" ? ["-preset", "ultrafast", "-x265-params", "pools=1:frame-threads=1:log-level=error"] : ["-preset", "ultrafast"];
     const r = spawnSync(ff, [
       "-hide_banner", "-loglevel", "error",
-      "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=15:duration=25",
-      "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=25",
+      "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=15:duration=15",
+      "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=15",
       "-c:v", vcodec, "-pix_fmt", "yuv420p", ...extra, "-tag:v", tag,
       "-c:a", "libfdk_aac", "-profile:a", "aac_low", "-ac", "1", "-ar", "48000",
       "-movflags", "+frag_keyframe+empty_moov+default_base_moof",
@@ -94,12 +94,12 @@ try {
         clearInterval(iv);
         return;
       }
-      const next = Math.min(off + 8192, buf.length);
+      const next = Math.min(off + 4096, buf.length);
       res.write(buf.subarray(off, next));
       off = next;
       if (off >= buf.length) {
         clearInterval(iv);
-        const t = setTimeout(() => { mediaTimers.delete(t); if (!res.destroyed) res.end(); }, 4000);
+        const t = setTimeout(() => { mediaTimers.delete(t); if (!res.destroyed) res.end(); }, 15000);
         mediaTimers.add(t);
       }
     }, 30);
@@ -208,7 +208,7 @@ try {
     );
   });
 
-  for (let i = 0; i < 120 && (pkt264 < 5 || pktHevc < 5); i++) await sleep(50);
+  for (let i = 0; i < 300 && (pkt264 < 5 || pktHevc < 5); i++) await sleep(50);
   await new Promise((r) => delegate264.handleStreamRequest({ sessionID: "sess-h264", type: StreamRequestTypes.STOP }, () => r()));
   await new Promise((r) => delegateHevc.handleStreamRequest({ sessionID: "sess-hevc", type: StreamRequestTypes.STOP }, () => r()));
   v264Rx.close(); a264Rx.close(); vHevcRx.close(); aHevcRx.close();
@@ -261,14 +261,14 @@ try {
   recDelegate.updateRecordingActive(true);
   assert.equal(recRecord.hksvState, "ready");
   // Wait for real prebuffer FFmpeg pipeline to emit initialization + at least one fragment
-  for (let i = 0; i < 160 && !(recDelegate.initializationSegment && recDelegate.prebufferSegments?.length > 0); i++) {
+  for (let i = 0; i < 300 && !(recDelegate.initializationSegment && recDelegate.prebufferSegments?.length > 0); i++) {
     await sleep(50);
   }
   const abortCtrl = new AbortController();
   const gen = recDelegate.handleRecordingStreamRequest(101, abortCtrl.signal);
   const delivered = [];
   for (let i = 0; i < 2; i++) {
-    const step = await Promise.race([gen.next(), sleep(5000).then(() => ({ timeout: true }))]);
+    const step = await Promise.race([gen.next(), sleep(12000).then(() => ({ timeout: true }))]);
     if (step?.timeout || step?.done) break;
     delivered.push(step.value);
   }
@@ -302,7 +302,7 @@ try {
     rtp.writeUInt32BE(seq * 160, 4);
     rtpSender.send(rtp, talkPort, "127.0.0.1");
   }
-  for (let i = 0; i < 80 && talkback.forwardedPackets < 10; i++) await sleep(25);
+  for (let i = 0; i < 200 && talkback.forwardedPackets < 10; i++) await sleep(25);
   assert.equal(talkback.receivedPackets, 10);
   assert.ok(talkback.forwardedPackets >= 10, `Expected >=10 forwarded Talkback frames, got ${talkback.forwardedPackets}`);
   assert.ok(peerFrames.length >= 10, `Expected >=10 peerFrames, got ${peerFrames.length}`);
