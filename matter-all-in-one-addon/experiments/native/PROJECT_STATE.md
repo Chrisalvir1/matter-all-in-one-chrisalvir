@@ -102,3 +102,22 @@ Trabajo en paralelo de retirada de MQTT, subsistemas cámara y frontend. Nueva p
 - **Bloqueos / pendientes físicos (sin ejecutar sobre producción):**
   - Mantener PR #45 en borrador, guard de producción activo y sin merge/push/deploy.
   - Pendiente validación física autorizada por el usuario en su instalación real (emparejamientos reales, Apple Casa Live View, HKSV/iCloud, Talk físico y medición de RSS/CPU en Raspberry Pi 5).
+
+## Auditoría integral y cierre de validaciones — 2026-12-05 (Antigravity, sobre `22e66b9`)
+- **Respaldo y sincronización PR #45:** respaldo bundle en `scratch/miao-pr45-ebf67ad.bundle` y push normal autorizado a `origin/experiment/miao-native-host-runtime` (sin force push, sin merge, sin release ni despliegue).
+- **Retiro completo de código muerto Camera.UI/Scrypted (`22e66b9`):**
+  - Eliminados `src/camera/cameraui/*`, `src/camera/scrypted/*`, `test/cameraui.test.ts` y `test/scrypted-*.test.ts`; desacoplados `hevc-eligibility.ts`, `homekit-camera.accessory.ts`, `test/hevc-eligibility.test.ts` y `test/platform.test.ts`.
+  - Verificado tras la edición: `npm run format`, `npm run typecheck`, `npm run build` (0 errores) y **`73/73` archivos activos, `638/638` pruebas aprobadas**.
+- **Validaciones adicionales ejecutadas en `miao-native:phase4-opt` (ARM64) y `miao-native:phase4-amd64` (AMD64):**
+  - **MCP HTTP Gateway & integración (`experiments/native/mcp`):** instaladas deps del lockfile (`@modelcontextprotocol/server` + `@modelcontextprotocol/client` `2.4.0`) en copia temporal; **`3/3` pruebas aprobadas** (aislamiento de credenciales Grok/Perplexity, cliente MCP HTTP real, cliente stdio sobre API HTTP autenticada, rechazo de herramientas no permitidas/redirecciones).
+  - **Multimedia sintética y HAP:** `media-binary-smoke.mjs` (`MIAO_MEDIA_H264_COPY_AAC_OK`, `MIAO_MEDIA_HEVC_COPY_AAC_OK`, `MIAO_MEDIA_OPUS_48K_MONO_OK`), `hap-storage-regression.mjs` (`SYNTHETIC_HAP_IDENTITY_CREATED`, `SYNTHETIC_HAP_USERNAME_UUID_AID_IID_KEYS_PAIRING_RESTORED`) y `hap-camera-persistence.mjs` (`MIAO_HAP_CAMERA_FIRST_OK`, `MIAO_HAP_CAMERA_RESTORE_OK`) aprobados.
+  - **Perfiles y plataforma completa:** `profile-native-smoke.mjs` (`MIAO_NATIVE_PROFILE_MATRIX_OK`, 9 perfiles), `full-platform-integration.mjs` (`first` + `restore`), y `multi-platform-integration.mjs missing` (`MIAO_TOPOLOGY_MISSING_REJECTED_OK`) aprobados.
+  - **AMD64 (`linux/amd64`):** build aprobado (`165,312,242 bytes`), `verify-native-image.mjs` + `verify-runtime.mjs` aprobados, `10/10` pruebas unitarias nativas (`native-lease`, `native-services`, `ha-identity-reconciliation`, `runtime-api`) aprobadas, y `ha-mqtt-platform-integration.mjs` (`first` + `restore`) aprobado.
+- **Auditoría avanzada Docker y rendimiento:**
+  - Arranque de módulo (`./dist/index.js`): `1400.9 ms`, RSS `213.2 MB`, Heap `98.8 / 136.1 MB`, CPU user `1603.3 ms` / sys `440.6 ms`; latencia de comandos sintéticos `switch.turn_on`/`turn_off`: `0–5 ms`.
+  - Desglose de tamaño en `miao-native:phase4-opt`: `/usr/local/bin/node` (`140.8 MB`), `/usr/lib` Alpine `ffmpeg`/`ffprobe` (`108.6 MB`), `/app` (`85.3 MB`, de los cuales `@matter/*` ≈ `40.7 MB`), `/usr/local/bin/ffmpeg` estático con `libfdk_aac` (`56.7 MB`), `npm@12.2.3` (`18.1 MB`).
+  - Por qué `<400 MB` sin comprimir (`642.9 MB` actual vs `795.9 MB` base) no es viable sin sacrificar componentes: requiere mantener `Node 26.14.0` + `ffmpeg-for-homebridge` (`libfdk_aac` para Talkback HAP) + `ffprobe` (verificado por `verify-native-image.mjs`) + `@matter/*`. En tamaño comprimido ya está en **`168 MB` (ARM64) / `165 MB` (AMD64)**.
+- **Pendientes no ejecutados en esta sesión:**
+  - Regresión de `standalone-migration.mjs` (CASE/rollback con dos procesos Matterbridge/Native) en runners CI (`native-standalone-host.yml` se dispara al hacer push).
+  - Inyección de fallos transaccionales adicionales / conflictos externos de puerto más allá de `native-lease.test.mjs`, `native-services.test.mjs` y `multi-platform-integration.mjs missing`.
+  - Validación física en el Home Assistant / Raspberry Pi 5 real del usuario (emparejamientos reales, Apple Casa Live View, HKSV/iCloud, Talk físico y consumo real en Pi 5).
