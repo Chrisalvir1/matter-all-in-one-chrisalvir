@@ -607,6 +607,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   // Optimistic, instantaneous toggle for Composite Matter
   const handleToggleCompositeExport = async () => {
     if (!compositePrimary || isBusy) return;
+    if (!isCompositeExported && isDeviceHapPublished) {
+      showToast("Este accesorio ya está publicado por HAP. El cambio de protocolo requiere revisar su migración.", true);
+      return;
+    }
     setIsBusy(true);
     const nextState = !isCompositeExported;
     setLocalCompositeExported(nextState);
@@ -653,6 +657,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   // Optimistic, instantaneous toggle for Individual Matter entity
   const handleToggleExport = async (entity: EntityRecord) => {
     if (isBusy) return;
+    if (!entity.exported && isDeviceHapPublished) {
+      showToast("Este accesorio ya está publicado por HAP. El cambio de protocolo requiere revisar su migración.", true);
+      return;
+    }
     setIsBusy(true);
     const nextState = !entity.exported;
     entity.exported = nextState;
@@ -706,6 +714,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
 
   // Direct HAP publish handler with 0ms optimistic UI update
   const handlePublishHapDirect = async () => {
+    if (isExported) {
+      showToast("Este accesorio ya está publicado por Matter. El cambio de protocolo requiere revisar su migración.", true);
+      return;
+    }
     const mediaEntity = device.entities.find((e) => e.domain === "media_player");
     const climateEntity = device.entities.find((e) => e.domain === "climate");
     const targetId =

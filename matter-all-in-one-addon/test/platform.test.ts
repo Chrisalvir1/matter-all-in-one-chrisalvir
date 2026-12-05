@@ -53,6 +53,24 @@ describe("HomeAssistantPlatform", () => {
     await platform.onShutdown("test-teardown");
   });
 
+  it("rejects a second protocol while preserving the historical export records", async () => {
+    const id = "light.living_room";
+    const hapRecord = { entityId: id, published: true, hapProfile: "light" };
+    platform.hapAccessoryRecords.set(id, hapRecord as any);
+    const matterAttempt = await platform.manualRegister(id);
+    expect(matterAttempt.success).toBe(false);
+    expect(matterAttempt.error).toContain("HAP export already exists");
+    expect(platform.hapAccessoryRecords.get(id)).toBe(hapRecord);
+
+    platform.hapAccessoryRecords.delete(id);
+    platform.exportedDevices.add(id);
+    const hapAttempt = await platform.manualRegisterHap(id, "security_system");
+    expect(hapAttempt.success).toBe(false);
+    expect(hapAttempt.error).toContain("Matter export already exists");
+    expect(platform.exportedDevices.has(id)).toBe(true);
+    expect(platform.hapAccessories.has(id)).toBe(false);
+  });
+
   it("preserves legacy MQTT pairing while requiring an explicit HA identity binding", async () => {
     const manager = {
       publishCommand: vi.fn(),

@@ -6,6 +6,7 @@ import {open,realpath,lstat,unlink,readFile,rename} from "node:fs/promises";
 import {existsSync,readFileSync} from "node:fs";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
+import {isPortFree} from "@miao/native-endpoints/utils";
 import {ServerNode,VendorId} from "@matter/main";
 import {nativeNetworkOptions} from "./native-network.mjs";
 import {acquireNativeLease} from "./native-lease.mjs";
@@ -165,8 +166,8 @@ export class PlatformRuntime {
      assert.equal(saved,undefined,"Unplanned identity has existing storage");
      const ports=new Set([...this.#plans.values()].map(plan=>plan.port));
      let port=6000;
-     while(ports.has(port)&&port<65535)port++;
-     assert.ok(!ports.has(port),"No available port");
+     while(port<65535&&(ports.has(port)||!(await isPortFree(port,"tcp+udp"))))port++;
+     assert.ok(!ports.has(port)&&await isPortFree(port,"tcp+udp"),"No available port");
      const discriminators=new Set([...this.#plans.values()].map(plan=>plan.discriminator));
      let discriminator=0;
      while(discriminators.has(discriminator)&&discriminator<4095)discriminator++;

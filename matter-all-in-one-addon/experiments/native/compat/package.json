@@ -46,6 +46,8 @@
     "devices.js",
     "devices.d.ts",
     "utils.js",
-    "utils.d.ts"
+    "utils.d.ts",
+    "port-transports.js",
+    "port-transports.d.ts"
   ]
 }

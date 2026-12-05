@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { api } from "../api/client";
 import { copyToClipboard } from "../utils/clipboard";
+import { DevelopmentSupport } from "./DevelopmentSupport";
 import { StatusResponse } from "../types";
 
 interface SettingsModalProps {
@@ -444,6 +445,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
         </div>
+        <DevelopmentSupport />
       </section>
     </div>
   );

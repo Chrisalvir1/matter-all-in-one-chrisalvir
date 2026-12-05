@@ -15,6 +15,7 @@ for(const name of ['core','utils','types']) {
 const entries=['matterbridgeEndpoint.js','matterbridgeDeviceTypes.js','devices/cooktop.js','devices/oven.js','devices/basicVideoPlayer.js','devices/roboticVacuumCleaner.js','behaviors/onOffServer.js','behaviors/fanControlServer.js','behaviors/doorLockServer.js'];
 const queue=entries.map(file=>({pkg:packages.get('@matterbridge/core'),file:'dist/'+file}));
 queue.push({pkg:packages.get('@matterbridge/utils'),file:'dist/commandLine.js'});
+queue.push({pkg:packages.get('@matterbridge/utils'),file:'dist/port.js'});
 const imported=new Map(),externals=new Set();
 function packageEntry(p,spec) {
   const sub=spec===p.manifest.name?'.':'.'+spec.slice(p.manifest.name.length);

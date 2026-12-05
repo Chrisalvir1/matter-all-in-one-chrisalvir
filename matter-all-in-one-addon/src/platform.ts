@@ -626,11 +626,50 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
    * Activate and publish a HAP generic accessory.
    * Safe to call multiple times — if already published it returns immediately.
    */
+  private exportProtocolConflict(
+    entityId: string,
+    requested: "matter" | "hap",
+  ): string | undefined {
+    const exportId = this.controlToExportId?.get(entityId) ?? entityId;
+    const related = new Set([entityId, exportId]);
+    const deviceId = (this.ha as any)?.hassEntities?.get(entityId)?.device_id;
+    const composite = deviceId
+      ? this.getCompositeCandidate(entityId)
+      : undefined;
+    for (const member of composite?.members ?? []) related.add(member.entityId);
+    if (requested === "hap") {
+      const selected =
+        [...related].some(
+          (id) =>
+            this.matterbridgeDevices.has(id) ||
+            (!id.startsWith("camera.") && this.exportedDevices.has(id)),
+        ) ||
+        Boolean(
+          deviceId &&
+          this.exportedDevices.has(this.compositeStorageKey(deviceId)),
+        );
+      if (selected)
+        return "Matter export already exists. Protocol migration requires explicit authorization; the existing accessory is preserved.";
+    } else {
+      const selected = [...related].some(
+        (id) =>
+          this.hapAccessories.has(id) ||
+          this.hapAccessoryRecords.get(id)?.published ||
+          this.homekitCameraRecords.get(id)?.published,
+      );
+      if (selected)
+        return "HAP export already exists. Protocol migration requires explicit authorization; the existing accessory is preserved.";
+    }
+    return undefined;
+  }
+
   public async activateHapEntity(
     entityId: string,
     hapProfile: HapProfile,
   ): Promise<void> {
     if (this.hapAccessories.has(entityId)) return;
+    const conflict = this.exportProtocolConflict(entityId, "hap");
+    if (conflict) throw new Error(conflict);
     const record = this.getOrCreateHapAccessoryRecord(entityId, hapProfile);
     const acc = this.createHapGenericAccessory(entityId, record);
     await acc.publish();
@@ -693,6 +732,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     error?: string;
   }> {
     try {
+      const conflict = this.exportProtocolConflict(entityId, "hap");
+      if (conflict) return { success: false, error: conflict };
       if (!this.entities.has(entityId)) {
         return { success: false, error: "Device not found in discovery." };
       }
@@ -4203,6 +4244,11 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     pairingCode?: string | null;
     manualPairingCode?: string | null;
   }> {
+    // Cameras use the existing HAP camera path; all other registrations here are Matter.
+    if (!entityId.startsWith("camera.")) {
+      const conflict = this.exportProtocolConflict(entityId, "matter");
+      if (conflict) return { success: false, error: conflict };
+    }
     if (entityId.startsWith("mqtt.")) {
       return {
         success: false,
