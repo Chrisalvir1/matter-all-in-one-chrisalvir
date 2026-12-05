@@ -3347,10 +3347,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         const sn = (dev as any)?.serverNode;
         if (sn && !sn.lifecycle?.isOnline) {
           try {
-            if (!(
-              process.env.MIAO_SYNTHETIC_CI === "1" &&
-              (this.matterbridge as any)?.deferNodeStart?.(sn)
-            )) {
+            if (!(this.matterbridge as any)?.deferNodeStart?.(sn)) {
               await sn.start();
             }
             this.log.info(
@@ -3893,12 +3890,11 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         );
         if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
           try {
-            if (!(
-              process.env.MIAO_SYNTHETIC_CI === "1" &&
-              (this.matterbridge as any)?.deferNodeStart?.(
+            if (
+              !(this.matterbridge as any)?.deferNodeStart?.(
                 existingEndpoint.serverNode,
               )
-            )) {
+            ) {
               await existingEndpoint.serverNode.start();
             }
           } catch (err) {
@@ -3966,10 +3962,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
     }
     if (!serverNode.lifecycle?.isOnline)
-      if (!(
-        process.env.MIAO_SYNTHETIC_CI === "1" &&
-        (this.matterbridge as any)?.deferNodeStart?.(serverNode)
-      )) {
+      if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
         await serverNode.start();
       }
     // Atomic verification: verify that all member endpoints exist and root is online
@@ -4067,12 +4060,11 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         this.matterbridgeDevices.set(entityId, existingEndpoint);
         if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
           try {
-            if (!(
-              process.env.MIAO_SYNTHETIC_CI === "1" &&
-              (this.matterbridge as any)?.deferNodeStart?.(
+            if (
+              !(this.matterbridge as any)?.deferNodeStart?.(
                 existingEndpoint.serverNode,
               )
-            )) {
+            ) {
               await existingEndpoint.serverNode.start();
             }
           } catch (err) {
@@ -4126,10 +4118,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         throw new Error(`Matter server node was not created for ${entityId}.`);
       }
       if (!serverNode.lifecycle?.isOnline) {
-        if (!(
-          process.env.MIAO_SYNTHETIC_CI === "1" &&
-          (this.matterbridge as any)?.deferNodeStart?.(serverNode)
-        )) {
+        if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
           await serverNode.start();
         }
       }
@@ -4646,10 +4635,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       // followed by start(). A soft reset refreshes its live operational state
       // and sessions without deleting fabrics or the pairing credentials.
       await serverNode.reset();
-      if (!(
-        process.env.MIAO_SYNTHETIC_CI === "1" &&
-        (this.matterbridge as any)?.deferNodeStart?.(serverNode)
-      )) {
+      if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
         await serverNode.start();
       }
       this.clearMatterAccessoryProblems(entityId, compositeDeviceId);
@@ -5606,10 +5592,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
 
       // Experimental native host API: disabled outside the synthetic laboratory.
-      if (
-        process.env.MIAO_SYNTHETIC_CI === "1" &&
-        (this.matterbridge as any)?.handleRuntimeApi?.(pathname, req, res)
-      )
+      if ((this.matterbridge as any)?.handleRuntimeApi?.(pathname, req, res))
         return;
 
       const adminToken = process.env.MATTER_AIO_ADMIN_TOKEN;

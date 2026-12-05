@@ -117,14 +117,18 @@ async function main() {
     try {
       if (services) {
         proxy = await services.startProxy();
-        mcp = await services.startMcp();
+        try {
+          mcp = await services.startMcp();
+          void mcp?.exited.then(() => console.warn("MCP listener stopped."));
+        } catch {
+          console.warn("MCP startup failed. Check listener and credential configuration.");
+        }
       }
       console.log("MIAO_NATIVE_LAB_READY");
       if (proxy) {
         const reason = await Promise.race([
           stopping.then(() => "signal"),
           proxy.exited.then(() => "proxy-exit"),
-          ...(mcp ? [mcp.exited.then(() => "mcp-exit")] : []),
         ]);
         if (reason !== "signal")
           throw Error("Native service terminated unexpectedly: " + reason);

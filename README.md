@@ -171,3 +171,13 @@ Consulta la [guía de preparación para HA 2026.11](docs/home-assistant-2026-11-
 **Base de ejecución:** Matterbridge `3.11.4` · Node.js `26.13.1` · Matter `1.6.1` · TypeScript `7.0.2`.
 
 **Licencia:** Apache-2.0 · Proyecto mantenido por **Chrisalvir**.
+
+## Apoya el desarrollo de MIAO
+
+MIAO es gratuito y de código abierto. Tu contribución voluntaria ayuda a mantener el proyecto, desarrollar nuevas funcionalidades y mejorar su estabilidad.
+
+[Donar mediante PayPal](https://www.paypal.com/donate/?hosted_button_id=AUYWXZAGZ9GY8)
+
+<img src="matter-all-in-one-addon/src/frontend/src/assets/paypal-donate-qr.png" width="180" alt="Código QR para donar a MIAO mediante PayPal">
+
+Gracias a quienes colaboran con MIAO. [Licencia Apache 2.0](LICENSE).

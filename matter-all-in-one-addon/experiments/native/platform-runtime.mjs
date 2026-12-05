@@ -14,13 +14,15 @@ import {handleRuntimeApi} from "./runtime-api.mjs";
 const fabrics=node=>Object.values(node?.state?.commissioning?.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
 export const nodeIdentity=(node,ep)=>({storeId:node.id,endpointId:ep.id,number:ep.number,uniqueId:node.state.basicInformation.uniqueId,serialNumber:node.state.basicInformation.serialNumber,nodeLabel:node.state.basicInformation.nodeLabel,fabrics:fabrics(node)});
 export class PlatformRuntime {
- #root;#lease;#plans;#nodes=new Map();#platform;#state="prepared";#queue=Promise.resolve();#closing;#token;#publicationCount=0;#removals=new Set();#faultInjector;
- constructor(root,lease,plans,token,faultInjector){
+ #root;#lease;#plans;#nodes=new Map();#platform;#state="prepared";#queue=Promise.resolve();#closing;#token;#publicationCount=0;#removals=new Set();#faultInjector;#mode;
+ constructor(root,lease,plans,token,faultInjector,mode){
+   this.#mode=mode;
    this.#faultInjector=faultInjector;
    this.#root=root;this.#lease=lease;this.#plans=new Map(plans.map(p=>[p.endpointId,p]));this.#token=token;
    this.matterbridgeDirectory="/data/.matterbridge";this.matterbridgeVersion="3.11.6";this.bridgeMode="bridge";
  }
  static async create({root,plans,token,prepareStorage,faultInjector,mode="laboratory"}){
+   assert.ok(["laboratory","home-assistant"].includes(mode));
    assert.equal(await realpath(root),root);
    assert.equal(process.env.MATTER_STORAGE_PATH,root);assert.equal(process.env.MATTER_PATH_ROOT,root);assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");
    if(mode==="laboratory"){
@@ -77,7 +79,7 @@ export class PlatformRuntime {
      }else assert.equal(saved,undefined,"Initial startup refuses existing identity");
      if(p.transaction==="deactivating"){p.active=false;p.transaction="inactive";}
      }
-     return new PlatformRuntime(root,lease,structuredClone(plans),token,faultInjector);
+     return new PlatformRuntime(root,lease,structuredClone(plans),token,faultInjector,mode);
    }catch(e){await lease.close();throw e;}
  }
  async #checkpoint(point){await this.#faultInjector?.(point);}
@@ -98,7 +100,12 @@ export class PlatformRuntime {
  #serialize(fn){const result=this.#queue.then(fn);this.#queue=result.catch(()=>{});return result;}
  async start(Platform,log,config){
    assert.equal(this.#state,"prepared");
-   const url=new URL(config.host);assert.equal(url.hostname,"127.0.0.1");assert.ok(["http:","ws:"].includes(url.protocol));
+   const url=new URL(config.host);
+   if(this.#mode==="laboratory"||process.env.MIAO_HA_OS_CONTRACT_TEST==="1"){
+     assert.equal(url.hostname,"127.0.0.1");
+   }
+   assert.ok(["http:","https:","ws:","wss:"].includes(url.protocol));
+   assert.ok(!url.username&&!url.password,"HA credentials must be supplied separately");
    this.#state="starting";
    try{
      this.#platform=new Platform(this,log,config);
