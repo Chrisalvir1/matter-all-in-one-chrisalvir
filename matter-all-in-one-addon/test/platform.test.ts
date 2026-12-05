@@ -14,7 +14,6 @@ import { MqttEntity } from "../src/mqtt/mqtt.entity.js";
 import { normalizeMqttDiscoveryConfig } from "../src/mqtt/mqtt-client.js";
 import { HomeAssistantPlatform } from "../src/platform.js";
 import { mockMatterbridge, mockLog } from "./mocks/matterbridge.mock.js";
-import { CameraUiStorage } from "../src/camera/cameraui/cameraui-storage.js";
 
 /** True when the OS allows binding a TCP server on loopback (false in sandboxed runners). */
 let networkAvailable = false;
@@ -35,14 +34,6 @@ describe("HomeAssistantPlatform", () => {
       "synthetic-admin-test-token-".repeat(2),
     );
     vi.clearAllMocks();
-    // Platform tests exercise HA/Matter registration. Do not let the host's
-    // persisted Camera.UI cameras publish HAP listeners during those tests.
-    // This is test isolation only; production storage and HAP behavior remain
-    // untouched.
-    vi.spyOn(CameraUiStorage, "load").mockResolvedValue({
-      config: { ...CameraUiStorage.getDefaultStore().config, enabled: false },
-      cameras: [],
-    });
     platform = new HomeAssistantPlatform(
       mockMatterbridge as any,
       mockLog as any,
