@@ -34,3 +34,35 @@ jobs:
           docker network create --internal --ipv6 "$NET"
           docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 miao-standalone:ci sh -ec 'node --test standalone-host.test.mjs standalone-storage-audit.test.mjs && node standalone-migration.mjs legacy && mv node_modules/matterbridge /tmp/legacy-matterbridge && mv node_modules/@matterbridge /tmp/legacy-scope && node standalone-migration.mjs native && mv /tmp/legacy-matterbridge node_modules/matterbridge && mv /tmp/legacy-scope node_modules/@matterbridge && node standalone-migration.mjs rollback' | tee "$LAB/results.log"
           for phase in LEGACY NATIVE ROLLBACK; do grep -q "^STANDALONE_${phase}_OK$" "$LAB/results.log"; done
+  ha-client-integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '26.14.0'
+      - name: Build guarded native candidate without Matterbridge runtime
+        working-directory: matter-all-in-one-addon
+        run: |
+          set -euo pipefail
+          npm install -g npm@12.2.3 --no-fund --no-audit
+          node experiments/native/tools/assemble-candidate.mjs
+          cd ../.private-native/candidate
+          npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-fund --no-audit
+          docker build -t miao-ha-native-lab:ci .
+          docker run --rm --network none --entrypoint node miao-ha-native-lab:ci verify-native-image.mjs
+      - name: Real compiled HA client and entity via isolated synthetic Matter controller
+        run: |
+          set -euo pipefail
+          NET="miao-ha-native-${GITHUB_RUN_ID}"
+          trap 'docker network rm "$NET" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal --ipv6 "$NET"
+          docker run --rm --network "$NET" --mount "type=bind,src=$PWD/matter-all-in-one-addon/experiments/native/ha-native-integration.mjs,dst=/app/ha-native-integration.mjs,readonly" --env MATTER_PATH_ROOT=/tmp/miao-native-ha/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ha/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --entrypoint sh miao-ha-native-lab:ci -ec 'mkdir -p /tmp/miao-native-ha/storage; node ha-native-integration.mjs' | tee ha-native.log
+          grep -q '^MIAO_REAL_HA_CLIENT_NATIVE_ENTITY_OK$' ha-native.log

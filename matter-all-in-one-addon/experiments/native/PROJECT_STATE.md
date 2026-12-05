@@ -17,3 +17,5 @@
 - Run 47460598476: ambos jobs fallaron durante commissioning inicial PASE, antes de migrar. El fixture usaba discriminadores 3811 y 3812 (mismo discriminador corto de 4 bits). Se corrige usando discriminadores cortos distintos y descubrimiento por discriminador largo explícito; hipótesis de causa, pendiente confirmación CI. No se ha demostrado rollback standalone todavía.
 
 - Run 47461287722 x64: LEGACY_OK y NATIVE_OK, migración de dos nodos sintéticos sin recommissioning confirmada; tras ello PeerAckMissingError antes de confirmar ROLLBACK_OK. No se declara rollback aprobado. Añadido trazado de fase y cierre serial de ServerNodes que comparten servicios; causa de timeout aún por confirmar.
+
+- Nueva validación HA: ha-native-integration.mjs importa HomeAssistant y BaseEntity reales del candidato compilado sin Matterbridge runtime, conecta servidor WebSocket HA sintético y usa controlador Matter real. Prueba comandos on/off, feedback HA, ausencia de eco, unavailable y recuperación. El host del fixture registra un nodo nuevo sintético; no sustituye HomeAssistantPlatform ni usa datos reales. CI ARM64/x64 pendiente. No se retira el guard.
