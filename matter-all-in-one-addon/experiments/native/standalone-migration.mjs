@@ -39,15 +39,34 @@ if (process.env.MIAO_STANDALONE_CONTROLLER_WORKER === "1") {
       assert.ok(remote);
       console.log("STANDALONE_INVOKE_ON", phase, i + 1);
       await remote.commandsOf(OnOffClient).on();
+      process.send?.({ type: "verify-state", index: i, expected: true });
+      await new Promise((resolve) => {
+        const onMsg = (m) => {
+          if (m?.type === "verified" && m.index === i) {
+            process.off("message", onMsg);
+            resolve();
+          }
+        };
+        process.on("message", onMsg);
+      });
       console.log("STANDALONE_INVOKE_OFF", phase, i + 1);
       await remote.commandsOf(OnOffClient).off();
+      process.send?.({ type: "verify-state", index: i, expected: false });
+      await new Promise((resolve) => {
+        const onMsg = (m) => {
+          if (m?.type === "verified" && m.index === i) {
+            process.off("message", onMsg);
+            resolve();
+          }
+        };
+        process.on("message", onMsg);
+      });
     }
   } finally {
     console.log("STANDALONE_CLOSING_CONTROLLER", phase);
     await controller.close();
   }
-  process.exit(0);
-}
+} else {
 Logger.level=LogLevel.ERROR;
 const storage=realpathSync(process.env.MATTER_STORAGE_PATH??"");
 assert.ok(storage.startsWith("/tmp/miao-native-"));assert.equal(process.env.MATTER_PATH_ROOT,storage);assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
@@ -106,7 +125,13 @@ try{
       MIAO_STANDALONE_CONTROLLER_WORKER: "1",
       MIAO_STANDALONE_PLANS: JSON.stringify(plans),
     },
-    stdio: "inherit",
+    stdio: ["inherit", "inherit", "inherit", "ipc"],
+  });
+  child.on("message", (msg) => {
+    if (msg?.type === "verify-state") {
+      assert.equal(endpoints[msg.index].state.onOff.onOff, msg.expected);
+      child.send({ type: "verified", index: msg.index });
+    }
   });
   await new Promise((resolve, reject) => {
     child.once("error", reject);
@@ -131,4 +156,5 @@ try{
   if (host) await host.close();
   else for (const n of [...servers].reverse()) await n.close();
   console.log("STANDALONE_CLOSED", phase);
+}
 }

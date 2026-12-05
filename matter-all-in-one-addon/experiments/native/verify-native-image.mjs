@@ -7,7 +7,12 @@ import {Endpoint} from '@matter/node';
 import {NativeEndpoint} from '@miao/native-endpoints';
 const require=createRequire(import.meta.url);
 assert.equal(process.versions.node,'26.14.0');
-assert.equal(spawnSync('npm',['--version'],{encoding:'utf8'}).stdout.trim(),'12.2.3');
+if(process.env.MIAO_MINIMAL_RUNTIME==='1'){
+  assert.ok(!existsSync('/usr/local/bin/npm'),'Minimal runtime must not ship npm');
+  assert.ok(!existsSync('/usr/local/include/node'),'Minimal runtime must not ship node C++ headers');
+}else{
+  assert.equal(spawnSync('npm',['--version'],{encoding:'utf8'}).stdout.trim(),'12.2.3');
+}
 assert.equal(Object.getPrototypeOf(NativeEndpoint),Endpoint,'Duplicate Matter.js class identity');
 assert.ok(!existsSync('node_modules/matterbridge'));
 assert.ok(!existsSync('node_modules/@matterbridge'));

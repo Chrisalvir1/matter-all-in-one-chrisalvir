@@ -8,7 +8,11 @@ import { fileURLToPath } from "node:url";
 const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const lock = JSON.parse(fs.readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
 const expectedNode = pkg.engines.node.match(/^>=(\d+\.\d+\.\d+) <27$/)?.[1];
-assert.equal(pkg.packageManager, `npm@${execFileSync("npm", ["--version"], { encoding: "utf8" }).trim()}`, "Unexpected npm runtime");
+if (process.env.MIAO_MINIMAL_RUNTIME === "1") {
+  assert.equal(pkg.packageManager, "npm@12.2.3", "Unexpected packageManager pin");
+} else {
+  assert.equal(pkg.packageManager, `npm@${execFileSync("npm", ["--version"], { encoding: "utf8" }).trim()}`, "Unexpected npm runtime");
+}
 assert.ok(expectedNode, "Expected a pinned Node 26 minimum");
 assert.equal(process.version, `v${expectedNode}`, "Runtime must match the validated Node release");
 for (const name of ["@matter/main", "@homebridge/hap-nodejs", "werift", "ws"]) {

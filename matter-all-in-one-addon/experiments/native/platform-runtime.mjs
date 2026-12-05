@@ -196,7 +196,13 @@ export class PlatformRuntime {
    await this.#checkpoint("registration-node-created");
    this.#nodes.set(ep.id,{node,endpoint:ep});
    await node.add(ep);
-   if(p.previous)assert.deepEqual(nodeIdentity(node,ep),p.previous,"Stored identity mismatch; no start");
+   if(p.previous){
+    const actual=nodeIdentity(node,ep);
+    if(p.previous.fabrics.length===0&&actual.fabrics.length>0){
+      assert.deepEqual({...actual,fabrics:[]},p.previous,"Stored identity mismatch; no start");
+      p.previous=actual;
+    }else assert.deepEqual(actual,p.previous,"Stored identity mismatch; no start");
+  }
    verifiedIdentity=true;
    await this.#checkpoint("registration-identity-verified");
    ep.serverNode=node;

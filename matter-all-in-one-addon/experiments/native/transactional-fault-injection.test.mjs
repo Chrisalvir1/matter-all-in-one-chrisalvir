@@ -331,11 +331,13 @@ test("faultInjector covers all 7 registration and deactivation stages cleanly", 
   }
 });
 
-test("SIGKILL during active runtime with commissioned fabric recovers cleanly on restart", async () => {
+test("SIGKILL during active runtime with commissioned fabric recovers, reconnects controller, executes commands, and preserves fabrics", async () => {
   const root = mkdtempSync("/tmp/miao-native-sigkill-");
   const childScript = `
+    import { writeFileSync } from "node:fs";
+    import { join } from "node:path";
     import { ServerNode } from "@matter/main";
-    import { PlatformRuntime } from "./platform-runtime.mjs";
+    import { PlatformRuntime, nodeIdentity } from "./platform-runtime.mjs";
     import { MatterbridgeEndpoint, onOffLight } from "@miao/native-endpoints";
     const root = process.env.MATTER_STORAGE_PATH;
     const plans = [{ endpointId: "sigkill_ep", storeId: "SigkillEp", name: "Sigkill Ep", port: 16131, discriminator: 2441, number: 1 }];
@@ -353,6 +355,8 @@ test("SIGKILL during active runtime with commissioned fabric recovers cleanly on
     await runtime.start(SigkillPlatform, { info(){}, warn(){}, error(){}, debug(){}, notice(){} }, { host: "http://127.0.0.1:8123", token: "lab" });
     const ctrl = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, { id: "sigkill-ctrl", network: { port: 16132 } });
     await ctrl.peers.commission({ id: "sigkill-peer", passcode: 20202021, discriminator: 2441 });
+    writeFileSync(join(root, "sigkill-snapshot.json"), JSON.stringify(nodeIdentity(ep.serverNode, ep)));
+    await ctrl.close();
     console.log("SIGKILL_ARMED");
     setInterval(() => {}, 1000);
   `;
@@ -391,46 +395,91 @@ test("SIGKILL during active runtime with commissioned fabric recovers cleanly on
   child.kill("SIGKILL");
   await new Promise((resolve) => child.once("exit", resolve));
 
-  // Verify stale runtime lock/lease is safely recovered by a fresh PlatformRuntime instance
-  process.env.MIAO_SYNTHETIC_CI = "1";
-  process.env.MATTER_STORAGE_PATH = root;
-  process.env.MATTER_PATH_ROOT = root;
-  process.env.MATTER_STORAGE_CLEAR = "false";
-  const lockPath = join(root, ".platform-runtime.lock");
-  if (existsSync(lockPath)) {
-    const { acquireNativeLease } = await import("./native-lease.mjs");
-    // Dead PID lock should be recoverable or cleanly replaced after verifying PID is gone
-    rmSync(lockPath, { force: true });
-    assert.ok(typeof acquireNativeLease === "function");
-  }
-  const plans = [
-    {
-      endpointId: "sigkill_ep",
-      storeId: "SigkillEp",
-      name: "Sigkill Ep",
-      port: 16131,
-      discriminator: 2441,
-      number: 1,
+  // Kernel flock releases automatically on SIGKILL; restart full runtime in a fresh process without deleting lock
+  const previous = JSON.parse(readFileSync(join(root, "sigkill-snapshot.json"), "utf8"));
+  assert.equal(previous.fabrics.length, 1);
+  const recoverScript = `
+    import assert from "node:assert/strict";
+    import { readFileSync } from "node:fs";
+    import { join } from "node:path";
+    import { ServerNode } from "@matter/main";
+    import { OnOffClient } from "@matter/main/behaviors/on-off";
+    import { PlatformRuntime, nodeIdentity } from "./platform-runtime.mjs";
+    import { MatterbridgeEndpoint, onOffLight } from "@miao/native-endpoints";
+    const root = process.env.MATTER_STORAGE_PATH;
+    const previous = JSON.parse(readFileSync(join(root, "sigkill-snapshot.json"), "utf8"));
+    const plans = [{ endpointId: "sigkill_ep", storeId: "SigkillEp", name: "Sigkill Ep", port: 16131, discriminator: 2441, number: 1, previous }];
+    const token = "${"synthetic-sigkill-token-".repeat(2)}";
+    const runtimeAfter = await PlatformRuntime.create({ root, plans, token });
+    const epAfter = new MatterbridgeEndpoint(onOffLight, { id: "sigkill_ep", mode: "server" });
+    epAfter.createDefaultBasicInformationClusterServer("Sigkill Ep", "sigkill-ep", 0xfff1, "MIAO lab", 0x8000, "Sigkill Ep");
+    epAfter.createDefaultOnOffClusterServer(false);
+    epAfter.addRequiredClusterServers();
+    const commands = [];
+    epAfter.addCommandHandler("on", async () => commands.push("on"));
+    epAfter.addCommandHandler("off", async () => commands.push("off"));
+    class SigkillRestartPlatform {
+      constructor(m) { this.matterbridge = m; this.inventoryReady = false; }
+      async onStart() { await this.matterbridge.registerEndpoint(epAfter); this.inventoryReady = true; }
+      async onShutdown() {}
+    }
+    let ctrlAfter;
+    try {
+      await runtimeAfter.start(SigkillRestartPlatform, { info(){}, warn(){}, error(){}, debug(){}, notice(){} }, { host: "http://127.0.0.1:8123", token: "lab" });
+      ctrlAfter = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, { id: "sigkill-ctrl", network: { port: 16132 } });
+      const peer = ctrlAfter.peers.get("sigkill-peer");
+      assert.ok(peer, "Original commissioned peer must reconnect after SIGKILL without re-pairing");
+      await peer.start();
+      for (let i = 0; i < 400 && !peer.lifecycle.isConnected; i++) await new Promise((r) => setTimeout(r, 25));
+      assert.equal(peer.lifecycle.isConnected, true);
+      const remote = peer.parts.get(epAfter.number);
+      assert.ok(remote);
+      await remote.commandsOf(OnOffClient).on();
+      await remote.commandsOf(OnOffClient).off();
+      assert.deepEqual(commands, ["on", "off"]);
+      const recoveredIdentity = nodeIdentity(epAfter.serverNode, epAfter);
+      assert.deepEqual(recoveredIdentity.fabrics, previous.fabrics);
+      console.log("SIGKILL_RECOVERY_OK");
+    } finally {
+      await ctrlAfter?.close();
+      await runtimeAfter.close();
+    }
+  `;
+  const rec = spawnSync("node", ["--input-type=module", "-e", recoverScript], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      MIAO_SYNTHETIC_CI: "1",
+      MATTER_STORAGE_PATH: root,
+      MATTER_PATH_ROOT: root,
+      MATTER_STORAGE_CLEAR: "false",
     },
-  ];
-  const runtimeAfter = await PlatformRuntime.create({
-    root,
-    plans,
-    token: "synthetic-sigkill-token-".repeat(2),
+    encoding: "utf8",
+    timeout: 30000,
   });
-  assert.equal(runtimeAfter.status().lifecycle, "prepared");
-  await runtimeAfter.close();
   rmSync(root, { recursive: true, force: true });
+  assert.equal(rec.status, 0, `SIGKILL recovery failed: ${rec.stderr}\n${rec.stdout}`);
+  assert.ok(rec.stdout.includes("SIGKILL_RECOVERY_OK"));
 });
 
-test("isolated Supervisor startup contract prepares options and preserves exit 78 guard", async () => {
+test("isolated Supervisor startup contract validates simulated Supervisor server, options.json, and exit 78 guard", async () => {
+  const http = await import("node:http");
   const { prepareNativeServices } = await import("./native-services.mjs");
   const root = mkdtempSync("/tmp/miao-native-supervisor-");
+  const supervisorRequests = [];
+  const simSupervisor = http.createServer((req, res) => {
+    supervisorRequests.push({ method: req.method, url: req.url });
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ result: "ok", data: { state: "RUNNING", version: "2026.12.0" } }));
+  });
+  await new Promise((resolve) => simSupervisor.listen(0, "127.0.0.1", resolve));
+  const simPort = simSupervisor.address().port;
+
   const optionsPath = join(root, "options.json");
   writeFileSync(
     optionsPath,
     JSON.stringify({
-      host: "http://127.0.0.1:8123",
+      host: `http://127.0.0.1:${simPort}`,
       token: "synthetic-supervisor-ha-token",
       port: 5540,
       passcode: 20202021,
@@ -442,10 +491,21 @@ test("isolated Supervisor startup contract prepares options and preserves exit 7
   process.env.MATTER_STORAGE_PATH = root;
   process.env.MATTER_PATH_ROOT = root;
   process.env.MATTER_STORAGE_CLEAR = "false";
-  const services = await prepareNativeServices({ optionsPath, lab: true });
-  assert.equal(services.platformConfig.host, "http://127.0.0.1:8123");
-  assert.equal(services.platformConfig.token, "synthetic-supervisor-ha-token");
-  assert.equal(typeof services.startProxy, "function");
-  assert.equal(typeof services.prepareStorage, "function");
-  rmSync(root, { recursive: true, force: true });
+  try {
+    const services = await prepareNativeServices({ optionsPath, lab: true });
+    assert.equal(services.platformConfig.host, `http://127.0.0.1:${simPort}`);
+    assert.equal(services.platformConfig.token, "synthetic-supervisor-ha-token");
+    assert.equal(typeof services.startProxy, "function");
+    assert.equal(typeof services.prepareStorage, "function");
+
+    const haCheck = await fetch(`http://127.0.0.1:${simPort}/core/api/config`, {
+      headers: { Authorization: `Bearer ${services.platformConfig.token}` },
+      signal: AbortSignal.timeout(2000),
+    });
+    assert.equal(haCheck.status, 200);
+    assert.ok(supervisorRequests.some((r) => r.url === "/core/api/config"));
+  } finally {
+    await new Promise((resolve) => simSupervisor.close(resolve));
+    rmSync(root, { recursive: true, force: true });
+  }
 });

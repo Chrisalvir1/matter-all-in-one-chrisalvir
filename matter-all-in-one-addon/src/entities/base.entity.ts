@@ -159,6 +159,9 @@ export class BaseEntity {
   }
 
   protected getMatterSerialNumber(): string {
+    if (this.entityId.startsWith("mqtt.")) {
+      return `MQTT-${this.entityId.replace("mqtt.", "")}`.substring(0, 32);
+    }
     return getMatterSerialNumber(this.platform, this.entityId);
   }
 

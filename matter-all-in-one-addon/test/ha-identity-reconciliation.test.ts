@@ -100,6 +100,15 @@ describe("HA Identity Reconciliation & Runtime Migration", () => {
     await entity.createEndpoint();
     expect((entity.endpoint as any).options.id).toBe("mqtt_legacy_enchufe");
     expect(entity.endpoint.uniqueId).toBe("mqtt_legacy_enchufe");
+    expect(entity.endpoint.serialNumber).toBe("MQTT-legacy_enchufe");
+
+    // Bound HA entity cannot be manually exported as a duplicate accessory
+    await (platform as any).registerHAEntity(
+      platform.ha!.hassStates.get("switch.enchufe_sala")!,
+    );
+    const dupManual = await platform.manualRegister("switch.enchufe_sala");
+    expect(dupManual.success).toBe(false);
+    expect(dupManual.error).toMatch(/already bound to historical accessory/);
 
     expect(platform.nodeIdentities.get("mqtt.legacy_enchufe")).toBe(
       "Legacy Enchufe Sala",

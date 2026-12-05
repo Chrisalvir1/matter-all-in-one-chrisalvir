@@ -215,3 +215,37 @@ jobs:
           if [ "$CONTROLLER_MODE" = continuous ]; then finish_controller; fi
           cat "$LAB/controller.log"
           for phase in LEGACY NATIVE ROLLBACK; do grep -q "^MIAO_LIVE_CONTROLLER_${phase}_OK$" "$LAB/controller.log"; done
+
+  native-migration-and-faults:
+    name: Native HA migration and transactional faults (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build native image from HEAD and run migration + fault tests
+        run: |
+          set -euo pipefail
+          cd matter-all-in-one-addon
+          docker build -f experiments/native/Dockerfile.native -t miao-native:ci .
+          docker run --rm --entrypoint sh \
+            --tmpfs /data:rw,nosuid,size=64m \
+            -v "$PWD/experiments/native/ha-mqtt-identity-migration.mjs:/app/ha-mqtt-identity-migration.mjs:ro" \
+            -v "$PWD/experiments/native/transactional-fault-injection.test.mjs:/app/transactional-fault-injection.test.mjs:ro" \
+            -e MIAO_SYNTHETIC_CI=1 \
+            -e MATTER_PATH_ROOT=/tmp/miao-native-ci \
+            -e MATTER_STORAGE_PATH=/tmp/miao-native-ci \
+            -e MATTER_STORAGE_CLEAR=false \
+            miao-native:ci -ec '
+              mkdir -p /tmp/miao-native-ci
+              node /app/ha-mqtt-identity-migration.mjs legacy
+              node /app/ha-mqtt-identity-migration.mjs migrate
+              node /app/ha-mqtt-identity-migration.mjs restart
+              node /app/ha-mqtt-identity-migration.mjs rollback
+              node --test /app/transactional-fault-injection.test.mjs
+            '

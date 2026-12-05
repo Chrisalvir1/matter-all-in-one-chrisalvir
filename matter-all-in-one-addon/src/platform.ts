@@ -3979,6 +3979,14 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
     const entity = this.entities.get(entityId);
     if (!entity) throw new Error(`Entity ${entityId} was not discovered.`);
+    const boundExportId =
+      this.controlToExportId?.get(entityId) ??
+      this.haIdentityBindings?.find((b) => b.entityId === entityId)?.exportId;
+    if (boundExportId && boundExportId !== entityId) {
+      throw new Error(
+        `Home Assistant entity ${entityId} is bound to historical accessory ${boundExportId} and cannot be activated as a duplicate.`,
+      );
+    }
 
     if (entityId.startsWith("camera.")) {
       const cameraEntity = entity as CameraEntity;
@@ -4200,6 +4208,15 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         success: false,
         error:
           "Legacy MQTT identity requires an explicit Home Assistant mapping. Existing selection and storage are preserved.",
+      };
+    }
+    const boundExportId =
+      this.controlToExportId?.get(entityId) ??
+      this.haIdentityBindings?.find((b) => b.entityId === entityId)?.exportId;
+    if (boundExportId && boundExportId !== entityId) {
+      return {
+        success: false,
+        error: `Home Assistant entity ${entityId} is already bound to historical accessory ${boundExportId} and cannot be exported as a duplicate.`,
       };
     }
     if (!this.entities.has(entityId)) {

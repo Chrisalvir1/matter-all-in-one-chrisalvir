@@ -27,7 +27,7 @@ assert.ok(
 );
 
 const phase = process.argv[2];
-assert.ok(["legacy", "migrate", "rollback"].includes(phase));
+assert.ok(["legacy", "migrate", "restart", "rollback"].includes(phase));
 
 const snapshotPath = "/data/legacy-migration-snapshot.json";
 const markerPath = "/data/.miao-synthetic-platform";
@@ -36,9 +36,8 @@ const targetHaEntityId = "switch.enchufe_sala";
 const pinnedName = "Legacy Enchufe Sala";
 const storeId = "LegacyEnchufeSala";
 const endpointId = "mqtt_legacy_enchufe";
-const { getMatterSerialNumber, getHaDeviceManufacturer, getHaDeviceModel } = await import("./dist/utils/matter-device-identity.js");
-const serialNumber = getMatterSerialNumber(undefined, legacyExportId);
-const vendorName = getHaDeviceManufacturer(undefined, legacyExportId);
+// Authentic historical MqttEntity serialNumber formula (deae49d src/mqtt/mqtt.entity.ts:235)
+const serialNumber = `MQTT-${legacyExportId.replace("mqtt.", "")}`.substring(0, 32);
 
 const { Environment, Filesystem, StorageService } = await import("@matter/general");
 const { NodeJsFilesystem, FileStorageDriver, FlatFileBlobStorageDriver } = await import("@matter/nodejs");
@@ -46,6 +45,8 @@ const { ServerNode, VendorId, Logger, LogLevel } = await import("@matter/main");
 const { OnOffClient } = await import("@matter/main/behaviors/on-off");
 const { MatterbridgeEndpoint, onOffPlugInUnit } = await import("@miao/native-endpoints");
 const { nodeIdentity } = await import("./platform-runtime.mjs");
+const { getHaDeviceManufacturer, getHaDeviceModel } = await import("./dist/utils/matter-device-identity.js");
+const vendorName = getHaDeviceManufacturer(undefined, legacyExportId);
 const productName = getHaDeviceModel(undefined, legacyExportId, onOffPlugInUnit.name);
 
 Logger.level = LogLevel.ERROR;
@@ -157,9 +158,9 @@ if (phase === "legacy" || phase === "rollback") {
   } finally {
     await controller.close();
     await server.close();
+    await env.close();
   }
-  process.exit(0);
-}
+} else {
 
 // Phase === "migrate": run full HomeAssistantPlatform with NO activateEntity mocks
 const previous = JSON.parse(readFileSync(snapshotPath, "utf8"));
@@ -334,6 +335,17 @@ try {
   assert.equal(entity.controlEntityId, targetHaEntityId);
   assert.equal(registered.id, endpointId);
   assert.equal(registered.uniqueId, previous.uniqueId);
+  assert.equal(registered.serialNumber, "MQTT-legacy_enchufe");
+
+  // Verify bound HA entity cannot be exported as a duplicate accessory
+  const dupResp = await fetch(`http://127.0.0.1:8285/api/custom/register/${targetHaEntityId}`, {
+    method: "POST",
+    headers: { "x-matter-aio-token": process.env.MATTER_AIO_ADMIN_TOKEN },
+    signal: AbortSignal.timeout(2500),
+  });
+  const dupBody = await dupResp.json();
+  assert.equal(dupBody.success, false);
+  assert.match(dupBody.error ?? "", /already bound to historical accessory/);
 
   const migratedIdentity = nodeIdentity(registered.serverNode, registered);
   assert.deepEqual(
@@ -380,9 +392,10 @@ try {
   // Verify HA state_changed on switch.enchufe_sala updates Matter mqtt.legacy_enchufe
   publish("on");
   await until(() => registered.state.onOff.onOff === true);
-  console.log("MIAO_REAL_CONTROLLER_MIGRATION_OK");
+  console.log(phase === "restart" ? "MIAO_REAL_CONTROLLER_RESTART_OK" : "MIAO_REAL_CONTROLLER_MIGRATION_OK");
 } finally {
   await controller?.close();
   await runtime?.close();
   ws.close();
+}
 }
