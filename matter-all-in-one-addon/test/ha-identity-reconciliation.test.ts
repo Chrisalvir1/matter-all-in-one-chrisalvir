@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import http from "node:http";
+import { EventEmitter } from "node:events";
 import "./mocks/matterbridge.mock.js";
 import "./mocks/ha-api.mock.js";
 import { HomeAssistantPlatform } from "../src/platform.js";
@@ -67,7 +69,7 @@ describe("HA Identity Reconciliation & Runtime Migration", () => {
     ).rejects.toThrow(/ambiguous/);
   });
 
-  it("migrates bound historical MQTT export onto HA entity while preserving pinned Matter identity", async () => {
+  it("migrates bound historical MQTT export onto HA control target while preserving immutable Matter identity", async () => {
     // Pin historical Matter node name under the legacy mqtt.* key
     const pinned = platform.nodeIdentities.pin(
       "mqtt.legacy_enchufe",
@@ -91,11 +93,160 @@ describe("HA Identity Reconciliation & Runtime Migration", () => {
 
     await platform.activateMqttEntity("mqtt.legacy_enchufe");
 
-    expect(platform.nodeIdentities.get("switch.enchufe_sala")).toBe(
+    const entity = platform.entities.get("mqtt.legacy_enchufe")!;
+    expect(entity).toBeDefined();
+    expect(entity.entityId).toBe("mqtt.legacy_enchufe");
+    expect(entity.controlEntityId).toBe("switch.enchufe_sala");
+    await entity.createEndpoint();
+    expect((entity.endpoint as any).options.id).toBe("mqtt_legacy_enchufe");
+    expect(entity.endpoint.uniqueId).toBe("mqtt_legacy_enchufe");
+
+    expect(platform.nodeIdentities.get("mqtt.legacy_enchufe")).toBe(
       "Legacy Enchufe Sala",
     );
-    expect(platform.exportedDevices.has("switch.enchufe_sala")).toBe(true);
-    expect(activateSpy).toHaveBeenCalledWith("switch.enchufe_sala");
+    expect(platform.controlToExportId.get("switch.enchufe_sala")).toBe(
+      "mqtt.legacy_enchufe",
+    );
+    expect(platform.exportedDevices.has("mqtt.legacy_enchufe")).toBe(true);
+    expect(platform.exportedDevices.has("switch.enchufe_sala")).toBe(false);
+    expect(activateSpy).toHaveBeenCalledWith("mqtt.legacy_enchufe");
+
+    // Global conflict check: a second historical export cannot claim switch.enchufe_sala
+    platform.haIdentityBindings.push({
+      exportId: "mqtt.legacy_enchufe_2",
+      entityId: "switch.enchufe_sala",
+      uniqueId: "zigbee_0x1234_switch",
+      platform: "mqtt",
+      deviceId: "dev_enchufe_sala",
+    });
+    await expect(
+      platform.activateMqttEntity("mqtt.legacy_enchufe_2"),
+    ).rejects.toThrow(/ambiguous|already bound/);
+  });
+
+  it("enforces admin auth on GET/POST identity-bindings and fails closed on duplicates or persistence errors", async () => {
+    const prevToken = process.env.MATTER_AIO_ADMIN_TOKEN;
+    process.env.MATTER_AIO_ADMIN_TOKEN = "a".repeat(32);
+    let handler: ((req: any, res: any) => Promise<void>) | undefined;
+    const createServerSpy = vi
+      .spyOn(http, "createServer")
+      .mockImplementation((cb: any) => {
+        handler = cb;
+        return {
+          listen: (_port: number, _host: string, onListen?: () => void) => {
+            onListen?.();
+          },
+          on: vi.fn(),
+          once: vi.fn(),
+          off: vi.fn(),
+          address: () => ({ port: 8285 }),
+        } as any;
+      });
+    try {
+      await (platform as any).startUiServer();
+      expect(handler).toBeDefined();
+
+      const makeReq = (
+        method: string,
+        headers: Record<string, string>,
+        body?: any,
+      ) => {
+        const req = new EventEmitter() as any;
+        req.method = method;
+        req.url = "/api/custom/identity-bindings";
+        req.headers = { host: "127.0.0.1:8285", ...headers };
+        queueMicrotask(() => {
+          if (body !== undefined) {
+            req.emit("data", Buffer.from(JSON.stringify(body)));
+          }
+          req.emit("end");
+        });
+        return req;
+      };
+      const makeRes = () => {
+        const res: any = {
+          statusCode: 200,
+          body: "",
+          writeHead(code: number) {
+            this.statusCode = code;
+          },
+          end(chunk?: string) {
+            this.body = chunk ?? "";
+          },
+        };
+        return res;
+      };
+
+      const unauthGet = makeRes();
+      await handler!(makeReq("GET", {}), unauthGet);
+      expect(unauthGet.statusCode).toBe(403);
+
+      const authGet = makeRes();
+      await handler!(
+        makeReq("GET", { "x-matter-aio-token": "a".repeat(32) }),
+        authGet,
+      );
+      expect(authGet.statusCode).toBe(200);
+
+      // Duplicate entityId across two bindings must be rejected with 409
+      const dupRes = makeRes();
+      await handler!(
+        makeReq(
+          "POST",
+          { "x-matter-aio-token": "a".repeat(32) },
+          {
+            bindings: [
+              {
+                exportId: "mqtt.legacy_1",
+                entityId: "switch.enchufe_sala",
+                uniqueId: "u1",
+                platform: "mqtt",
+                deviceId: "d1",
+              },
+              {
+                exportId: "mqtt.legacy_2",
+                entityId: "switch.enchufe_sala",
+                uniqueId: "u1",
+                platform: "mqtt",
+                deviceId: "d1",
+              },
+            ],
+          },
+        ),
+        dupRes,
+      );
+      expect(dupRes.statusCode).toBe(409);
+
+      // Persistence failure must return 500 and not mutate in-memory bindings
+      vi.spyOn(platform, "saveHaIdentityBindings").mockRejectedValueOnce(
+        new Error("EACCES"),
+      );
+      const persistFailRes = makeRes();
+      await handler!(
+        makeReq(
+          "POST",
+          { "x-matter-aio-token": "a".repeat(32) },
+          {
+            bindings: [
+              {
+                exportId: "mqtt.legacy_1",
+                entityId: "switch.enchufe_sala",
+                uniqueId: "u1",
+                platform: "mqtt",
+                deviceId: "d1",
+              },
+            ],
+          },
+        ),
+        persistFailRes,
+      );
+      expect(persistFailRes.statusCode).toBe(500);
+      expect(platform.haIdentityBindings).toHaveLength(0);
+    } finally {
+      createServerSpy.mockRestore();
+      if (prevToken === undefined) delete process.env.MATTER_AIO_ADMIN_TOKEN;
+      else process.env.MATTER_AIO_ADMIN_TOKEN = prevToken;
+    }
   });
 
   it("never binds by friendly_name or ambiguous registry entries", () => {

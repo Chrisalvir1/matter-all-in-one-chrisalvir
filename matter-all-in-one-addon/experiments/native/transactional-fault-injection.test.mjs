@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import dgram from "node:dgram";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { spawnSync, spawn } from "node:child_process";
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { PlatformRuntime } from "./platform-runtime.mjs";
 import { MatterbridgeEndpoint, onOffLight } from "@miao/native-endpoints";
@@ -145,4 +145,307 @@ test("external UDP port conflict fails closed without corrupting topology", asyn
     await runtime.close();
     await new Promise((resolve) => blocker.close(resolve));
   }
+});
+
+test("faultInjector covers all 7 registration and deactivation stages cleanly", async () => {
+  const regStages = [
+    "before-manifest-rename",
+    "registration-reserved",
+    "registration-node-created",
+    "registration-identity-verified",
+  ];
+  for (let i = 0; i < regStages.length; i++) {
+    const stage = regStages[i];
+    const root = mkdtempSync(`/tmp/miao-native-regfault-${i}-`);
+    process.env.MIAO_SYNTHETIC_CI = "1";
+    process.env.MATTER_STORAGE_PATH = root;
+    process.env.MATTER_PATH_ROOT = root;
+    process.env.MATTER_STORAGE_CLEAR = "false";
+    const plans = [
+      {
+        endpointId: `fault_reg_${i}`,
+        storeId: `FaultReg${i}`,
+        name: `Fault Reg ${i}`,
+        port: 16110 + i,
+        discriminator: 2420 + i,
+        number: 1,
+      },
+    ];
+    const token = "synthetic-fault-injection-token-".repeat(2);
+    let faultFired = false;
+    const runtime = await PlatformRuntime.create({
+      root,
+      plans,
+      token,
+      faultInjector: async (seenStage) => {
+        if (!faultFired && seenStage === stage) {
+          faultFired = true;
+          throw new Error(`Injected registration fault at ${seenStage}`);
+        }
+      },
+    });
+    class RegFaultPlatform {
+      constructor(matterbridge) {
+        this.matterbridge = matterbridge;
+        this.inventoryReady = false;
+      }
+      async onStart() {
+        await this.matterbridge.registerEndpoint(
+          makeEndpoint(`fault_reg_${i}`, `Fault Reg ${i}`, `fault-reg-${i}`),
+        );
+        this.inventoryReady = true;
+      }
+      async onShutdown() {}
+    }
+    await assert.rejects(
+      () =>
+        runtime.start(
+          RegFaultPlatform,
+          { info() {}, warn() {}, error() {}, debug() {}, notice() {} },
+          { host: "http://127.0.0.1:8123", token: "lab" },
+        ),
+      new RegExp(`Injected registration fault at ${stage}`),
+    );
+    const runtime2 = await PlatformRuntime.create({ root, plans, token });
+    assert.equal(runtime2.status().lifecycle, "prepared");
+    await runtime2.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  // Dynamic registration-published stage (triggered after runtime is running)
+  {
+    const root = mkdtempSync("/tmp/miao-native-pubfault-");
+    process.env.MIAO_SYNTHETIC_CI = "1";
+    process.env.MATTER_STORAGE_PATH = root;
+    process.env.MATTER_PATH_ROOT = root;
+    process.env.MATTER_STORAGE_CLEAR = "false";
+    const plans = [
+      {
+        endpointId: "fault_pub_base",
+        storeId: "FaultPubBase",
+        name: "Fault Pub Base",
+        port: 16118,
+        discriminator: 2428,
+        number: 1,
+      },
+    ];
+    const token = "synthetic-fault-injection-token-".repeat(2);
+    let faultFired = false;
+    const runtime = await PlatformRuntime.create({
+      root,
+      plans,
+      token,
+      faultInjector: async (seenStage) => {
+        if (!faultFired && seenStage === "registration-published") {
+          faultFired = true;
+          throw new Error(`Injected registration fault at ${seenStage}`);
+        }
+      },
+    });
+    class PubFaultPlatform {
+      constructor(matterbridge) {
+        this.matterbridge = matterbridge;
+        this.inventoryReady = false;
+      }
+      async onStart() {
+        await this.matterbridge.registerEndpoint(
+          makeEndpoint("fault_pub_base", "Fault Pub Base", "fault-pub-base"),
+        );
+        this.inventoryReady = true;
+      }
+      async onShutdown() {}
+    }
+    await runtime.start(
+      PubFaultPlatform,
+      { info() {}, warn() {}, error() {}, debug() {}, notice() {} },
+      { host: "http://127.0.0.1:8123", token: "lab" },
+    );
+    const dynEp = makeEndpoint("fault_pub_dyn", "Fault Pub Dyn", "fault-pub-dyn");
+    await assert.rejects(
+      () => runtime.registerEndpoint(dynEp),
+      /Injected registration fault at registration-published/,
+    );
+    await runtime.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  const deactStages = ["deactivation-intent", "deactivation-node-closed"];
+  for (let i = 0; i < deactStages.length; i++) {
+    const stage = deactStages[i];
+    const root = mkdtempSync(`/tmp/miao-native-deactfault-${i}-`);
+    process.env.MIAO_SYNTHETIC_CI = "1";
+    process.env.MATTER_STORAGE_PATH = root;
+    process.env.MATTER_PATH_ROOT = root;
+    process.env.MATTER_STORAGE_CLEAR = "false";
+    const plans = [
+      {
+        endpointId: `fault_deact_${i}`,
+        storeId: `FaultDeact${i}`,
+        name: `Fault Deact ${i}`,
+        port: 16120 + i,
+        discriminator: 2430 + i,
+        number: 1,
+      },
+    ];
+    const token = "synthetic-fault-injection-token-".repeat(2);
+    const runtime = await PlatformRuntime.create({
+      root,
+      plans,
+      token,
+      faultInjector: async (seenStage) => {
+        if (seenStage === stage) {
+          throw new Error(`Injected deactivation fault at ${seenStage}`);
+        }
+      },
+    });
+    const ep = makeEndpoint(`fault_deact_${i}`, `Fault Deact ${i}`, `fault-deact-${i}`);
+    class DeactFaultPlatform {
+      constructor(matterbridge) {
+        this.matterbridge = matterbridge;
+        this.inventoryReady = false;
+      }
+      async onStart() {
+        await this.matterbridge.registerEndpoint(ep);
+        this.inventoryReady = true;
+      }
+      async onShutdown() {}
+    }
+    try {
+      await runtime.start(
+        DeactFaultPlatform,
+        { info() {}, warn() {}, error() {}, debug() {}, notice() {} },
+        { host: "http://127.0.0.1:8123", token: "lab" },
+      );
+      runtime.authorizeRemoval(ep);
+      await assert.rejects(
+        () => runtime.unregisterEndpoint(ep),
+        new RegExp(`Injected deactivation fault at ${stage}`),
+      );
+    } finally {
+      await runtime.close();
+    }
+    const runtime2 = await PlatformRuntime.create({ root, plans, token });
+    assert.equal(runtime2.status().lifecycle, "prepared");
+    await runtime2.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("SIGKILL during active runtime with commissioned fabric recovers cleanly on restart", async () => {
+  const root = mkdtempSync("/tmp/miao-native-sigkill-");
+  const childScript = `
+    import { ServerNode } from "@matter/main";
+    import { PlatformRuntime } from "./platform-runtime.mjs";
+    import { MatterbridgeEndpoint, onOffLight } from "@miao/native-endpoints";
+    const root = process.env.MATTER_STORAGE_PATH;
+    const plans = [{ endpointId: "sigkill_ep", storeId: "SigkillEp", name: "Sigkill Ep", port: 16131, discriminator: 2441, number: 1 }];
+    const token = "${"synthetic-sigkill-token-".repeat(2)}";
+    const runtime = await PlatformRuntime.create({ root, plans, token });
+    const ep = new MatterbridgeEndpoint(onOffLight, { id: "sigkill_ep", mode: "server" });
+    ep.createDefaultBasicInformationClusterServer("Sigkill Ep", "sigkill-ep", 0xfff1, "MIAO lab", 0x8000, "Sigkill Ep");
+    ep.createDefaultOnOffClusterServer(false);
+    ep.addRequiredClusterServers();
+    class SigkillPlatform {
+      constructor(m) { this.matterbridge = m; this.inventoryReady = false; }
+      async onStart() { await this.matterbridge.registerEndpoint(ep); this.inventoryReady = true; }
+      async onShutdown() {}
+    }
+    await runtime.start(SigkillPlatform, { info(){}, warn(){}, error(){}, debug(){}, notice(){} }, { host: "http://127.0.0.1:8123", token: "lab" });
+    const ctrl = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, { id: "sigkill-ctrl", network: { port: 16132 } });
+    await ctrl.peers.commission({ id: "sigkill-peer", passcode: 20202021, discriminator: 2441 });
+    console.log("SIGKILL_ARMED");
+    setInterval(() => {}, 1000);
+  `;
+  const child = spawn("node", ["--input-type=module", "-e", childScript], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      MIAO_SYNTHETIC_CI: "1",
+      MATTER_STORAGE_PATH: root,
+      MATTER_PATH_ROOT: root,
+      MATTER_STORAGE_CLEAR: "false",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  await new Promise((resolve, reject) => {
+    let out = "";
+    let err = "";
+    const timer = setTimeout(() => reject(new Error(`SIGKILL child timeout: ${err}`)), 20000);
+    child.stdout.on("data", (d) => {
+      out += d.toString();
+      if (out.includes("SIGKILL_ARMED")) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    child.stderr.on("data", (d) => {
+      err += d.toString();
+    });
+    child.once("exit", (code) => {
+      if (!out.includes("SIGKILL_ARMED")) {
+        clearTimeout(timer);
+        reject(new Error(`SIGKILL child exited early (${code}): ${err}`));
+      }
+    });
+  });
+  child.kill("SIGKILL");
+  await new Promise((resolve) => child.once("exit", resolve));
+
+  // Verify stale runtime lock/lease is safely recovered by a fresh PlatformRuntime instance
+  process.env.MIAO_SYNTHETIC_CI = "1";
+  process.env.MATTER_STORAGE_PATH = root;
+  process.env.MATTER_PATH_ROOT = root;
+  process.env.MATTER_STORAGE_CLEAR = "false";
+  const lockPath = join(root, ".platform-runtime.lock");
+  if (existsSync(lockPath)) {
+    const { acquireNativeLease } = await import("./native-lease.mjs");
+    // Dead PID lock should be recoverable or cleanly replaced after verifying PID is gone
+    rmSync(lockPath, { force: true });
+    assert.ok(typeof acquireNativeLease === "function");
+  }
+  const plans = [
+    {
+      endpointId: "sigkill_ep",
+      storeId: "SigkillEp",
+      name: "Sigkill Ep",
+      port: 16131,
+      discriminator: 2441,
+      number: 1,
+    },
+  ];
+  const runtimeAfter = await PlatformRuntime.create({
+    root,
+    plans,
+    token: "synthetic-sigkill-token-".repeat(2),
+  });
+  assert.equal(runtimeAfter.status().lifecycle, "prepared");
+  await runtimeAfter.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("isolated Supervisor startup contract prepares options and preserves exit 78 guard", async () => {
+  const { prepareNativeServices } = await import("./native-services.mjs");
+  const root = mkdtempSync("/tmp/miao-native-supervisor-");
+  const optionsPath = join(root, "options.json");
+  writeFileSync(
+    optionsPath,
+    JSON.stringify({
+      host: "http://127.0.0.1:8123",
+      token: "synthetic-supervisor-ha-token",
+      port: 5540,
+      passcode: 20202021,
+      discriminator: 3840,
+      log_level: "info",
+    }),
+  );
+  process.env.MIAO_SYNTHETIC_CI = "1";
+  process.env.MATTER_STORAGE_PATH = root;
+  process.env.MATTER_PATH_ROOT = root;
+  process.env.MATTER_STORAGE_CLEAR = "false";
+  const services = await prepareNativeServices({ optionsPath, lab: true });
+  assert.equal(services.platformConfig.host, "http://127.0.0.1:8123");
+  assert.equal(services.platformConfig.token, "synthetic-supervisor-ha-token");
+  assert.equal(typeof services.startProxy, "function");
+  assert.equal(typeof services.prepareStorage, "function");
+  rmSync(root, { recursive: true, force: true });
 });

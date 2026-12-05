@@ -1,0 +1,388 @@
+/** Real commissioned Matter controller migration test (NO activateEntity mocks):
+ *  1) legacy: commission historical mqtt.legacy_enchufe ServerNode with real Matter controller
+ *  2) migrate: start full HomeAssistantPlatform via startNativeLab with ha-identity-bindings.json
+ *     binding mqtt.legacy_enchufe -> switch.enchufe_sala, reconnect SAME controller without re-pairing,
+ *     verify identical Matter identity/fabrics and real OnOff commands -> HA switch.enchufe_sala
+ *  3) rollback: restore legacy ServerNode from same storage, reconnect SAME controller without re-pairing
+ */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { realpathSync, existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
+import { WebSocketServer } from "ws";
+
+assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
+const root = realpathSync(process.env.MATTER_STORAGE_PATH ?? "");
+assert.ok(root.startsWith("/tmp/miao-native-"));
+assert.equal(process.env.MATTER_PATH_ROOT, root);
+assert.equal(process.env.MATTER_STORAGE_CLEAR, "false");
+assert.ok(!process.env.SUPERVISOR_TOKEN && !process.env.HASSIO_TOKEN);
+assert.ok(
+  readFileSync("/proc/self/mountinfo", "utf8")
+    .split("\n")
+    .some((l) => l.split(" ")[4] === "/data" && l.includes(" - tmpfs ")),
+  "/data must be a fresh disposable tmpfs",
+);
+
+const phase = process.argv[2];
+assert.ok(["legacy", "migrate", "rollback"].includes(phase));
+
+const snapshotPath = "/data/legacy-migration-snapshot.json";
+const markerPath = "/data/.miao-synthetic-platform";
+const legacyExportId = "mqtt.legacy_enchufe";
+const targetHaEntityId = "switch.enchufe_sala";
+const pinnedName = "Legacy Enchufe Sala";
+const storeId = "LegacyEnchufeSala";
+const endpointId = "mqtt_legacy_enchufe";
+const { getMatterSerialNumber, getHaDeviceManufacturer, getHaDeviceModel } = await import("./dist/utils/matter-device-identity.js");
+const serialNumber = getMatterSerialNumber(undefined, legacyExportId);
+const vendorName = getHaDeviceManufacturer(undefined, legacyExportId);
+
+const { Environment, Filesystem, StorageService } = await import("@matter/general");
+const { NodeJsFilesystem, FileStorageDriver, FlatFileBlobStorageDriver } = await import("@matter/nodejs");
+const { ServerNode, VendorId, Logger, LogLevel } = await import("@matter/main");
+const { OnOffClient } = await import("@matter/main/behaviors/on-off");
+const { MatterbridgeEndpoint, onOffPlugInUnit } = await import("@miao/native-endpoints");
+const { nodeIdentity } = await import("./platform-runtime.mjs");
+const productName = getHaDeviceModel(undefined, legacyExportId, onOffPlugInUnit.name);
+
+Logger.level = LogLevel.ERROR;
+
+async function until(condition, label = "condition") {
+  for (let i = 0; i < 400; i++) {
+    if (await condition()) return;
+    await sleep(25);
+  }
+  throw Error(`Timed out waiting for ${label}`);
+}
+
+if (phase === "legacy" || phase === "rollback") {
+  const isRollback = phase === "rollback";
+  const previous = isRollback ? JSON.parse(readFileSync(snapshotPath, "utf8")) : undefined;
+  if (!isRollback && !existsSync(markerPath)) {
+    writeFileSync(markerPath, "synthetic-only", { flag: "wx", mode: 0o600 });
+  }
+
+  const nodeStorageRoot = join(root, storeId);
+  mkdirSync(nodeStorageRoot, { recursive: true });
+  const env = new Environment(`miao-legacy-${phase}`, Environment.default);
+  env.set(Filesystem, new NodeJsFilesystem(root));
+  const storage = new StorageService(env);
+  storage.registerDriver(FileStorageDriver);
+  storage.defaultDriver = "file";
+  storage.registerBlobDriver(FlatFileBlobStorageDriver);
+  storage.defaultBlobDriver = "file";
+
+  const ep = new MatterbridgeEndpoint(onOffPlugInUnit, { id: endpointId, mode: "server" });
+  ep.createDefaultBasicInformationClusterServer(
+    pinnedName,
+    serialNumber,
+    0xfff1,
+    vendorName,
+    0x8000,
+    productName,
+  );
+  ep.createDefaultOnOffClusterServer(false);
+  ep.addRequiredClusterServers();
+
+  const commands = [];
+  ep.addCommandHandler("on", async () => {
+    commands.push("on");
+  });
+  ep.addCommandHandler("off", async () => {
+    commands.push("off");
+  });
+
+  const server = await ServerNode.create({
+    environment: env,
+    id: storeId,
+    network: { port: 5551 },
+    commissioning: { passcode: 20202021, discriminator: 2576 },
+    productDescription: {
+      name: pinnedName,
+      deviceType: ep.deviceType,
+      vendorId: VendorId(0xfff1),
+      productId: 0x8000,
+    },
+    basicInformation: {
+      vendorId: VendorId(0xfff1),
+      vendorName,
+      productId: 0x8000,
+      productName,
+      nodeLabel: pinnedName,
+      serialNumber,
+      uniqueId: ep.uniqueId,
+      reachable: true,
+    },
+  });
+  await server.add(ep);
+  ep.serverNode = server;
+  await server.start();
+
+  const controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
+    id: "migration-controller",
+    network: { port: 5552 },
+  });
+  try {
+    let peer = controller.peers.get("migration-peer");
+    if (!isRollback) {
+      assert.equal(peer, undefined);
+      peer = await controller.peers.commission({
+        id: "migration-peer",
+        passcode: 20202021,
+        discriminator: 2576,
+      });
+    } else {
+      assert.ok(peer, "Rollback must reuse existing commissioned peer without re-pairing");
+    }
+    await peer.start();
+    await until(() => peer.lifecycle.isConnected, "peer connected");
+    const remote = peer.parts.get(ep.number);
+    assert.ok(remote);
+    await remote.commandsOf(OnOffClient).on();
+    await remote.commandsOf(OnOffClient).off();
+    assert.deepEqual(commands, ["on", "off"]);
+
+    const identity = nodeIdentity(server, ep);
+    assert.equal(identity.fabrics.length, 1);
+    if (isRollback) {
+      assert.deepEqual(identity, previous);
+      console.log("MIAO_REAL_CONTROLLER_ROLLBACK_OK");
+    } else {
+      writeFileSync(snapshotPath, JSON.stringify(identity));
+      console.log("MIAO_REAL_CONTROLLER_LEGACY_OK");
+    }
+  } finally {
+    await controller.close();
+    await server.close();
+  }
+  process.exit(0);
+}
+
+// Phase === "migrate": run full HomeAssistantPlatform with NO activateEntity mocks
+const previous = JSON.parse(readFileSync(snapshotPath, "utf8"));
+writeFileSync("/data/exported-devices.json", JSON.stringify([legacyExportId]));
+writeFileSync("/data/node-identities.json", JSON.stringify({ [legacyExportId]: pinnedName }));
+writeFileSync(
+  "/data/ha-identity-bindings.json",
+  JSON.stringify([
+    {
+      exportId: legacyExportId,
+      entityId: targetHaEntityId,
+      uniqueId: "zigbee_0x1234_switch",
+      platform: "mqtt",
+      deviceId: "dev_enchufe_sala",
+    },
+  ]),
+);
+
+const token = "synthetic-ha-token-only";
+const makeState = (value) => ({
+  entity_id: targetHaEntityId,
+  state: value,
+  attributes: { friendly_name: "Enchufe Sala" },
+  last_changed: new Date().toISOString(),
+  last_updated: new Date().toISOString(),
+  context: { id: "synthetic", parent_id: null, user_id: null },
+});
+let current = makeState("off");
+let clientSocket;
+let subscription;
+const calls = [];
+
+const ws = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+await once(ws, "listening");
+function publish(value) {
+  const old = current;
+  current = makeState(value);
+  assert.ok(clientSocket && subscription);
+  clientSocket.send(
+    JSON.stringify({
+      id: subscription,
+      type: "event",
+      event: {
+        event_type: "state_changed",
+        data: { entity_id: targetHaEntityId, old_state: old, new_state: current },
+        origin: "LOCAL",
+        time_fired: new Date().toISOString(),
+        context: current.context,
+      },
+    }),
+  );
+}
+
+ws.on("connection", (socket) => {
+  let authorized = false;
+  socket.send(JSON.stringify({ type: "auth_required", ha_version: "2026.12.0" }));
+  socket.on("message", (raw) => {
+    const msg = JSON.parse(raw.toString());
+    if (!authorized) {
+      if (msg.type !== "auth" || msg.access_token !== token) {
+        socket.close();
+        return;
+      }
+      authorized = true;
+      clientSocket = socket;
+      socket.send(JSON.stringify({ type: "auth_ok", ha_version: "2026.12.0" }));
+      return;
+    }
+    const result = (value) =>
+      socket.send(JSON.stringify({ id: msg.id, type: "result", success: true, result: value }));
+    switch (msg.type) {
+      case "get_config":
+        result({ state: "RUNNING" });
+        break;
+      case "get_services":
+        result({ switch: { turn_on: {}, turn_off: {} } });
+        break;
+      case "config/device_registry/list":
+        result([{ id: "dev_enchufe_sala", manufacturer: "MIAO Lab", model: "Enchufe", serial_number: "sn-1" }]);
+        break;
+      case "config/entity_registry/list":
+        result([
+          {
+            id: "ent_enchufe_sala",
+            entity_id: targetHaEntityId,
+            unique_id: "zigbee_0x1234_switch",
+            platform: "mqtt",
+            device_id: "dev_enchufe_sala",
+          },
+        ]);
+        break;
+      case "get_states":
+        result([current]);
+        break;
+      case "config/area_registry/list":
+      case "config/label_registry/list":
+        result([]);
+        break;
+      case "subscribe_events":
+        if (msg.event_type === "state_changed") subscription = msg.id;
+        result(null);
+        break;
+      case "ping":
+        socket.send(JSON.stringify({ id: msg.id, type: "pong" }));
+        break;
+      case "call_service":
+        if (msg.domain !== "switch" || msg.target?.entity_id !== targetHaEntityId) {
+          socket.send(
+            JSON.stringify({
+              id: msg.id,
+              type: "result",
+              success: false,
+              error: { code: "invalid", message: `Unexpected target ${msg.target?.entity_id}` },
+            }),
+          );
+          break;
+        }
+        calls.push({ service: msg.service, entityId: msg.target.entity_id });
+        result({ context: current.context, response: null });
+        publish(msg.service === "turn_on" ? "on" : "off");
+        break;
+      default:
+        socket.send(
+          JSON.stringify({
+            id: msg.id,
+            type: "result",
+            success: false,
+            error: { code: "unsupported", message: "fixture only" },
+          }),
+        );
+    }
+  });
+});
+
+process.env.MATTER_AIO_ADMIN_TOKEN = "synthetic-admin-token-".repeat(2);
+const diagnosticToken = "synthetic-diagnostics-token-".repeat(2);
+const log = { info() {}, debug() {}, notice() {}, warn: console.warn.bind(console), error: console.error.bind(console) };
+const { startNativeLab } = await import("./native-launch.mjs");
+
+let runtime, platform, controller;
+try {
+  ({ runtime, platform } = await startNativeLab(
+    {
+      root,
+      plans: [
+        {
+          name: pinnedName,
+          storeId,
+          endpointId,
+          port: 5551,
+          discriminator: 2576,
+          previous,
+        },
+      ],
+      diagnosticToken,
+      platformConfig: {
+        name: "miao-native-identity-migration-lab",
+        host: "http://127.0.0.1:" + ws.address().port,
+        token,
+        groupByDeviceId: false,
+        group_by_device_id: false,
+      },
+    },
+    log,
+  ));
+
+  await until(() => platform.getDevices().length === 1, "migrated device registered");
+  const registered = platform.getDevices()[0];
+  const entity = platform.entities.get(legacyExportId);
+  assert.ok(entity);
+  assert.equal(entity.entityId, legacyExportId);
+  assert.equal(entity.controlEntityId, targetHaEntityId);
+  assert.equal(registered.id, endpointId);
+  assert.equal(registered.uniqueId, previous.uniqueId);
+
+  const migratedIdentity = nodeIdentity(registered.serverNode, registered);
+  assert.deepEqual(
+    {
+      storeId: migratedIdentity.storeId,
+      endpointId: migratedIdentity.endpointId,
+      number: migratedIdentity.number,
+      uniqueId: migratedIdentity.uniqueId,
+      serialNumber: migratedIdentity.serialNumber,
+      deviceName: migratedIdentity.deviceName,
+      fabrics: migratedIdentity.fabrics,
+    },
+    {
+      storeId: previous.storeId,
+      endpointId: previous.endpointId,
+      number: previous.number,
+      uniqueId: previous.uniqueId,
+      serialNumber: previous.serialNumber,
+      deviceName: previous.deviceName,
+      fabrics: previous.fabrics,
+    },
+  );
+
+  controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
+    id: "migration-controller",
+    network: { port: 5552 },
+  });
+  const peer = controller.peers.get("migration-peer");
+  assert.ok(peer, "Previously commissioned peer must reconnect without re-pairing");
+  await peer.start();
+  await until(() => peer.lifecycle.isConnected, "migrated peer connected");
+
+  const remote = peer.parts.get(registered.number);
+  assert.ok(remote);
+  await remote.commandsOf(OnOffClient).on();
+  await until(() => registered.state.onOff.onOff === true);
+  await remote.commandsOf(OnOffClient).off();
+  await until(() => registered.state.onOff.onOff === false);
+  assert.deepEqual(calls, [
+    { service: "turn_on", entityId: targetHaEntityId },
+    { service: "turn_off", entityId: targetHaEntityId },
+  ]);
+
+  // Verify HA state_changed on switch.enchufe_sala updates Matter mqtt.legacy_enchufe
+  publish("on");
+  await until(() => registered.state.onOff.onOff === true);
+  console.log("MIAO_REAL_CONTROLLER_MIGRATION_OK");
+} finally {
+  await controller?.close();
+  await runtime?.close();
+  ws.close();
+}

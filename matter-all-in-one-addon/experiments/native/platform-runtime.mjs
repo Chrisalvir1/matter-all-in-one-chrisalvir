@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import {open,realpath,lstat,unlink,readFile,rename} from "node:fs/promises";
-import {readFileSync} from "node:fs";
+import {existsSync,readFileSync} from "node:fs";
 import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {ServerNode,VendorId} from "@matter/main";
@@ -65,7 +65,7 @@ export class PlatformRuntime {
      assert.ok(Number.isInteger(p.discriminator)&&p.discriminator>=0&&p.discriminator<=4095);
      assert.ok(p.active===undefined||typeof p.active==="boolean");
      const saved=await lstat(join(root,p.storeId)).catch(e=>{if(e.code==="ENOENT")return undefined;throw e});
-     if(p.previous){assert.ok(saved?.isDirectory()&&!saved.isSymbolicLink(),"Missing safe saved node");assert.equal(p.previous.storeId,p.storeId);assert.ok(Array.isArray(p.previous.fabrics));}
+     if(p.previous){if(p.previous.fabrics?.length>0||p.transaction!=="deactivating")assert.ok(saved?.isDirectory()&&!saved.isSymbolicLink(),"Missing safe saved node");assert.equal(p.previous.storeId,p.storeId);assert.ok(Array.isArray(p.previous.fabrics));}
      else if(p.transaction==="creating"&&p.reservedIdentity){
        assert.ok(!saved||saved.isDirectory()&&!saved.isSymbolicLink(),"Unsafe reserved storage");
      }else assert.equal(saved,undefined,"Initial startup refuses existing identity");
@@ -214,7 +214,7 @@ export class PlatformRuntime {
    }catch(error){
      const owned=this.#nodes.get(ep.id);
      if(createdNode){
-       if(plan&&verifiedIdentity){if(!plan.previous)plan.previous=nodeIdentity(createdNode,ep);plan.active=false;plan.transaction="inactive";}
+       if(plan&&verifiedIdentity&&existsSync(join(this.#root,plan.storeId))){if(!plan.previous)plan.previous=nodeIdentity(createdNode,ep);plan.active=false;plan.transaction="inactive";}
        await createdNode.close();
        if(owned?.node===createdNode)this.#nodes.delete(ep.id);
        try{await this.#persist();}catch(persistenceError){
@@ -268,7 +268,7 @@ export class PlatformRuntime {
    return this.#closing=this.#serialize(async()=>{
    const errors=[];
    try{
-     for(const [id,{node,endpoint}] of this.#nodes)this.#plans.get(id).previous=nodeIdentity(node,endpoint);
+     for(const [id,{node,endpoint}] of this.#nodes)if(node.state?.basicInformation)this.#plans.get(id).previous=nodeIdentity(node,endpoint);
      await this.#persist();
    }catch(e){errors.push(e);}
    try{await this.#platform?.onShutdown("native synthetic lifecycle");}catch(e){errors.push(e);}

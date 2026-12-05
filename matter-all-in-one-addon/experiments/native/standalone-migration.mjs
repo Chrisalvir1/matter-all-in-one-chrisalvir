@@ -1,11 +1,53 @@
 /** Legacy wrapper -> independent native nodes -> legacy rollback, synthetic CI only. */
 import assert from "node:assert/strict";
-import {realpathSync,existsSync,readFileSync,writeFileSync} from "node:fs";
-import {join} from "node:path";
-import {setTimeout as sleep} from "node:timers/promises";
-import {Endpoint,ServerNode,Logger,LogLevel} from "@matter/main";
-import {OnOffClient} from "@matter/main/behaviors/on-off";
-import {StandaloneHost,labEnvironment,createStandaloneNode,standaloneIdentity} from "./standalone-host.mjs";
+import { fork } from "node:child_process";
+import { realpathSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { Endpoint, ServerNode, Logger, LogLevel } from "@matter/main";
+import { OnOffClient } from "@matter/main/behaviors/on-off";
+import { StandaloneHost, labEnvironment, createStandaloneNode, standaloneIdentity } from "./standalone-host.mjs";
+
+if (process.env.MIAO_STANDALONE_CONTROLLER_WORKER === "1") {
+  Logger.level = process.env.MIAO_CASE_TRACE === "1" ? LogLevel.INFO : LogLevel.ERROR;
+  const phase = process.argv[2];
+  const plans = JSON.parse(process.env.MIAO_STANDALONE_PLANS ?? "[]");
+  const controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
+    id: "standalone-controller",
+    network: { port: 5553, autoStartCommissionedPeers: false },
+  });
+  try {
+    for (let i = 0; i < plans.length; i++) {
+      const id = "standalone-peer-" + i;
+      let peer = controller.peers.get(id);
+      if (phase === "legacy") {
+        console.log("Commissioning synthetic node " + (i + 1));
+        assert.equal(peer, undefined);
+        peer = await controller.peers.commission({ id, passcode: 20202021, discriminator: plans[i].discriminator });
+      } else {
+        assert.ok(peer, "Existing peer required; no re-pairing");
+      }
+      console.log("STANDALONE_PEER_START", phase, i + 1);
+      await peer.start();
+      const started = performance.now();
+      while (!peer.lifecycle.isConnected && performance.now() - started < 25000) await sleep(25);
+      assert.equal(peer.lifecycle.isConnected, true, "CASE subscription did not establish within 25 seconds");
+      console.log("STANDALONE_SUBSCRIPTION_READY", phase, i + 1, Math.round(performance.now() - started));
+      console.log("STANDALONE_PEER_READY", phase, i + 1);
+      const remote = peer.parts.get(plans[i].number);
+      assert.ok(remote);
+      console.log("STANDALONE_INVOKE_ON", phase, i + 1);
+      await remote.commandsOf(OnOffClient).on();
+      console.log("STANDALONE_INVOKE_OFF", phase, i + 1);
+      await remote.commandsOf(OnOffClient).off();
+    }
+  } finally {
+    console.log("STANDALONE_CLOSING_CONTROLLER", phase);
+    await controller.close();
+  }
+  process.exit(0);
+}
 Logger.level=LogLevel.ERROR;
 const storage=realpathSync(process.env.MATTER_STORAGE_PATH??"");
 assert.ok(storage.startsWith("/tmp/miao-native-"));assert.equal(process.env.MATTER_PATH_ROOT,storage);assert.equal(process.env.MATTER_STORAGE_CLEAR,"false");assert.equal(process.env.MIAO_SYNTHETIC_CI,"1");
@@ -58,40 +100,35 @@ try{
      await node.start();
    }
  }
- controller=await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast,{id:"standalone-controller",network:{port:5553,autoStartCommissionedPeers:false}});
- const identities=[];
- for(let i=0;i<plans.length;i++){
-   const node=servers[i],ep=endpoints[i],id="standalone-peer-"+i;
-   let peer=controller.peers.get(id);
-   if(phase==="legacy"){console.log("Commissioning synthetic node "+(i+1));assert.equal(peer,undefined);peer=await controller.peers.commission({id,passcode:20202021,discriminator:plans[i].discriminator});}
-   else assert.ok(peer,"Existing peer required; no re-pairing");
-   console.log("STANDALONE_PEER_START",phase,i+1);
-   await peer.start();
-   // start() schedules connection establishment; it does not guarantee a live CASE subscription.
-   // Do not retry commands, erase sessions, or hide the transport error.
-   const started=performance.now();
-   while(!peer.lifecycle.isConnected&&performance.now()-started<25000)await sleep(25);
-   assert.equal(peer.lifecycle.isConnected,true,"CASE subscription did not establish within 25 seconds");
-   console.log("STANDALONE_SUBSCRIPTION_READY",phase,i+1,Math.round(performance.now()-started));
-   console.log("STANDALONE_PEER_READY",phase,i+1);
-   const remote=peer.parts.get(ep.number);assert.ok(remote);
-   console.log("STANDALONE_INVOKE_ON",phase,i+1);
-   await remote.commandsOf(OnOffClient).on();assert.equal(ep.state.onOff.onOff,true);
-   console.log("STANDALONE_INVOKE_OFF",phase,i+1);
-   await remote.commandsOf(OnOffClient).off();assert.equal(ep.state.onOff.onOff,false);
-   assert.deepEqual(commands[i],["on","off"]);
-   const identity=standaloneIdentity(node,ep);assert.equal(identity.fabrics.length,1);
-   identities.push({...plans[i],...identity});
- }
- if(previous)assert.deepEqual(identities,previous);
- else writeFileSync(snapshot,JSON.stringify(identities));
- console.log("STANDALONE_"+phase.toUpperCase()+"_OK");
-}finally{
- console.log("STANDALONE_CLOSING_CONTROLLER",phase);
- try{await controller?.close();}
- finally{
-  console.log("STANDALONE_CLOSING_SERVERS",phase);
-  if(host)await host.close();else for(const n of [...servers].reverse())await n.close();
- }
- console.log("STANDALONE_CLOSED",phase);
+  const child = fork(fileURLToPath(import.meta.url), [phase], {
+    env: {
+      ...process.env,
+      MIAO_STANDALONE_CONTROLLER_WORKER: "1",
+      MIAO_STANDALONE_PLANS: JSON.stringify(plans),
+    },
+    stdio: "inherit",
+  });
+  await new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", (code, signal) => {
+      if (code === 0) resolve();
+      else reject(new Error(`Standalone controller worker exited with code=${code} signal=${signal}`));
+    });
+  });
+  const identities = [];
+  for (let i = 0; i < plans.length; i++) {
+    const node = servers[i], ep = endpoints[i];
+    assert.deepEqual(commands[i], ["on", "off"]);
+    const identity = standaloneIdentity(node, ep);
+    assert.equal(identity.fabrics.length, 1);
+    identities.push({ ...plans[i], ...identity });
+  }
+  if (previous) assert.deepEqual(identities, previous);
+  else writeFileSync(snapshot, JSON.stringify(identities));
+  console.log("STANDALONE_" + phase.toUpperCase() + "_OK");
+} finally {
+  console.log("STANDALONE_CLOSING_SERVERS", phase);
+  if (host) await host.close();
+  else for (const n of [...servers].reverse()) await n.close();
+  console.log("STANDALONE_CLOSED", phase);
 }

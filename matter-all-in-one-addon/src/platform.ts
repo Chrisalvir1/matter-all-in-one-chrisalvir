@@ -291,20 +291,102 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
   }
 
+  public readonly controlToExportId = new Map<string, string>();
+
+  private validateHaIdentityBindings(list: unknown): {
+    ok: boolean;
+    status?: number;
+    error?: string;
+    bindings?: HaIdentityBinding[];
+  } {
+    if (!Array.isArray(list)) {
+      return {
+        ok: false,
+        status: 400,
+        error: "bindings must be an array.",
+      };
+    }
+    const seenExports = new Set<string>();
+    const seenEntities = new Set<string>();
+    const valid: HaIdentityBinding[] = [];
+    for (const b of list) {
+      if (
+        !b ||
+        typeof b.exportId !== "string" ||
+        b.exportId.length === 0 ||
+        typeof b.entityId !== "string" ||
+        b.entityId.length === 0 ||
+        typeof b.uniqueId !== "string" ||
+        b.uniqueId.length === 0 ||
+        typeof b.platform !== "string" ||
+        b.platform.length === 0 ||
+        typeof b.deviceId !== "string" ||
+        b.deviceId.length === 0
+      ) {
+        return {
+          ok: false,
+          status: 400,
+          error:
+            "Each binding requires non-empty exportId, entityId, uniqueId, platform, and deviceId.",
+        };
+      }
+      if (seenExports.has(b.exportId)) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Duplicate historical exportId ${b.exportId} in identity bindings.`,
+        };
+      }
+      if (seenEntities.has(b.entityId)) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Home Assistant entity ${b.entityId} is claimed by multiple historical accessories.`,
+        };
+      }
+      seenExports.add(b.exportId);
+      seenEntities.add(b.entityId);
+      valid.push(b);
+    }
+    return { ok: true, bindings: valid };
+  }
+
   public async loadHaIdentityBindings(): Promise<void> {
     try {
       const raw = await fs.readFile("/data/ha-identity-bindings.json", "utf8");
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        this.haIdentityBindings = parsed.filter(
+        const exportCounts = new Map<string, number>();
+        const entityCounts = new Map<string, number>();
+        const structural = parsed.filter(
           (b): b is HaIdentityBinding =>
             Boolean(b) &&
             typeof b.exportId === "string" &&
+            b.exportId.length > 0 &&
             typeof b.entityId === "string" &&
+            b.entityId.length > 0 &&
             typeof b.uniqueId === "string" &&
+            b.uniqueId.length > 0 &&
             typeof b.platform === "string" &&
-            typeof b.deviceId === "string",
+            b.platform.length > 0 &&
+            typeof b.deviceId === "string" &&
+            b.deviceId.length > 0,
         );
+        for (const b of structural) {
+          exportCounts.set(b.exportId, (exportCounts.get(b.exportId) ?? 0) + 1);
+          entityCounts.set(b.entityId, (entityCounts.get(b.entityId) ?? 0) + 1);
+        }
+        this.haIdentityBindings = structural.filter((b) => {
+          const isUnique =
+            exportCounts.get(b.exportId) === 1 &&
+            entityCounts.get(b.entityId) === 1;
+          if (!isUnique) {
+            this.log.error(
+              `Rejecting ambiguous identity binding ${b.exportId} -> ${b.entityId}`,
+            );
+          }
+          return isUnique;
+        });
       }
     } catch {
       // No persisted identity bindings yet.
@@ -312,14 +394,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   }
 
   public async saveHaIdentityBindings(): Promise<void> {
-    try {
-      await this.atomicJsonStore.write(
-        "/data/ha-identity-bindings.json",
-        this.haIdentityBindings,
-      );
-    } catch (err) {
-      this.log.debug(`Failed to save ha-identity-bindings.json: ${err}`);
-    }
+    await this.atomicJsonStore.write(
+      "/data/ha-identity-bindings.json",
+      this.haIdentityBindings,
+    );
   }
 
   public async loadHomeKitCameraRecords(): Promise<void> {
@@ -3293,24 +3371,31 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   /**
    * Handle entity discovery and mapping to Matter endpoints.
    */
-  private async registerHAEntity(state: HassState) {
-    const entityId = state.entity_id;
+  private async registerHAEntity(state: HassState, exportId?: string) {
+    const controlEntityId = state.entity_id;
+    const entityId = exportId ?? controlEntityId;
 
     // Idempotency guard: discovery objects are retained for the UI, but an
     // endpoint is only allocated when the user explicitly exports it.
     if (this.entities.has(entityId)) {
       const entity = this.entities.get(entityId)!;
       entity.state = state;
+      if (exportId) {
+        entity.controlEntityId = controlEntityId;
+      }
       if (this.observeHomeAssistantAvailability(entityId, state)) return;
       if (this.isEntityExported(entityId))
         this.queueStateUpdate(entityId, state);
       return;
     }
 
-    const [domain] = entityId.split(".");
-    const override = this.deviceOverrides[entityId];
+    const [domain] = controlEntityId.split(".");
+    const override =
+      this.deviceOverrides[entityId] ?? this.deviceOverrides[controlEntityId];
 
-    const registryEntry = (this.ha as any)?.hassEntities?.get(entityId);
+    const registryEntry =
+      (this.ha as any)?.hassEntities?.get(controlEntityId) ??
+      (this.ha as any)?.hassEntities?.get(entityId);
     const haPlatform = String(registryEntry?.platform || "").toLowerCase();
 
     // Detect cameras from any real HA integration (Tuya/Omni, Tapo, Wyze,
@@ -3400,16 +3485,23 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     )
       return;
 
-    if (this.config.excludeEntities?.includes(entityId)) return;
     if (
+      !exportId &&
+      (this.config.excludeEntities?.includes(entityId) ||
+        this.config.excludeEntities?.includes(controlEntityId))
+    )
+      return;
+    if (
+      !exportId &&
       this.config.includeEntities &&
-      !this.config.includeEntities.includes(entityId)
+      !this.config.includeEntities.includes(entityId) &&
+      !this.config.includeEntities.includes(controlEntityId)
     )
       return;
 
     // Check device override
     const explicitOverride =
-      override ?? this.getAutomaticProfile(entityId, state);
+      override ?? this.getAutomaticProfile(controlEntityId, state);
     const effectiveProfile = explicitOverride;
     if (override === "_DISABLED_") {
       this.log.debug(
@@ -3435,6 +3527,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       `Mapping ${entityId} to Matter device type ${deviceType.name} (0x${deviceType.code.toString(16)})`,
     );
 
+    const identityState =
+      entityId === controlEntityId ? state : { ...state, entity_id: entityId };
     let entityInstance: BaseEntity;
 
     // Instantiation based on mapped device type
@@ -3445,13 +3539,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         MatterDeviceTypes.closure.code,
       ].includes(deviceType.code)
     ) {
-      entityInstance = new ClosureEntity(this, state, deviceType);
+      entityInstance = new ClosureEntity(this, identityState, deviceType);
     } else if (domain === "lock") {
-      entityInstance = new LockEntity(this, state, deviceType);
+      entityInstance = new LockEntity(this, identityState, deviceType);
     } else if (domain === "camera") {
-      entityInstance = new CameraEntity(this, state, deviceType);
+      entityInstance = new CameraEntity(this, identityState, deviceType);
     } else if (domain === "sensor" && deviceClass === "moisture") {
-      entityInstance = new SoilSensorEntity(this, state, deviceType);
+      entityInstance = new SoilSensorEntity(this, identityState, deviceType);
     } else if (
       domain === "sensor" &&
       (deviceClass === "monetary" ||
@@ -3459,9 +3553,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         deviceClass === "energy" ||
         deviceClass === "voltage")
     ) {
-      entityInstance = new EnergyTariffEntity(this, state, deviceType);
+      entityInstance = new EnergyTariffEntity(this, identityState, deviceType);
     } else if (domain === "valve" || deviceType.name === "WaterValve") {
-      entityInstance = new ValveEntity(this, state, deviceType);
+      entityInstance = new ValveEntity(this, identityState, deviceType);
     } else if (
       domain === "air_quality" ||
       deviceType.name === "AirQualitySensor" ||
@@ -3480,7 +3574,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         "radon",
       ].includes(deviceClass ?? "")
     ) {
-      entityInstance = new AirQualityEntity(this, state, deviceType);
+      entityInstance = new AirQualityEntity(this, identityState, deviceType);
     } else if (
       (domain === "vacuum" ||
         effectiveProfile === "roboticVacuumCleaner" ||
@@ -3488,11 +3582,11 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       (effectiveProfile === "roboticVacuumCleaner" ||
         deviceType.name === "RoboticVacuumCleaner")
     ) {
-      entityInstance = new VacuumEntity(this, state, deviceType);
+      entityInstance = new VacuumEntity(this, identityState, deviceType);
     } else if (override === "Oven" || deviceType.name === "Oven") {
-      entityInstance = new OvenEntity(this, state, deviceType);
+      entityInstance = new OvenEntity(this, identityState, deviceType);
     } else if (override === "Cooktop" || deviceType.name === "Cooktop") {
-      entityInstance = new CooktopEntity(this, state, deviceType);
+      entityInstance = new CooktopEntity(this, identityState, deviceType);
     } else if (
       domain === "climate" ||
       deviceType.name === "Thermostat" ||
@@ -3500,20 +3594,26 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       override === "thermostat" ||
       override === "Thermostat"
     ) {
-      entityInstance = new ClimateEntity(this, state, deviceType);
+      entityInstance = new ClimateEntity(this, identityState, deviceType);
     } else if (domain === "humidifier") {
-      entityInstance = new HumidifierEntity(this, state, deviceType);
+      entityInstance = new HumidifierEntity(this, identityState, deviceType);
     } else if (
       domain === "media_player" &&
       effectiveProfile === "basicVideoPlayer"
     ) {
-      entityInstance = new MediaPlayerEntity(this, state, deviceType);
+      entityInstance = new MediaPlayerEntity(this, identityState, deviceType);
     } else if (override === "PetFeeder" || domain === "button") {
-      entityInstance = new PetFeederEntity(this, state, deviceType);
+      entityInstance = new PetFeederEntity(this, identityState, deviceType);
     } else {
       // General base fallback or standard converters will wrap this
-      entityInstance = new BaseEntity(this, state, deviceType);
+      entityInstance = new BaseEntity(
+        this,
+        identityState,
+        deviceType,
+        controlEntityId,
+      );
     }
+    entityInstance.controlEntityId = controlEntityId;
 
     this.entities.set(entityId, entityInstance);
     // Keep supported entities in discovery even when their initial HA state is
@@ -4057,22 +4157,33 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
     }
     const targetEntityId = plan.entityId;
-    if (historicalName) {
-      this.nodeIdentities.pin(targetEntityId, historicalName);
+    const existingClaimant = this.controlToExportId.get(targetEntityId);
+    if (existingClaimant && existingClaimant !== entityId) {
+      throw new Error(
+        `Home Assistant entity ${targetEntityId} is already bound to historical accessory ${existingClaimant}.`,
+      );
     }
-    if (!this.entities.has(targetEntityId)) {
-      const haState = this.ha?.hassStates?.get(targetEntityId);
-      if (haState) {
-        await this.registerHAEntity(haState);
-      }
-    }
-    if (!this.entities.has(targetEntityId)) {
+    const haState = this.ha?.hassStates?.get(targetEntityId);
+    if (!haState) {
       throw new Error(
         `Bound Home Assistant entity ${targetEntityId} for legacy ${entityId} is not currently available.`,
       );
     }
-    this.exportedDevices.add(targetEntityId);
-    await this.activateEntity(targetEntityId);
+    if (!this.entities.has(entityId)) {
+      await this.registerHAEntity(haState, entityId);
+    } else {
+      const existing = this.entities.get(entityId)!;
+      existing.controlEntityId = targetEntityId;
+      existing.state = haState;
+    }
+    if (!this.entities.has(entityId)) {
+      throw new Error(
+        `Bound Home Assistant entity ${targetEntityId} for legacy ${entityId} could not be registered under historical identity ${entityId}.`,
+      );
+    }
+    this.controlToExportId.set(targetEntityId, entityId);
+    this.exportedDevices.add(entityId);
+    await this.activateEntity(entityId);
   }
 
   /**
@@ -5075,6 +5186,14 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
    */
   private handleEntityStateChange(entityId: string, newState: HassState) {
     // This sensor need not be exported to Matter to drive HAP/HKSV.
+    const boundExportId = this.controlToExportId.get(entityId);
+    if (boundExportId && boundExportId !== entityId) {
+      if (this.entities.has(boundExportId)) {
+        this.handleEntityStateChange(boundExportId, newState);
+      } else {
+        this.schedulePendingRestore(boundExportId);
+      }
+    }
 
     const entity = this.entities.get(entityId);
     if (!entity) {
@@ -5583,6 +5702,17 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           req.method === "GET" &&
           pathname === "/api/custom/identity-bindings"
         ) {
+          if (
+            !adminToken ||
+            adminToken.length < 32 ||
+            req.headers["x-matter-aio-token"] !== adminToken
+          ) {
+            res.writeHead(403, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(JSON.stringify({ success: false, error: "Forbidden" }));
+            return;
+          }
           res.writeHead(200, {
             "Content-Type": "application/json; charset=utf-8",
           });
@@ -5594,48 +5724,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           req.method === "POST" &&
           pathname === "/api/custom/identity-bindings"
         ) {
+          let parsed: any;
           try {
             const rawBody = await this.readRequestBody(req);
-            const parsed = rawBody ? JSON.parse(rawBody) : {};
-            const list = Array.isArray(parsed.bindings) ? parsed.bindings : [];
-            const valid = list.filter(
-              (b: any): b is HaIdentityBinding =>
-                Boolean(b) &&
-                typeof b.exportId === "string" &&
-                b.exportId.length > 0 &&
-                typeof b.entityId === "string" &&
-                b.entityId.length > 0 &&
-                typeof b.uniqueId === "string" &&
-                b.uniqueId.length > 0 &&
-                typeof b.platform === "string" &&
-                b.platform.length > 0 &&
-                typeof b.deviceId === "string" &&
-                b.deviceId.length > 0,
-            );
-            if (valid.length !== list.length) {
-              res.writeHead(400, {
-                "Content-Type": "application/json; charset=utf-8",
-              });
-              res.end(
-                JSON.stringify({
-                  success: false,
-                  error:
-                    "Each binding requires non-empty exportId, entityId, uniqueId, platform, and deviceId.",
-                }),
-              );
-              return;
-            }
-            this.haIdentityBindings = valid;
-            await this.saveHaIdentityBindings();
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: true,
-                bindings: this.haIdentityBindings,
-              }),
-            );
+            parsed = rawBody ? JSON.parse(rawBody) : {};
           } catch {
             res.writeHead(400, {
               "Content-Type": "application/json; charset=utf-8",
@@ -5643,7 +5735,47 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             res.end(
               JSON.stringify({ success: false, error: "Invalid JSON body" }),
             );
+            return;
           }
+          const validation = this.validateHaIdentityBindings(parsed.bindings);
+          if (!validation.ok || !validation.bindings) {
+            res.writeHead(validation.status ?? 400, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: validation.error ?? "Invalid identity bindings.",
+              }),
+            );
+            return;
+          }
+          const previousBindings = this.haIdentityBindings;
+          this.haIdentityBindings = validation.bindings;
+          try {
+            await this.saveHaIdentityBindings();
+          } catch (persistErr) {
+            this.haIdentityBindings = previousBindings;
+            res.writeHead(500, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: `Failed to persist identity bindings: ${String(persistErr)}`,
+              }),
+            );
+            return;
+          }
+          res.writeHead(200, {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+          res.end(
+            JSON.stringify({
+              success: true,
+              bindings: this.haIdentityBindings,
+            }),
+          );
           return;
         }
 

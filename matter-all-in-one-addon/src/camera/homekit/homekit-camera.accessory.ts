@@ -1011,15 +1011,9 @@ export class HomeKitCameraAccessory {
       const entry = registry?.get(entityId);
       const isSameDevice = Boolean(deviceId && entry?.device_id === deviceId);
 
-      // Strictly require HA device_id parity when the camera is registered on a device.
-      // When no device_id exists in the registry, match only by exact entity_id slug.
-      if (deviceId) {
-        if (!isSameDevice) continue;
-      } else {
-        const entitySlug = entityId.replace(/^[^.]+\./, "").toLowerCase();
-        if (!cameraEntitySlug || !entitySlug.startsWith(cameraEntitySlug)) {
-          continue;
-        }
+      // Strictly require HA device_id parity; never fall back to approximate entity_id prefixes.
+      if (!deviceId || !isSameDevice) {
+        continue;
       }
 
       const domain = entityId.split(".")[0];
