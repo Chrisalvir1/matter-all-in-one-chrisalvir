@@ -1918,6 +1918,60 @@ describe("HomeAssistantPlatform", () => {
       (platform as any).getCompositeCandidate("vacuum.sala_tv_robotina"),
     ).toBeUndefined();
   });
+
+  it("integrates recommendProtocolAndProfile into /api/custom/devices while preserving manual deviceOverrides", async (ctx) => {
+    if (!networkAvailable) {
+      ctx.skip();
+      return;
+    }
+    await platform.onStart();
+    (platform as any).ha.hassStates.set("light.recommended_onoff", {
+      entity_id: "light.recommended_onoff",
+      state: "off",
+      attributes: {
+        friendly_name: "Hallway Spot",
+        supported_color_modes: ["onoff"],
+      },
+      last_changed: "now",
+      last_updated: "now",
+    });
+    await (platform as any).registerHAEntity({
+      entity_id: "light.recommended_onoff",
+      state: "off",
+      attributes: {
+        friendly_name: "Hallway Spot",
+        supported_color_modes: ["onoff"],
+      },
+      last_changed: "now",
+      last_updated: "now",
+    });
+
+    const firstRes = await fetch(
+      `http://127.0.0.1:${platform.uiServerPort}/api/custom/devices`,
+    );
+    const firstDevices = (await firstRes.json()) as any[];
+    const light = firstDevices.find(
+      (d) => d.entityId === "light.recommended_onoff",
+    );
+    expect(light).toMatchObject({
+      profileId: "onOffLight",
+      recommendation: {
+        recommendedProtocol: "matter",
+        matterProfileId: "onOffLight",
+      },
+    });
+
+    platform.deviceOverrides["light.recommended_onoff"] = "onOffPlugInUnit";
+    const secondRes = await fetch(
+      `http://127.0.0.1:${platform.uiServerPort}/api/custom/devices`,
+    );
+    const secondDevices = (await secondRes.json()) as any[];
+    const overridden = secondDevices.find(
+      (d) => d.entityId === "light.recommended_onoff",
+    );
+    expect(overridden?.profileId).toBe("onOffPlugInUnit");
+    expect(overridden?.recommendation?.matterProfileId).toBe("onOffLight");
+  });
 });
 
 describe("Late accessory restoration does not restart discovery", () => {

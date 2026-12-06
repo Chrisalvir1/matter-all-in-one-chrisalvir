@@ -1,3 +1,11 @@
+export interface ProtocolRecommendation {
+  recommendedProtocol: "matter" | "hap";
+  matterProfileId?: string;
+  hapProfileId?: string;
+  reason: string;
+  detectedCapabilities: string[];
+}
+
 export interface EntityRecord {
   platform?: string | null;
   entityId: string;
@@ -23,6 +31,7 @@ export interface EntityRecord {
   logs?: Array<{ timestamp: string; level: string; message: string }>;
   /** HAP generic accessory info (null if not exported as HAP generic) */
   hapAccessory?: HapAccessoryInfo | null;
+  recommendation?: ProtocolRecommendation;
   [key: string]: any;
 }
 
@@ -354,4 +363,62 @@ export interface SystemInfoResponse {
   matterVersion: string;
   matterbridgeVersion: string;
   timestamp?: number;
+}
+
+export interface McpCredentialRecord {
+  id: string;
+  label: string;
+  tokenPreview: string;
+  tools: string[];
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  revoked: boolean;
+  revokedAt?: string;
+  expired: boolean;
+  status: "active" | "revoked" | "expired";
+}
+
+export interface McpAuditRecord {
+  id: string;
+  ts: string;
+  type: string;
+  actor: string;
+  target?: string | null;
+  action?: string | null;
+  ok: boolean;
+  detail: string;
+}
+
+export interface McpRepairProposal {
+  action: string;
+  reason: string;
+  targetEntityId?: string;
+}
+
+export interface McpStateResponse {
+  success: boolean;
+  mcpEnabled: boolean;
+  apiEndpoint: string;
+  mcpHttpEndpoint: string;
+  stdioCommand: string;
+  availableTools: string[];
+  allowedRepairActions: string[];
+  credentials: McpCredentialRecord[];
+  audit: McpAuditRecord[];
+  pendingApprovals: Array<{
+    approvalToken: string;
+    action: string;
+    targetEntityId: string | null;
+    expiresAt: string;
+    createdAt: string;
+    reason?: string;
+  }>;
+  proposedRepairs: McpRepairProposal[];
+  systemSummary: {
+    haConnected: boolean;
+    exportedNodes: number;
+    devicesCount: number;
+    issuesCount: number;
+  };
 }

@@ -8,10 +8,24 @@ import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {isPortFree} from "@miao/native-endpoints/utils";
 import {ServerNode,VendorId} from "@matter/main";
-import {nativeNetworkOptions} from "./native-network.mjs";
+import {canBindIpv4, canBindIpv6LinkLocal, resolveBindableNetworkOptions} from "./native-network.mjs";
 import {assertDisposableNativeData} from "./native-services.mjs";
 import {acquireNativeLease} from "./native-lease.mjs";
 import {handleRuntimeApi} from "./runtime-api.mjs";
+async function ensureNodeNetworkBindable(node){
+  const net=node?.state?.network;
+  if(!net)return;
+  const patch={};
+  if(net.listeningAddressIpv6&&!(await canBindIpv6LinkLocal(net.listeningAddressIpv6))){
+    patch.listeningAddressIpv6=undefined;
+    console.warn(`[native-network] Dropping unbindable IPv6 link-local ${net.listeningAddressIpv6} before node start; continuing on IPv4`);
+  }
+  if(net.listeningAddressIpv4&&!(await canBindIpv4(net.listeningAddressIpv4))){
+    patch.listeningAddressIpv4=undefined;
+    console.warn(`[native-network] Dropping unbindable IPv4 ${net.listeningAddressIpv4} before node start; falling back to 0.0.0.0`);
+  }
+  if(Object.keys(patch).length>0)await node.set({network:patch});
+}
 const fabrics=node=>Object.values(node?.state?.commissioning?.fabrics??{}).map(f=>({fabricId:String(f.fabricId),nodeId:String(f.nodeId),rootNodeId:String(f.rootNodeId)})).sort((a,b)=>a.fabricId.localeCompare(b.fabricId));
 export const nodeIdentity=(node,ep)=>({storeId:node.id,endpointId:ep.id,number:ep.number,uniqueId:node.state.basicInformation.uniqueId,serialNumber:node.state.basicInformation.serialNumber,nodeLabel:node.state.basicInformation.nodeLabel,fabrics:fabrics(node)});
 export class PlatformRuntime {
@@ -121,6 +135,7 @@ export class PlatformRuntime {
          await this.#serialize(async()=>{
            for(const {node} of this.#nodes.values()){
              assert.equal(this.#state,"starting","Publication canceled");
+             await ensureNodeNetworkBindable(node);
              await node.start();
              this.#publicationCount++;
            }
@@ -206,7 +221,8 @@ export class PlatformRuntime {
    p.reservedIdentity={uniqueId:ep.uniqueId,serialNumber:ep.serialNumber};
    await this.#persist();
    await this.#checkpoint("registration-reserved");
-   const node=await ServerNode.create({id:p.storeId,network:{...nativeNetworkOptions(),port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
+   const netOpts=await resolveBindableNetworkOptions();
+   const node=await ServerNode.create({id:p.storeId,network:{ipv4:netOpts.ipv4,...(netOpts.listeningAddressIpv6?{listeningAddressIpv6:netOpts.listeningAddressIpv6}:{}),...(netOpts.listeningAddressIpv4?{listeningAddressIpv4:netOpts.listeningAddressIpv4}:{}),port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
      productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
      basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId}});
    createdNode=node;
@@ -227,6 +243,7 @@ export class PlatformRuntime {
    await this.#persist();
    p.active=true;
    if(this.#state==="running"){
+     await ensureNodeNetworkBindable(node);
      await node.start();
      await this.#checkpoint("registration-published");
      this.#publicationCount++;
@@ -284,7 +301,16 @@ export class PlatformRuntime {
    const nodes=[...this.#nodes.values()];
    return {lifecycle:this.#state,commissioned:nodes.length>0&&nodes.every(x=>fabrics(x.node).length>0),fabricCount:nodes.reduce((n,x)=>n+fabrics(x.node).length,0),endpointCount:nodes.length,expectedEndpointCount:this.#activePlans().length};
  }
- handleRuntimeApi(pathname,req,res){return handleRuntimeApi({pathname,req,res,host:this,token:this.#token});}
+ handleRuntimeApi(pathname,req,res){return handleRuntimeApi({pathname,req,res,host:{status:()=>this.status(),recentLogs:()=>this.#platform?.recentLogs?.()??[],deviceDiagnostics:()=>this.#platform?.deviceDiagnostics?.()??[],troubleshoot:()=>this.#platform?.troubleshootProposals?.()??[],getRepairAudit:()=>this.#platform?.getRepairAudit?.(),recordRepairAudit:(entry)=>this.#platform?.recordRepairAudit?.(entry),applySafeRepair:(action,targetEntityId)=>this.#applySafeRepair(action,targetEntityId)},token:this.#token});}
+ async #applySafeRepair(action,targetEntityId){
+   const p=this.#platform;
+   if(!p)throw Error("Platform is not running");
+   if(typeof p.applySafeRepair==="function")return p.applySafeRepair(action,targetEntityId);
+   if(action==="ha_reconnect"){await p.ha?.connect?.();return {ok:true,action,reconnected:true};}
+   if(action==="state_refresh"||action==="device_sync"){return await (p.refreshHomeAssistantDevices?.()??{ok:true,action});}
+   if(action==="accessory_recover"){await p.restoreExportedDevices?.();return {ok:true,action,recovered:true};}
+   throw Error("Host repair handler missing for action: "+action);
+ }
  close(){
    if(this.#closing)return this.#closing;
    this.#state="closing";

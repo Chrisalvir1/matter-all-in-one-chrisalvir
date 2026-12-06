@@ -6,7 +6,7 @@ import {timingSafeEqual} from "node:crypto";
 import {Readable} from "node:stream";
 import {pipeline} from "node:stream/promises";
 import {createMcpHandler} from "@modelcontextprotocol/server";
-import {createReader, toolNames} from "./reader.mjs";
+import {allToolNames, createReader, toolNames} from "./reader.mjs";
 import {createDiagnosticServer} from "./tools.mjs";
 
 const methods=new Set(["initialize","notifications/initialized","server/discover","ping","tools/list","tools/call"]);
@@ -23,7 +23,7 @@ function normalizeCredentials(entries, apiToken) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(id ?? "") ||
         !validToken(token) || token === apiToken || ids.has(id) || tokens.has(token) ||
         !Array.isArray(tools) || !tools.length || new Set(tools).size !== tools.length ||
-        !tools.every(tool => toolNames.includes(tool)) ||
+        !tools.every(tool => allToolNames.includes(tool)) ||
         (!legacy && (typeof expiresAt !== "string" ||
           !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(expiresAt) ||
           !Number.isFinite(Date.parse(expiresAt)))))

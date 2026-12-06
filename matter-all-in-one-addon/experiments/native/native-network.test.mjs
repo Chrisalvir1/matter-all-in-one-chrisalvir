@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isVirtualInterface, selectLanInterface, nativeNetworkOptions } from "./native-network.mjs";
+import { isVirtualInterface, selectLanInterface, nativeNetworkOptions, resolveBindableNetworkOptions } from "./native-network.mjs";
 import { assertNativeExecutionMode } from "./native-services.mjs";
 
 test("selectLanInterface skips virtual, Docker, and VPN interfaces", () => {
@@ -44,6 +44,35 @@ test("nativeNetworkOptions uses local fe80 link-local IPv6 when available withou
   assert.equal(opts.listeningAddressIpv4, "192.168.1.80");
   assert.equal(opts.ipv6LinkLocalAvailable, true);
   assert.equal(opts.listeningAddressIpv6, "fe80::1a2b:3c4d:5e6f:7080%eth0");
+});
+
+test("resolveBindableNetworkOptions falls back to IPv4 when fe80 link-local interface disappears or is unbindable", async () => {
+  const interfaces = {
+    eth99: [
+      { family: "IPv4", address: "127.0.0.1", internal: false },
+      { family: "IPv6", address: "fe80::dead:beef:cafe:1", internal: false },
+    ],
+  };
+  const opts = await resolveBindableNetworkOptions("eth99", interfaces);
+  assert.equal(opts.ipv4, true);
+  assert.equal(opts.listeningAddressIpv4, "127.0.0.1");
+  assert.equal(opts.ipv6LinkLocalAvailable, false);
+  assert.equal(opts.listeningAddressIpv6, undefined);
+  assert.match(opts.matterIpv6Limitation, /falling back to IPv4/);
+});
+
+test("resolveBindableNetworkOptions drops unbindable IPv4 while preserving IPv4 wildcard fallback", async () => {
+  const interfaces = {
+    eth98: [
+      { family: "IPv4", address: "198.51.100.250", internal: false },
+      { family: "IPv6", address: "fe80::dead:beef:cafe:2", internal: false },
+    ],
+  };
+  const opts = await resolveBindableNetworkOptions("eth98", interfaces);
+  assert.equal(opts.ipv4, true);
+  assert.equal(opts.listeningAddressIpv4, undefined);
+  assert.equal(opts.listeningAddressIpv6, undefined);
+  assert.equal(opts.ipv6LinkLocalAvailable, false);
 });
 
 test("home-assistant production mode remains locked (exit 78) without explicit authorization", () => {

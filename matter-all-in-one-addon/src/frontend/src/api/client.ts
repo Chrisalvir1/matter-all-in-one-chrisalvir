@@ -277,4 +277,102 @@ export const api = {
         method: "POST",
       },
     ),
+
+  getMcpState: () => request<import("../types").McpStateResponse>("/mcp/state"),
+
+  createMcpCredential: (payload: {
+    id: string;
+    label?: string;
+    tools: string[];
+    expiresInDays?: number;
+    expiresAt?: string;
+  }) =>
+    request<{
+      success: boolean;
+      credential: import("../types").McpCredentialRecord;
+      token: string;
+    }>("/mcp/credentials", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  renewMcpCredential: (
+    id: string,
+    payload: {
+      expiresInDays?: number;
+      expiresAt?: string;
+      tools?: string[];
+    } = {},
+  ) =>
+    request<{
+      success: boolean;
+      credential: import("../types").McpCredentialRecord;
+      token: string;
+    }>(`/mcp/credentials/${encodeURIComponent(id)}/renew`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  revokeMcpCredential: (id: string) =>
+    request<{
+      success: boolean;
+      credential: import("../types").McpCredentialRecord;
+    }>(`/mcp/credentials/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+
+  testMcpConnection: (token?: string) =>
+    request<{
+      success: boolean;
+      haConnected: boolean;
+      apiLoopbackOk: boolean;
+      activeCredentials: number;
+      totalCredentials: number;
+      verifiedCredential?: import("../types").McpCredentialRecord | null;
+      deviceDiagnosticsCount: number;
+      testedAt: string;
+    }>("/mcp/test", {
+      method: "POST",
+      body: JSON.stringify(token ? { token } : {}),
+    }),
+
+  authorizeMcpRepair: (payload: {
+    action: string;
+    targetEntityId?: string | null;
+    reason?: string;
+  }) =>
+    request<{
+      success: boolean;
+      approvalToken: string;
+      action: string;
+      targetEntityId: string | null;
+      expiresAt: string;
+    }>("/mcp/repairs/authorize", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  rejectMcpRepair: (payload: {
+    approvalToken?: string;
+    action?: string;
+    targetEntityId?: string | null;
+    reason?: string;
+  }) =>
+    request<{ success: boolean }>("/mcp/repairs/reject", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  applyMcpRepair: (payload: {
+    action: string;
+    targetEntityId?: string | null;
+    approvalToken: string;
+  }) =>
+    request<{ success: boolean; result: Record<string, unknown> }>(
+      "/mcp/repairs/apply",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
 };

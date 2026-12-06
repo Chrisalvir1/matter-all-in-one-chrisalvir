@@ -369,6 +369,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
 
   // Recommendations calculated once based on device properties
   const hapRecDetails = useMemo(() => detectHapRecommendation(device), [device]);
+  const backendRecommendation = useMemo(() => {
+    if (!device?.entities?.length) return undefined;
+    const preferred =
+      device.entities.find((e) => e.entityId === targetEntity?.entityId && e.recommendation) ||
+      device.entities.find((e) => e.recommendation?.recommendedProtocol === "hap") ||
+      device.entities.find((e) => e.recommendation);
+    return preferred?.recommendation;
+  }, [device, targetEntity]);
 
   // Initial props extraction
   const activeHapFromProps =
@@ -1183,8 +1191,8 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           </div>
         </div>
 
-        {/* ── Smart Recommendation Banner (Apple Home) ── */}
-        {hapRecDetails.isRecommended && selectedProtocol === "matter" && !isExported && (
+        {/* ── Smart Recommendation Banner (Apple Home: HAP or Matter) ── */}
+        {(hapRecDetails.isRecommended || backendRecommendation?.recommendedProtocol === "hap") && selectedProtocol === "matter" && !isExported && (
           <div
             style={{
               background: "linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.05))",
@@ -1202,8 +1210,12 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ fontSize: 20 }}>⭐</span>
               <div style={{ fontSize: 12, color: "#fef3c7", lineHeight: 1.4 }}>
-                <strong style={{ color: "#fcd34d" }}>Recomendación para Apple Home ({hapRecDetails.categoryName}):</strong>{" "}
-                {hapRecDetails.reason}{" "}
+                <strong style={{ color: "#fcd34d" }}>
+                  Recomendación para Apple Home ({hapRecDetails.categoryName || backendRecommendation?.hapProfileId || "HomeKit HAP"}):
+                </strong>{" "}
+                {backendRecommendation?.recommendedProtocol === "hap"
+                  ? backendRecommendation.reason
+                  : hapRecDetails.reason}{" "}
                 {hapRecDetails.appleAdvantage}
               </div>
             </div>
@@ -1211,8 +1223,11 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
               type="button"
               onClick={() => {
                 setSelectedProtocol("hap");
-                if (hapRecDetails.recommendedProfile) {
-                  setSelectedHapProfile(hapRecDetails.recommendedProfile);
+                const targetHapProfile =
+                  (hapRecDetails.isRecommended ? hapRecDetails.recommendedProfile : undefined) ||
+                  (backendRecommendation?.hapProfileId as HapProfile | undefined);
+                if (targetHapProfile) {
+                  setSelectedHapProfile(targetHapProfile);
                 }
               }}
               style={{
@@ -1230,6 +1245,21 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
             >
               Cambiar a HomeKit HAP →
             </button>
+          </div>
+        )}
+        {backendRecommendation?.recommendedProtocol === "matter" && selectedProtocol === "matter" && !hapRecDetails.isRecommended && (
+          <div
+            style={{
+              background: "rgba(16, 185, 129, 0.08)",
+              border: "1px solid rgba(16, 185, 129, 0.25)",
+              borderRadius: 10,
+              padding: "8px 12px",
+              marginBottom: 10,
+              fontSize: 12,
+              color: "#a7f3d0",
+            }}
+          >
+            <strong>Perfil recomendado (Matter):</strong> {backendRecommendation.reason}
           </div>
         )}
 
@@ -1947,6 +1977,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                       {activeEntity.profiles.map((p: any) => (
                         <option key={p.id} value={p.id}>
                           {p.label}
+                          {p.id === activeEntity.recommendation?.matterProfileId
+                            ? " ⭐ recomendado"
+                            : ""}
                           {p.appleHome === "supported"
                             ? ""
                             : p.appleHome === "experimental"

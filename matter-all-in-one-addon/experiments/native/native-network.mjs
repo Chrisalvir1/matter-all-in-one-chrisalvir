@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import dgram from "node:dgram";
 import { networkInterfaces } from "node:os";
 
 const VIRTUAL_IFACE_RE = /^(lo\d*|docker\d*|veth.*|br-.*|virbr.*|tun\d*|tap\d*|wg\d*|tailscale\d*|utun\d*|zt.*|cni\d*|flannel.*)$/i;
@@ -14,6 +15,61 @@ export function selectLanInterface(interfaces = networkInterfaces()) {
     if (hasIpv4) return name;
   }
   return undefined;
+}
+
+export async function canBindIpv4(address) {
+  if (!address) return false;
+  const sock = dgram.createSocket("udp4");
+  try {
+    await new Promise((resolve, reject) => {
+      sock.once("error", reject);
+      sock.bind(0, address, () => {
+        sock.off("error", reject);
+        resolve();
+      });
+    });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    try { sock.close(); } catch {}
+  }
+}
+
+export async function canBindIpv6LinkLocal(addressWithZone) {
+  if (!addressWithZone) return false;
+  const sock = dgram.createSocket("udp6");
+  try {
+    await new Promise((resolve, reject) => {
+      sock.once("error", reject);
+      sock.bind(0, addressWithZone, () => {
+        sock.off("error", reject);
+        resolve();
+      });
+    });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    try { sock.close(); } catch {}
+  }
+}
+
+export async function resolveBindableNetworkOptions(interfaceName = process.env.MATTER_AIO_MDNS_IFACE, interfaces = networkInterfaces()) {
+  let opts = nativeNetworkOptions(interfaceName, interfaces);
+  if (opts.listeningAddressIpv4 && !(await canBindIpv4(opts.listeningAddressIpv4))) {
+    const { listeningAddressIpv4: _droppedIpv4, ...wildcardIpv4 } = opts;
+    opts = { ...wildcardIpv4 };
+  }
+  if (opts.listeningAddressIpv6 && !(await canBindIpv6LinkLocal(opts.listeningAddressIpv6))) {
+    const { listeningAddressIpv6: _droppedIpv6, ...ipv4Only } = opts;
+    opts = {
+      ...ipv4Only,
+      ipv6LinkLocalAvailable: false,
+      matterIpv6Limitation: `IPv6 link-local ${opts.listeningAddressIpv6} is not bindable (EADDRNOTAVAIL/ENODEV/tentative); falling back to IPv4`,
+    };
+  }
+  return opts;
 }
 
 /**

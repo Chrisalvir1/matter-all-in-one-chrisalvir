@@ -182,3 +182,112 @@ test("scoped credentials filter tools, expire and can be revoked while listening
     await service.close();
   }
 });
+
+test("MCP miao_apply_repair executes real host repair only with independent admin approvalToken", async () => {
+  const repaired = [];
+  const host = {
+    status: () => ({
+      lifecycle: "running",
+      commissioned: true,
+      fabricCount: 1,
+      endpointCount: 1,
+      expectedEndpointCount: 1,
+    }),
+    recentLogs: () => ["[info] Token Bearer secret_12345 must be redacted"],
+    deviceDiagnostics: () => [{ entityId: "camera.front", codec: "h264", hevc: false, hksv: true }],
+    applySafeRepair: async (action, targetEntityId) => {
+      repaired.push({ action, targetEntityId: targetEntityId ?? null });
+      return { ok: true, action, targetEntityId: targetEntityId ?? null };
+    },
+  };
+  const api = http.createServer((req, res) => {
+    if (
+      !handleRuntimeApi({
+        pathname: new URL(req.url, "http://127.0.0.1").pathname,
+        req,
+        res,
+        host,
+        token: diagnosticToken,
+        adminToken,
+      })
+    ) {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  api.listen(0, "127.0.0.1");
+  await once(api, "listening");
+  const apiPort = api.address().port;
+  const mcpPort = await unusedPort();
+  const repairCred = "synthetic_repair_cred_" + "x".repeat(32);
+  let service;
+  const client = new Client({ name: "repair-e2e-test", version: "1.0.0" });
+  try {
+    service = await startNativeMcp({
+      enabled: true,
+      port: mcpPort,
+      apiPort,
+      diagnosticToken,
+      remoteTokens: [
+        {
+          id: "admin-assistant",
+          token: repairCred,
+          tools: ["miao_logs_recent", "miao_devices_diagnostics", "miao_apply_repair", "miao_repairs_audit"],
+          expiresAt: "2099-01-01T00:00:00Z",
+        },
+      ],
+      forbiddenTokens: [adminToken],
+    });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("http://127.0.0.1:" + mcpPort + "/mcp"), {
+        requestInit: { headers: { Authorization: "Bearer " + repairCred } },
+      }),
+    );
+    const { tools } = await client.listTools();
+    const repairTool = tools.find((t) => t.name === "miao_apply_repair");
+    assert.ok(repairTool);
+    assert.equal(repairTool.annotations.readOnlyHint, false);
+
+    // Logs must redact Bearer secrets and devices diagnostics returns real data
+    const logsRes = await client.callTool({ name: "miao_logs_recent", arguments: {} });
+    assert.ok(!logsRes.content[0].text.includes("secret_12345"));
+    assert.match(logsRes.content[0].text, /Bearer \[REDACTED\]/);
+
+    // Attempt repair without valid independent approvalToken -> rejected by host API
+    const unauthorized = await client.callTool({
+      name: "miao_apply_repair",
+      arguments: { action: "media_recover", targetEntityId: "camera.front", approvalToken: "invalid_self_supplied_token_123456" },
+    });
+    assert.equal(unauthorized.isError, true);
+    assert.equal(repaired.length, 0);
+
+    // Independent admin authorizes repair out-of-band
+    const authRes = await fetch(`http://127.0.0.1:${apiPort}/api/v1/repairs/authorize`, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + adminToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "media_recover", targetEntityId: "camera.front" }),
+    });
+    assert.equal(authRes.status, 200);
+    const { approvalToken } = await authRes.json();
+
+    // Now MCP executes the authorized repair against the real host handler
+    const applied = await client.callTool({
+      name: "miao_apply_repair",
+      arguments: { action: "media_recover", targetEntityId: "camera.front", approvalToken },
+    });
+    assert.ok(!applied.isError, JSON.stringify(applied));
+    const parsed = JSON.parse(applied.content[0].text);
+    assert.equal(parsed.action, "media_recover");
+    assert.equal(parsed.result.ok, true);
+    assert.deepEqual(repaired, [{ action: "media_recover", targetEntityId: "camera.front" }]);
+
+    const auditRes = await client.callTool({ name: "miao_repairs_audit", arguments: {} });
+    const auditBody = JSON.parse(auditRes.content[0].text);
+    assert.ok(auditBody.audit.some((e) => e.action === "media_recover" && e.targetEntityId === "camera.front"));
+  } finally {
+    await client.close();
+    await service?.close();
+    api.closeAllConnections();
+    await new Promise((resolve) => api.close(resolve));
+  }
+});

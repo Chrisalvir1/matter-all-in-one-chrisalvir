@@ -18,6 +18,12 @@ import {
 } from "./utils/ha-identity-reconciliation.js";
 import { AtomicJsonStore } from "./utils/atomic-json-store.js";
 import {
+  ALL_MCP_TOOLS,
+  ALLOWED_REPAIR_ACTIONS,
+  McpAdminManager,
+  type RepairActionName,
+} from "./mcp-admin-manager.js";
+import {
   MatterbridgeDynamicPlatform,
   MatterbridgeEndpoint,
   PlatformConfig,
@@ -79,6 +85,7 @@ import {
   getDefaultExportProfileId,
   getExportProfile,
   getExportProfiles,
+  recommendProtocolAndProfile,
 } from "./device-profiles.js";
 import type { MqttClientManager } from "./mqtt/mqtt-client.js";
 import type { MqttEntity } from "./mqtt/mqtt.entity.js";
@@ -234,6 +241,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   /** Exported keys whose HA entities were absent at restore time (late integrations). */
   private readonly pendingRestore = new Set<string>();
   private readonly atomicJsonStore = new AtomicJsonStore();
+  public readonly mcpAdminManager = new McpAdminManager(
+    () => process.env.MIAO_MCP_STATE_DIR || "/data",
+  );
   /** Entity IDs already evaluated by refreshDiscoveryCatalog to prevent O(N) scans on every UI poll. */
   private inventoryReady = false;
   private readonly catalogedHaEntityIds = new Set<string>();
@@ -2202,12 +2212,23 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     state: HassState,
   ): string | undefined {
-    if (!entityId.startsWith("switch.omni_broadlink_")) return undefined;
-    const identity = `${entityId} ${state.attributes?.friendly_name ?? ""}`;
-    return /(?:^|[_\s-])(everybot|ircedge|robot|aspiradora|vacuum|cleaner)(?:$|[_\s-])/i.test(
-      identity,
-    )
-      ? "roboticVacuumCleaner"
+    if (entityId.startsWith("switch.omni_broadlink_")) {
+      const identity = `${entityId} ${state.attributes?.friendly_name ?? ""}`;
+      if (
+        /(?:^|[_\s-])(everybot|ircedge|robot|aspiradora|vacuum|cleaner)(?:$|[_\s-])/i.test(
+          identity,
+        )
+      ) {
+        return "roboticVacuumCleaner";
+      }
+    }
+    const domain = entityId.split(".")[0];
+    const rec = recommendProtocolAndProfile({
+      domain,
+      attributes: state.attributes,
+    });
+    return rec.recommendedProtocol === "matter"
+      ? rec.matterProfileId
       : undefined;
   }
 
@@ -5949,6 +5970,188 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           return;
         }
 
+        if (pathname.startsWith("/api/custom/mcp/")) {
+          if (
+            !adminToken ||
+            adminToken.length < 32 ||
+            req.headers["x-matter-aio-token"] !== adminToken
+          ) {
+            res.writeHead(403, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+            });
+            res.end(JSON.stringify({ success: false, error: "Forbidden" }));
+            return;
+          }
+          const sendJson = (code: number, payload: unknown) => {
+            res.writeHead(code, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+            });
+            res.end(JSON.stringify(payload));
+          };
+          try {
+            if (req.method === "GET" && pathname === "/api/custom/mcp/state") {
+              const credentials = await this.mcpAdminManager.listCredentials();
+              const audit = await this.mcpAdminManager.listAudit();
+              const pendingApprovals =
+                await this.mcpAdminManager.listPendingApprovals();
+              const proposedRepairs = this.troubleshootProposals();
+              const diagDevices = this.deviceDiagnostics();
+              sendJson(200, {
+                success: true,
+                mcpEnabled: Boolean(process.env.MIAO_MCP_ENABLED === "1"),
+                apiEndpoint: "http://127.0.0.1:8285/api/v1/diagnostics",
+                mcpHttpEndpoint: "http://127.0.0.1:8290/mcp",
+                stdioCommand: "node /app/mcp/server.mjs",
+                availableTools: [...ALL_MCP_TOOLS],
+                allowedRepairActions: [...ALLOWED_REPAIR_ACTIONS],
+                credentials,
+                audit,
+                pendingApprovals,
+                proposedRepairs,
+                systemSummary: {
+                  haConnected: Boolean(this.ha?.connected),
+                  exportedNodes: this.exportedDevices.size,
+                  devicesCount: diagDevices.length,
+                  issuesCount: this.entityProblems.size,
+                },
+              });
+              return;
+            }
+            if (
+              req.method === "POST" &&
+              pathname === "/api/custom/mcp/credentials"
+            ) {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const created = await this.mcpAdminManager.createCredential({
+                id: body.id,
+                label: body.label,
+                tools: body.tools,
+                expiresAt: body.expiresAt,
+                expiresInDays: body.expiresInDays,
+              });
+              sendJson(201, { success: true, ...created });
+              return;
+            }
+            const renewMatch = pathname.match(
+              /^\/api\/custom\/mcp\/credentials\/([^/]+)\/renew$/,
+            );
+            if (req.method === "POST" && renewMatch) {
+              const id = decodeURIComponent(renewMatch[1]);
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const renewed = await this.mcpAdminManager.renewCredential(id, {
+                expiresAt: body.expiresAt,
+                expiresInDays: body.expiresInDays,
+                tools: body.tools,
+              });
+              sendJson(200, { success: true, ...renewed });
+              return;
+            }
+            const deleteCredMatch = pathname.match(
+              /^\/api\/custom\/mcp\/credentials\/([^/]+)$/,
+            );
+            if (req.method === "DELETE" && deleteCredMatch) {
+              const id = decodeURIComponent(deleteCredMatch[1]);
+              const credential =
+                await this.mcpAdminManager.revokeCredential(id);
+              sendJson(200, { success: true, credential });
+              return;
+            }
+            if (req.method === "POST" && pathname === "/api/custom/mcp/test") {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const credentials = await this.mcpAdminManager.listCredentials();
+              const activeCount = credentials.filter(
+                (c) => c.status === "active",
+              ).length;
+              const matched =
+                typeof body.token === "string" && body.token.length >= 32
+                  ? await this.mcpAdminManager.verifyRawToken(body.token)
+                  : null;
+              await this.mcpAdminManager.appendAudit({
+                type: "connection_tested",
+                actor: "admin",
+                target: matched?.id ?? null,
+                ok: true,
+                detail: `Prueba de conexión API/MCP OK (${activeCount} credenciales activas, HA ${this.ha?.connected ? "conectado" : "desconectado"})`,
+              });
+              sendJson(200, {
+                success: true,
+                haConnected: Boolean(this.ha?.connected),
+                apiLoopbackOk: true,
+                activeCredentials: activeCount,
+                totalCredentials: credentials.length,
+                verifiedCredential: matched,
+                deviceDiagnosticsCount: this.deviceDiagnostics().length,
+                testedAt: new Date().toISOString(),
+              });
+              return;
+            }
+            if (
+              req.method === "POST" &&
+              pathname === "/api/custom/mcp/repairs/authorize"
+            ) {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const grant = await this.mcpAdminManager.authorizeRepair({
+                action: body.action,
+                targetEntityId: body.targetEntityId ?? null,
+                reason: body.reason,
+              });
+              sendJson(200, {
+                success: true,
+                approvalToken: grant.approvalToken,
+                action: grant.action,
+                targetEntityId: grant.targetEntityId,
+                expiresAt: new Date(grant.expiresAt).toISOString(),
+              });
+              return;
+            }
+            if (
+              req.method === "POST" &&
+              pathname === "/api/custom/mcp/repairs/reject"
+            ) {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              await this.mcpAdminManager.rejectRepair({
+                approvalToken: body.approvalToken,
+                action: body.action,
+                targetEntityId: body.targetEntityId ?? null,
+                reason: body.reason,
+              });
+              sendJson(200, { success: true });
+              return;
+            }
+            if (
+              req.method === "POST" &&
+              pathname === "/api/custom/mcp/repairs/apply"
+            ) {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const result = await this.mcpAdminManager.consumeAndExecuteRepair(
+                {
+                  action: body.action,
+                  targetEntityId: body.targetEntityId ?? null,
+                  approvalToken: body.approvalToken,
+                },
+                (action, targetEntityId) =>
+                  this.applySafeRepair(action, targetEntityId),
+              );
+              sendJson(200, { success: true, result });
+              return;
+            }
+          } catch (err: any) {
+            sendJson(400, {
+              success: false,
+              error: redactDiagnosticLine(err?.message || String(err)),
+            });
+            return;
+          }
+        }
+
         if (
           req.method === "GET" &&
           pathname === "/api/custom/identity-bindings"
@@ -6496,6 +6699,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                   getDefaultExportProfileId(domain) ??
                   null,
                 profiles: getExportProfiles(domain),
+                recommendation: recommendProtocolAndProfile({
+                  domain,
+                  attributes: e.state?.attributes,
+                }),
                 pairingCode: connection.pairingCode,
                 manualPairingCode: connection.manualPairingCode,
                 commissioned:
@@ -7926,5 +8133,179 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     } catch {}
 
     return null;
+  }
+
+  public recentLogs(limit = 50): string[] {
+    return getLogs()
+      .slice(-Math.max(1, Math.min(200, limit)))
+      .map((line) => redactDiagnosticLine(line));
+  }
+
+  public deviceDiagnostics(): Array<Record<string, unknown>> {
+    const out: Array<Record<string, unknown>> = [];
+    for (const [entityId, entity] of this.entities.entries()) {
+      const hap = this.hapAccessoryRecords.get(entityId);
+      const endpoint = this.matterbridgeDevices.get(entityId);
+      const conn = this.getMatterConnectionInfo(endpoint);
+      const domain = entityId.split(".")[0];
+      const rec = recommendProtocolAndProfile({
+        domain,
+        attributes: entity.state?.attributes,
+      });
+      const entry: Record<string, unknown> = {
+        entityId,
+        name:
+          (entity.state?.attributes?.friendly_name as string | undefined) ??
+          entity.endpoint?.deviceName ??
+          entityId,
+        domain,
+        exported: this.isEntityExported(entityId),
+        protocol: hap?.published ? "hap" : "matter",
+        commissioned: conn.commissioned,
+        fabricCount: conn.fabricCount,
+        hapPublished: Boolean(hap?.published),
+        hapPaired: Boolean(hap?.isPaired),
+        recommendedProtocol: rec.recommendedProtocol,
+        recommendedProfile: rec.matterProfileId ?? rec.hapProfileId ?? null,
+        hasIssue: this.entityProblems.has(entityId),
+      };
+      if (entity instanceof CameraEntity) {
+        entry.camera = {
+          activeMatterSessions:
+            entity.sessionManager.getActiveSessions().length,
+          hapStreamingReady: Boolean(entity.homekitAccessory?.delegate),
+          hksvReady: Boolean(entity.homekitAccessory?.recordingDelegate),
+          webrtcSupported: true,
+          talkSupported: Boolean(entity.homekitAccessory),
+        };
+      }
+      out.push(entry);
+    }
+    return out;
+  }
+
+  public troubleshootProposals(): Array<{
+    action: RepairActionName;
+    reason: string;
+    targetEntityId?: string;
+  }> {
+    const proposals: Array<{
+      action: RepairActionName;
+      reason: string;
+      targetEntityId?: string;
+    }> = [];
+    if (!this.ha?.connected) {
+      proposals.push({
+        action: "ha_reconnect",
+        reason: "La conexión WebSocket con Home Assistant no está activa.",
+      });
+    }
+    if (this.pendingRestore.size > 0) {
+      proposals.push({
+        action: "accessory_recover",
+        reason: `${this.pendingRestore.size} accesorio(s) exportado(s) pendiente(s) de restauración.`,
+      });
+    }
+    if (this.entityProblems.size > 0) {
+      const firstIssue = Array.from(this.entityProblems)[0];
+      proposals.push({
+        action: firstIssue.startsWith("camera.")
+          ? "media_recover"
+          : "state_refresh",
+        reason: `Incidencia detectada en ${firstIssue}.`,
+        targetEntityId: firstIssue,
+      });
+    }
+    return proposals;
+  }
+
+  public getRepairAudit(): unknown[] | undefined {
+    return this.mcpAdminManager.getAuditSnapshot();
+  }
+
+  public async recordRepairAudit(entry: {
+    action: string;
+    targetEntityId?: string | null;
+    result?: unknown;
+  }): Promise<void> {
+    await this.mcpAdminManager.appendAudit({
+      type: "repair_applied",
+      actor: "mcp",
+      action: entry.action,
+      target: entry.targetEntityId ?? null,
+      ok: true,
+      detail: `Reparación ${entry.action} ejecutada vía MCP`,
+    });
+  }
+
+  public async applySafeRepair(
+    action: string,
+    targetEntityId?: string | null,
+  ): Promise<Record<string, unknown>> {
+    switch (action) {
+      case "ha_reconnect": {
+        await this.ha?.connect?.();
+        return {
+          ok: true,
+          action,
+          haConnected: Boolean(this.ha?.connected),
+        };
+      }
+      case "state_refresh": {
+        const res = await this.refreshHomeAssistantDevices();
+        return {
+          ok: true,
+          action,
+          ...res,
+        };
+      }
+      case "device_sync": {
+        await this.refreshDiscoveryCatalog();
+        this.buildInventoryIndex();
+        return {
+          ok: true,
+          action,
+          discoveredEntities: this.entities.size,
+        };
+      }
+      case "accessory_recover": {
+        await this.restoreExportedDevices();
+        return {
+          ok: true,
+          action,
+          exportedCount: this.exportedDevices.size,
+          pendingRestoreCount: this.pendingRestore.size,
+        };
+      }
+      case "media_recover": {
+        let clearedCameras = 0;
+        for (const [id, ent] of this.entities.entries()) {
+          if (
+            ent instanceof CameraEntity &&
+            (!targetEntityId || targetEntityId === id)
+          ) {
+            await ent.sessionManager.cleanupAllSessions();
+            clearedCameras++;
+          }
+        }
+        return {
+          ok: true,
+          action,
+          targetEntityId: targetEntityId ?? null,
+          clearedCameras,
+        };
+      }
+      case "service_restart": {
+        await this.refreshHomeAssistantDevices();
+        await this.restoreExportedDevices();
+        return {
+          ok: true,
+          action,
+          softRecovered: true,
+        };
+      }
+      default:
+        throw new Error(`Acción de reparación no soportada: ${action}`);
+    }
   }
 }

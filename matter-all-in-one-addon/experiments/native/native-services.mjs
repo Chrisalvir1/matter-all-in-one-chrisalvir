@@ -4,7 +4,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { networkInterfaces } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
-import { nativeNetworkOptions } from "./native-network.mjs";
+import { resolveBindableNetworkOptions } from "./native-network.mjs";
 
 export function assertNativeExecutionMode(mode) {
   assert.ok(
@@ -37,14 +37,13 @@ export async function assertDisposableNativeData() {
 }
 
 export async function configureNativeNetwork(interfaceName) {
-  const opts = nativeNetworkOptions(interfaceName);
+  const opts = await resolveBindableNetworkOptions(interfaceName);
   const { Environment, VariableService } = await import("@matter/general");
-  if (opts.interfaceName) {
-    Environment.default
-      .get(VariableService)
-      .set("mdns.networkInterface", opts.interfaceName);
+  const vars = Environment.default.get(VariableService);
+  if (opts.interfaceName && (interfaceName || opts.ipv6LinkLocalAvailable)) {
+    vars.set("mdns.networkInterface", opts.interfaceName);
   }
-  Environment.default.get(VariableService).set("mdns.ipv4", true);
+  vars.set("mdns.ipv4", true);
   if (!opts.ipv6LinkLocalAvailable && opts.matterIpv6Limitation) {
     console.warn(`[native-network] ${opts.matterIpv6Limitation}`);
   }

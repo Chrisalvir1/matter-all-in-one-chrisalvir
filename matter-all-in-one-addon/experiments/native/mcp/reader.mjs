@@ -11,6 +11,7 @@ const routes=Object.freeze({
 });
 export const toolNames=Object.freeze(Object.keys(routes));
 export const repairToolNames=Object.freeze(["miao_apply_repair"]);
+export const allToolNames=Object.freeze([...toolNames, ...repairToolNames]);
 export function createReader({port=8285,token}){
   port=Number(port);
   if(!Number.isInteger(port)||port<1||port>65535||typeof token!=="string"||token.length<32||/[\r\n]/.test(token))throw Error("Explicit local port and diagnostic token required");
@@ -18,12 +19,16 @@ export function createReader({port=8285,token}){
     if(name==="miao_apply_repair"){
       const response=await fetch("http://127.0.0.1:"+port+"/api/v1/repairs/apply",{
         method:"POST",
-        headers:{authorization:"Bearer "+token,"content-type":"application/json","x-miao-repair-approve":"true",accept:"application/json"},
-        body:JSON.stringify({action:args.action,targetEntityId:args.targetEntityId}),
+        headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},
+        body:JSON.stringify({action:args?.action,targetEntityId:args?.targetEntityId,approvalToken:args?.approvalToken}),
         redirect:"error",
-        signal:AbortSignal.timeout(4000),
+        signal:AbortSignal.timeout(8000),
       });
-      if(!response.ok){await response.body?.cancel();throw Error("Repair rejected or API unavailable");}
+      if(!response.ok){
+        let errText="Repair rejected or API unavailable";
+        try{const body=await response.json();if(body?.error)errText=String(body.error);}catch{}
+        throw Error(errText);
+      }
       return response.json();
     }
     if(!Object.hasOwn(routes,name))throw Error("Unknown tool");

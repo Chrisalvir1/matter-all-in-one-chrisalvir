@@ -524,6 +524,19 @@ export function recommendProtocolAndProfile(entity: {
       detectedCapabilities: caps,
     };
   }
+  if (domain === "binary_sensor") {
+    const isMotion = ["motion", "occupancy", "presence"].includes(
+      deviceClass ?? "",
+    );
+    const matterProfileId = isMotion ? "occupancySensor" : "contactSensor";
+    return {
+      recommendedProtocol: "matter",
+      matterProfileId,
+      hapProfileId: isMotion ? "motion_sensor_hap" : "contact_sensor_hap",
+      reason: `Sensor binario Matter (${matterProfileId}) deducido desde device_class=${deviceClass ?? "default"}.`,
+      detectedCapabilities: caps,
+    };
+  }
   const defaultMatter = getDefaultExportProfileId(domain, deviceClass);
   return {
     recommendedProtocol: "matter",
