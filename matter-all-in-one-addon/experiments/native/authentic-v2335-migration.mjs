@@ -172,16 +172,17 @@ try {
     "http://127.0.0.1:8285/api/custom/unregister/switch.inactivo",
   ]);
 
-  await until(async () => {
-    if (!existsSync(join(dataDir, "node-identities.json"))) return false;
-    if (!existsSync(join(dataDir, "exported-devices.json"))) return false;
-    const ids = JSON.parse(readFileSync(join(dataDir, "node-identities.json"), "utf8"));
-    const exp = JSON.parse(readFileSync(join(dataDir, "exported-devices.json"), "utf8"));
+  await until(() => {
+    const idsRaw = docker(["exec", v2335Name, "cat", "/data/node-identities.json"]);
+    const expRaw = docker(["exec", v2335Name, "cat", "/data/exported-devices.json"]);
+    const ids = JSON.parse(idsRaw);
+    const exp = JSON.parse(expRaw);
     return Boolean(ids["light.sala"] && exp.includes("light.sala"));
   }, "v2.3.35 exported light.sala and wrote historical storage", 30000);
 
-  // Give Matterbridge/HAP 2s to finish writing hap-persist & Matter store
+  // Give Matterbridge/HAP 2s to finish writing hap-persist & Matter store, then ensure host-readable on Linux
   await new Promise((r) => setTimeout(r, 2500));
+  docker(["exec", v2335Name, "chmod", "-R", "a+rX", "/data"]);
 
   const nodeIdentities = JSON.parse(readFileSync(join(dataDir, "node-identities.json"), "utf8"));
   const exportedDevices = JSON.parse(readFileSync(join(dataDir, "exported-devices.json"), "utf8"));
@@ -311,6 +312,9 @@ try {
   // Stop v2.3.35 cleanly and take cold backup
   docker(["stop", "-t", "10", v2335Name]);
   docker(["rm", "-f", v2335Name]);
+  if (process.platform === "linux") {
+    spawnSync("sudo", ["chown", "-R", `${process.getuid()}:${process.getgid()}`, dataDir], { stdio: "ignore" });
+  }
 
   assert.equal(existsSync(join(dataDir, "native-plans.json")), false);
   assert.equal(existsSync(join(dataDir, ".matterbridge", "matterstorage", "native-topology.json")), false);
