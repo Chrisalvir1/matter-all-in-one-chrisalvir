@@ -31,14 +31,14 @@ El add-on incorpora el SDK servidor 2.4.0 en su árbol de producción único. El
 
 El launcher supervisa el cierre del gateway y lo cierra junto con el proxy y runtime. La prueba de lifecycle usa un cliente SDK real, valida las tres herramientas de lectura y el rechazo de tokens internos y administrativos. Los archivos stdio se incluyen en /app/mcp/server.mjs. El cliente local los inicia con MIAO_API_PORT y MIAO_DIAGNOSTICS_TOKEN privados. El proceso stdio pertenece al cliente que lo inicia.
 
-Herramientas disponibles: miao_runtime_status, miao_health y miao_diagnostics. El gateway mantiene límites de cuerpo, frecuencia y concurrencia. La administración se mantiene separada de ese catálogo de lectura.
+Herramientas disponibles: 8 herramientas de solo lectura (`miao_runtime_status`, `miao_diagnostics`, `miao_health`, `miao_logs_recent`, `miao_devices_diagnostics`, `miao_multi_admin_status`, `miao_troubleshoot`, `miao_repairs_audit`) y `miao_apply_repair` (requiere autorización independiente de un solo uso mediante `MATTER_AIO_ADMIN_TOKEN`). El gateway mantiene límites de cuerpo, frecuencia y concurrencia.
 
 ## Límites pendientes
 
-- OAuth, discovery de autorización, audience, PKCE y renovación deben implementarse o integrarse con un proveedor compatible antes de afirmar integración con superficies que los requieran.
-- `mcp_credentials` permite asignar un ID, una fecha UTC de caducidad y una lista de herramientas a cada token. `mcp_tokens` conserva el comportamiento anterior para instalaciones existentes. La revocación en memoria ya se aplica a las peticiones nuevas, pero todavía falta conectarla a una API administrativa con persistencia y auditoría. Para retirar una credencial de la configuración se elimina su entrada y se reinicia el servicio con la nueva configuración.
+- OAuth, discovery de autorización, audience, PKCE y renovación automática OAuth deben implementarse o integrarse con un proveedor compatible antes de afirmar conexión directa desde cuentas web que los requieran (ChatGPT web, Claude conector remoto, etc.).
+- La consola administrativa (`McpAdminManager` en `/data/mcp-credentials.json` y `/data/mcp-audit.json`) ya unifica creación con hash SHA-256, renovación, caducidad, permisos por herramienta, revocación persistente y sondeo real del listener HTTP MCP (`mcp-admin-e2e.test.mjs`). `mcp_tokens` y `mcp_credentials` en `options.json` conservan compatibilidad con configuraciones existentes.
 - La exposición HTTPS/tunnel necesita una ruta autorizada del host. Esta auditoría no cambia listeners públicos ni la instalación real.
-- El SDK verifica el protocolo. La matriz documenta rutas posibles y conserva pendientes las pruebas de cuenta de cada cliente.
+- El SDK verifica el protocolo. La matriz documenta rutas posibles y conserva pendientes las pruebas de cuenta real de cada cliente externo.
 
 
 ### Credenciales de alcance limitado

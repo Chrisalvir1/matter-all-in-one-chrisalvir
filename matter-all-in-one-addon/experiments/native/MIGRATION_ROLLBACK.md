@@ -11,7 +11,8 @@
 | Enlaces explícitos HA | `/data/ha-identity-bindings.json` | Mapeo verificable `exportId -> (entityId, uniqueId, platform, deviceId)` |
 | Cámaras HomeKit / HKSV | `/data/homekit-cameras.json` | `entityId`, `port`, `pincode`, `setupId`, UUID, MAC virtual |
 | Persistencia HAP | `/data/hap-persist/` | `AccessoryInfo.<MAC>.json`, `IdentifierCache.<MAC>.json` (AID/IID, pares iOS/Home Hub) |
-| Exportación y overrides | `/data/exported-devices.json`, `/data/device-overrides.json`, `/data/hap-accessories.json` | Lista exacta de dispositivos activos y configuraciones |
+| Exportación y overrides | `/data/exported-devices.json`, `/data/device-overrides.json`, `/data/homekit-accessories.json`, `/data/device-groups.json`, `/data/ptz-zones-store.json` | Lista exacta de dispositivos activos, overrides, accesorios HAP y zonas PTZ |
+| Consola MCP y auditoría | `/data/mcp-credentials.json`, `/data/mcp-audit.json` | Credenciales MCP con hash SHA-256 y bitácora persistente de reparaciones autorizadas |
 
 ## 2. Reglas de oro antes de migrar
 1. **Nunca ejecutar ambos motores simultáneamente** sobre el mismo almacenamiento (`/data`).
@@ -36,10 +37,11 @@
 3. **Reinstalar la imagen anterior fijada por digest** (`main` estable).
 4. **Arrancar y confirmar** en logs que los fabrics y accesorios HAP reconectan sin solicitar nuevo código de emparejamiento.
 
-## 5. Garantías verificadas en PR #45 (`7ede3a6`+)
+## 5. Garantías verificadas en `v2.4.0` (PR #45)
+- **Preflight transaccional no destructivo (`storage-migration-preflight.mjs`):** antes de iniciar `PlatformRuntime` en modo `home-assistant`, verifica en solo lectura `/data/node-identities.json`, `/data/exported-devices.json`, `/data/ha-identity-bindings.json` y `/data/.matterbridge/matterstorage/<storeId>/`; genera `native-topology.json` de forma atómica únicamente si no existe y aborta sin modificar archivos ni arrancar nodos con identidades nuevas si detecta conflictos o almacenes faltantes.
 - **Identidad Matter inmutable (`MQTT-...`):** los accesorios históricos `mqtt.*` conservan su `entityId`, `uniqueId`, `endpoint.id`, `endpoint.number`, `serialNumber` (`MQTT-...`), `storeId`, `NodeIdentityStore` y `fabrics`; el nuevo `entity_id` de Home Assistant se enlaza únicamente como `controlEntityId` en `/data/ha-identity-bindings.json` y no puede exportarse como accesorio duplicado.
-- **Continuidad sin re-emparejar:** validado con controlador Matter real (`ServerNode` + `OnOffClient`) en `legacy -> migrate -> restart -> rollback` (`ha-mqtt-identity-migration.mjs`) y tras `SIGKILL` (`transactional-fault-injection.test.mjs`).
-- **Persistencia HAP/HKSV:** conservados `UUID`, MAC virtual, PIN, Setup ID, `AID`/`IID`, `AccessoryInfo`, `IdentifierCache`, claves y emparejamientos en `/data/hap-persist` y `/data/homekit-cameras.json` (`hap-camera-persistence.mjs` y `hap-storage-regression.mjs`). La retención remota de grabaciones HKSV en iCloud requiere validación física con Apple Home Hub.
+- **Continuidad sin re-emparejar:** validado con controlador Matter real (`ServerNode` + `OnOffClient`) en `legacy -> migrate -> restart -> rollback` (`ha-mqtt-identity-migration.mjs`), Multi-Admin con dos controladores (`multi-admin-e2e.mjs`) y tras `SIGKILL` (`transactional-fault-injection.test.mjs`).
+- **Persistencia HAP/HKSV:** conservados `UUID`, MAC virtual, PIN, Setup ID, `AID`/`IID`, `AccessoryInfo`, `IdentifierCache`, claves y emparejamientos en `/data/hap-persist` y `/data/homekit-cameras.json` (`hap-camera-persistence.mjs`, `hap-storage-regression.mjs` y `hap-hksv-talk-e2e.mjs`). La retención remota de grabaciones HKSV en iCloud requiere validación física con Apple Home Hub.
 
 ## Revisión de exportación y perfil
 Inventariar duplicaciones históricas Matter/HAP antes de cualquier migración. Conservar ambas identidades y sus archivos hasta que el propietario autorice qué exportación retirar. El cambio entre protocolos requiere validar un emparejamiento distinto. Los cambios de perfil Matter comisionado requieren un procedimiento explícito que compare descriptores, clusters e IDs antes de autorizar cualquier baja.

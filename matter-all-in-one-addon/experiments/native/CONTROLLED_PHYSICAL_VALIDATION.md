@@ -5,16 +5,17 @@
 
 ---
 
-## 1. Línea Base Congelada (24/24 CI + Evidencia Real)
+## 1. Línea Base Congelada (`v2.4.0` — RC Verificado)
 
-- **Rama / PR:** `experiment/miao-native-host-runtime` (PR #45)
-- **Base verificada 24/24 CI (ARM64 + AMD64):** `73de52906a273e39168ed833e3fd994f9f9c7223` (`73de529`)
-  - `MIAO Native standalone host and rollback`: **22/22** `success` (`47561194742`)
-  - `MIAO Native full compilation and comparable Docker`: **2/2** `success` (`47561194827`)
-- **Imágenes Docker de referencia (`arm64`):**
-  - `miao-reference:73de529`: `sha256:eb13d23f99693892526380eb9f3b4efda0ef41ac47df0e4ca1c7e5f2167a70d3` (`586,442,719` bytes)
-  - `miao-native:73de529`: `sha256:2a8afacbabc74970a01bcb0d699036b02a1f5f244efb8beb2f4fe9a06d87cf58` (`586,253,415` bytes)
-  - `miao-native:final-cand` (con modo HA OS separado + IPv4-only + benchmark): `sha256:24a8b45f34bb72eab40817737388e60b93dfdce72b9eea8c79f8cd6bf927a866` (`586,258,369` bytes)
+- **Rama / PR:** `experiment/miao-native-host-runtime` (PR #45 en borrador)
+- **Candidato RC previo auditado (`068d553`):** `48/48` jobs CI aprobados entre push (`47593252395` `22/22`, `47593252440` `2/2`) y PR (`47593255950` `2/2`, `47593255938` `22/22`), `667/667` pruebas Vitest (`79/79` archivos) y `22/22` pruebas nativas.
+- **Digests `v2.4.0` verificados (etapa A):**
+  - `linux/arm64`: `sha256:c8b3deddba4456cb8073c05f8d22fe5098a44f255f71528618816615904c813c` (`592,744,483` bytes)
+  - `linux/amd64`: `sha256:7b925266a16b54dd9adfa732ed048729bf905e4c1bbee634c2b0f5c28087a746` (`154,374,715` bytes comprimidos)
+- **Digests de referencia previos (`068d553`):**
+  - `linux/arm64`: `sha256:975529b6aaeff09bbe2db47449579bdc244072b945e8a0a57dc9e4594e4640fe` (`592,734,625` bytes)
+  - `linux/amd64`: `sha256:72099591230ce74d11db0afd36aada5a3fe56d94c1adccd980465ac71db59284` (`154,373,566` bytes comprimidos)
+- **Regla de digests:** utilizar exclusivamente los digests exactos de `v2.4.0` correspondientes al commit candidato final.
 - **Métricas de estabilidad de red (`network-stability-benchmark.mjs`):**
   - `idleDeltaRequests: 0` (cero polling de inventario en reposo), `wsReconnects: 1` (reconexión única limpia), `latencyMs: { p50: 4.5, p95: 11.28, p99: 11.28 }`, `rssDeltaMb: 2.31`.
 

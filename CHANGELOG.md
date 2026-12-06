@@ -1,3 +1,13 @@
+## [2.4.0] - 2026-12-05 — MIAO v2.4.0 — Native Engine (Preparado)
+
+- **Nuevo motor autónomo basado directamente en Matter.js (`0.18.1`):** elimina la dependencia del motor Matterbridge externo, conservando Home Assistant como única fuente de inventario y control.
+- **Mejoras aplicables Matterbridge 3.11.6 y conformidad CHIP interna:** `ExecuteIfOff`, `OnOff` temporizado/efectos, `Thermostat`, `ClosureEntity`, `Descriptor.deviceTypeList` y clusters obligatorios (validación interna; no constituye certificación CSA).
+- **Perfiles Matter y HAP actualizados + Apple Casa iOS 27:** `recommendProtocolAndProfile()`, overrides manuales y exclusividad estricta Matter/HAP.
+- **Multi-Admin y estabilidad de red IPv4:** comisionado Multi-Admin sobre el mismo accesorio y fallback limpio a IPv4 si IPv6 link-local no está disponible.
+- **Multimedia HAP / HKSV3 / HEVC / WebRTC / Talk:** passthrough H.264/HEVC (`hvc1`), HKSV3, talkback bidireccional y limpieza de sesiones WebRTC.
+- **API v1, MCP y consola administrativa:** credenciales con hash SHA-256, renovación, caducidad, permisos por herramienta, revocación persistente, sondeo real del listener, reparaciones autorizadas de un solo uso y auditoría persistente.
+- **Conservación de identidades históricas y licencia Apache 2.0:** todas las funciones gratuitas; apoyo voluntario oficial PayPal (`https://www.paypal.com/donate/?hosted_button_id=AUYWXZAGZ9GY8`).
+
 ## [2.3.35] - 2026-12-03
 
 - **Tuya WebRTC Speaker (`protocol 312`) + tramas PCMU de `240` bytes (`30 ms`):** adaptado de `go2rtc/pkg/tuya` (`tuya-webrtc-session.ts`, `tuya-hap-talkback.ts`, `camera-speaker-tts.ts`). Envía `{ protocol: 312, type: "speaker", cmdValue: 1 }` al conectar WebRTC (`cmdValue: 0` al cerrar), fuerza tramas exactas de `240` muestras (`30 ms`, `-af asetnsamples=n=240:p=0`, `pkt_size=252`) con `Marker=1` para evitar el retardo de 4 s en cámaras Tuya, amplía el tono de prueba a `3500 ms` por defecto y añade telemetría `speaker-ack` e `inboundAudio`/`inboundVideo`.

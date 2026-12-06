@@ -80,7 +80,13 @@ async function main() {
       try {
         plans = JSON.parse(await readFile("/data/native-plans.json", "utf8"));
       } catch {
-        plans = [];
+        if (mode === "home-assistant" && process.env.MIAO_HA_OS_CONTRACT_TEST !== "1") {
+          const { prepareStorageMigrationPreflight } = await import("./storage-migration-preflight.mjs");
+          const preflight = await prepareStorageMigrationPreflight({ dataDir: "/data", storageRoot: root });
+          plans = preflight.plans ?? [];
+        } else {
+          plans = [];
+        }
       }
     }
     config = {

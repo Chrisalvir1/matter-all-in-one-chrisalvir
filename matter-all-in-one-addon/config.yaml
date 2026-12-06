@@ -1,6 +1,6 @@
 name: "Matter All-in-one (Chrisalvir)"
 description: "Universal Matter 1.6.1 bridge for Home Assistant with Apple Home HAP live view, MQTT and BLE fan stabilization."
-version: "2.3.35"
+version: "2.4.0"
 slug: "matter_all_in_one_bridge"
 
 image: "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir"
@@ -43,7 +43,7 @@ schema:
       token: password
       expiresAt: str
       tools:
-        - list(miao_runtime_status|miao_health|miao_diagnostics)
+        - list(miao_runtime_status|miao_health|miao_diagnostics|miao_logs_recent|miao_devices_diagnostics|miao_multi_admin_status|miao_troubleshoot|miao_repairs_audit|miao_apply_repair)
   mcp_public_origin: url?
   # Kept only so existing user configuration remains valid. Matter's required
   # LAN-only IPv6 link-local transport is no longer disabled by this option.

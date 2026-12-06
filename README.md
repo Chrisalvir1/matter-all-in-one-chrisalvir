@@ -1,6 +1,6 @@
-# Matter All-in-One Chrisalvir — v2.3.35
+# Matter All-in-One Chrisalvir — v2.4.0 (MIAO Native Engine)
 
-> **2.3.35 · 3 de diciembre de 2026.** Implementa comando Tuya `protocol: 312` (`speaker=1/0`), tramas PCMU fijas de `240` bytes (`30 ms`, `Marker=1`) y diagnóstico `speaker-ack` + `inbound-rtp` en Talkback Tuya. [Cambios](matter-all-in-one-addon/CHANGELOG.md) · [Notas](docs/RELEASE_NOTES_2.3.28.md) · [Versiones](docs/RELEASES.md).
+> **2.4.0 · MIAO Native Engine (Candidato RC preparado, bloqueo de producción activo hasta validación física).** Motor autónomo directo sobre Matter.js `0.18.1` y HAP vendorizado, Multi-Admin, exclusividad Matter/HAP, consola MCP persistente, mejoras Matterbridge 3.11.6 y conservación de identidades históricas. [Cambios](matter-all-in-one-addon/CHANGELOG.md) · [Notas v2.4.0](docs/RELEASE_NOTES_2.4.0.md) · [Versiones](docs/RELEASES.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="Matter All In One Logo" width="300" />
@@ -10,7 +10,7 @@
 
 **Un solo proyecto para integrar dispositivos de Home Assistant en Matter y cámaras en Apple Casa.**
 
-**Versión 2.3.35** · **Contrato WebSocket probado con Home Assistant 2026.11.2** · **Matter 1.6.1** · **HomeKit HAP / HKSV**
+**Versión 2.4.0 (RC)** · **Contrato WebSocket Home Assistant** · **Matter 1.6.1 (`@matter/main` 0.18.1)** · **HomeKit HAP / HKSV3**
 
 </div>
 

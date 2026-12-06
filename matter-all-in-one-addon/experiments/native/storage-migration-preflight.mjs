@@ -1,0 +1,211 @@
+/**
+ * Non-destructive, transactional preflight migration from MIAO v2.3.x
+ * (/data/node-identities.json + /data/exported-devices.json + /data/.matterbridge/matterstorage)
+ * to MIAO v2.4.0 native-topology.json.
+ *
+ * - Never deletes, renames, or overwrites historical Matter/HAP storage.
+ * - Fails closed if any pinned store is missing, symlinked, or has conflicting uniqueId/serial.
+ * - Repeatable/idempotent: if native-topology.json already exists, returns it untouched.
+ */
+import { lstat, open, readFile, realpath, rename } from "node:fs/promises";
+import { join } from "node:path";
+
+async function readJsonOptional(filePath) {
+  try {
+    const raw = await readFile(filePath, "utf8");
+    return JSON.parse(raw);
+  } catch (err) {
+    if (err?.code === "ENOENT") return undefined;
+    throw err;
+  }
+}
+
+async function readStorageValue(folder, keys) {
+  for (const key of keys) {
+    const val = await readJsonOptional(join(folder, key));
+    if (val !== undefined) return val;
+  }
+  return undefined;
+}
+
+function normalizeEndpointId(exportId) {
+  if (exportId.startsWith("device:")) {
+    return ("device_" + exportId.slice("device:".length)).replace(/[^a-zA-Z0-9_-]/g, "_");
+  }
+  return exportId.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function extractFabrics(raw) {
+  if (!raw || typeof raw !== "object") return [];
+  return Object.values(raw)
+    .filter((f) => f && f.fabricId !== undefined)
+    .map((f) => ({
+      fabricId: String(f.fabricId),
+      nodeId: String(f.nodeId ?? ""),
+      rootNodeId: String(f.rootNodeId ?? ""),
+    }))
+    .sort((a, b) => a.fabricId.localeCompare(b.fabricId));
+}
+
+export async function prepareStorageMigrationPreflight({
+  dataDir = "/data",
+  storageRoot = join(dataDir, ".matterbridge", "matterstorage"),
+  writeManifest = true,
+} = {}) {
+  const realRoot = await realpath(storageRoot).catch(() => storageRoot);
+  const manifestPath = join(realRoot, "native-topology.json");
+  const existingManifest = await readJsonOptional(manifestPath);
+  if (existingManifest) {
+    return {
+      status: "already-migrated",
+      manifestPath,
+      plans: existingManifest.plans ?? [],
+    };
+  }
+
+  const nodeIdentities = (await readJsonOptional(join(dataDir, "node-identities.json"))) ?? {};
+  const exportedList = (await readJsonOptional(join(dataDir, "exported-devices.json"))) ?? [];
+  const exportedSet = new Set(Array.isArray(exportedList) ? exportedList : []);
+
+  const entries = Object.entries(nodeIdentities).filter(
+    ([exportId, name]) =>
+      typeof exportId === "string" &&
+      typeof name === "string" &&
+      !exportId.startsWith("camera."),
+  );
+
+  if (entries.length === 0) {
+    return { status: "empty-topology", manifestPath, plans: [] };
+  }
+
+  const usedPorts = new Set();
+  const usedDiscriminators = new Set();
+  const seenStoreIds = new Set();
+  const seenUniqueIds = new Set();
+  const seenSerials = new Set();
+  const plans = [];
+
+  let nextPort = 5551;
+  let nextDiscriminator = 2576;
+
+  for (const [exportId, pinnedName] of entries) {
+    const storeId = pinnedName.replace(/[ .]/g, "");
+    if (!/^[a-zA-Z0-9_-]+$/.test(storeId)) {
+      throw new Error(`Invalid pinned storeId derived from "${pinnedName}" (${exportId})`);
+    }
+    if (seenStoreIds.has(storeId)) {
+      throw new Error(`Conflicting storeId "${storeId}" in node-identities.json`);
+    }
+    seenStoreIds.add(storeId);
+
+    const folder = join(realRoot, storeId);
+    const stat = await lstat(folder).catch((e) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
+    if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) {
+      throw new Error(`Missing or unsafe historical Matter storage for ${exportId} (${storeId})`);
+    }
+
+    const uniqueId = await readStorageValue(folder, [
+      "matterbridge.uniqueId",
+      "persist.uniqueId",
+      "root.basicInformation.uniqueId",
+    ]);
+    const serialNumber = await readStorageValue(folder, [
+      "matterbridge.serialNumber",
+      "persist.serialNumber",
+      "root.basicInformation.serialNumber",
+    ]);
+    const nodeLabel =
+      (await readStorageValue(folder, [
+        "matterbridge.deviceName",
+        "persist.deviceName",
+        "root.basicInformation.nodeLabel",
+      ])) ?? pinnedName;
+
+    if (typeof uniqueId !== "string" || !uniqueId || typeof serialNumber !== "string" || !serialNumber) {
+      throw new Error(`Incomplete Matter identity metadata (uniqueId/serialNumber) in ${storeId}`);
+    }
+    if (seenUniqueIds.has(uniqueId)) {
+      throw new Error(`Duplicate uniqueId "${uniqueId}" detected during migration preflight`);
+    }
+    if (seenSerials.has(serialNumber)) {
+      throw new Error(`Duplicate serialNumber "${serialNumber}" detected during migration preflight`);
+    }
+    seenUniqueIds.add(uniqueId);
+    seenSerials.add(serialNumber);
+
+    const rawFabrics = await readStorageValue(folder, [
+      "root.operationalCredentials.fabrics",
+      "root.commissioning.fabrics",
+    ]);
+    const fabrics = extractFabrics(rawFabrics);
+
+    const storedPort = await readStorageValue(folder, ["root.network.port"]);
+    let port =
+      Number.isInteger(storedPort) && storedPort >= 1024 && storedPort <= 65535 && !usedPorts.has(storedPort)
+        ? storedPort
+        : nextPort;
+    while (usedPorts.has(port)) port++;
+    usedPorts.add(port);
+    if (port >= nextPort) nextPort = port + 1;
+
+    const storedDisc = await readStorageValue(folder, ["root.commissioning.discriminator"]);
+    let discriminator =
+      Number.isInteger(storedDisc) && storedDisc >= 0 && storedDisc <= 4095 && !usedDiscriminators.has(storedDisc)
+        ? storedDisc
+        : nextDiscriminator;
+    while (usedDiscriminators.has(discriminator)) discriminator = (discriminator + 1) % 4096;
+    usedDiscriminators.add(discriminator);
+    nextDiscriminator = (discriminator + 1) % 4096;
+
+    const endpointId = normalizeEndpointId(exportId);
+    const active = exportedSet.has(exportId);
+
+    plans.push({
+      endpointId,
+      storeId,
+      name: pinnedName,
+      port,
+      discriminator,
+      active,
+      transaction: active ? "active" : "inactive",
+      previous: {
+        storeId,
+        endpointId,
+        uniqueId,
+        serialNumber,
+        nodeLabel,
+        fabrics,
+      },
+    });
+  }
+
+  if (writeManifest) {
+    const tempPath = manifestPath + ".pending";
+    const fd = await open(tempPath, "w", 0o600);
+    try {
+      await fd.writeFile(JSON.stringify({ version: 1, plans }, null, 2));
+      await fd.sync();
+    } finally {
+      await fd.close();
+    }
+    await rename(tempPath, manifestPath);
+    const dirFd = await open(realRoot, "r");
+    try {
+      await dirFd.sync();
+    } finally {
+      await dirFd.close();
+    }
+  }
+
+  return {
+    status: "migrated",
+    manifestPath,
+    plans,
+    summary: {
+      total: plans.length,
+      active: plans.filter((p) => p.active).length,
+      inactive: plans.filter((p) => !p.active).length,
+      totalFabrics: plans.reduce((n, p) => n + p.previous.fabrics.length, 0),
+    },
+  };
+}

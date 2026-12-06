@@ -41,7 +41,7 @@ COPY --from=builder /app/package.json /app/package-lock.json ./
 COPY --from=builder /app/vendor ./vendor
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
-COPY verify-native-image.mjs native-entry-guard.mjs native-launch.mjs native-services.mjs native-mcp-service.mjs native-network.mjs platform-runtime.mjs native-lease.mjs runtime-api.mjs runtime-diagnostics.mjs ./
+COPY verify-native-image.mjs native-entry-guard.mjs native-launch.mjs native-services.mjs native-mcp-service.mjs native-network.mjs storage-migration-preflight.mjs platform-runtime.mjs native-lease.mjs runtime-api.mjs runtime-diagnostics.mjs ./
 COPY mcp/server.mjs mcp/reader.mjs mcp/tools.mjs mcp/http-gateway.mjs mcp/http-server.mjs ./mcp/
 COPY scripts/verify-runtime.mjs ./scripts/verify-runtime.mjs
 RUN node verify-native-image.mjs && node scripts/verify-runtime.mjs

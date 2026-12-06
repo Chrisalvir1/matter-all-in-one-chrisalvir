@@ -241,3 +241,18 @@ PayPal oficial en ajustes y README. QR local generado con el qrcode de desarroll
      - `linux/arm64` (`miao-native:rc-final-arm64`): `sha256:975529b6aaeff09bbe2db47449579bdc244072b945e8a0a57dc9e4594e4640fe` (`592,734,625` bytes).
      - `linux/amd64` (`miao-native:rc-final-amd64`): `sha256:72099591230ce74d11db0afd36aada5a3fe56d94c1adccd980465ac71db59284` (`154,373,566` bytes comprimidos).
    - PR #45 permanece en borrador, bloqueo de producción `exit 78` activo, sin merge/tag/release ni despliegue. Validación física autorizada en Raspberry Pi 5 / Apple Casa pendiente del propietario.
+
+## Preparación v2.4.0 — Etapa A (2026-12-06)
+
+1. **Bump de versión y documentación preparada para `v2.4.0` (sin publicar):**
+   - `config.yaml`, `package.json`, `package-lock.json`, `runtime-package.json`, `runtime-package-lock.json`, `CHANGELOG.md`, `README.md`, `docs/RELEASE_NOTES_2.4.0.md`, `MIGRATION_ROLLBACK.md`, `CONTROLLED_PHYSICAL_VALIDATION.md` y `MCP_CLIENT_COMPATIBILITY.md`.
+   - Conservados íntegramente Apache 2.0, PayPal oficial (`AUYWXZAGZ9GY8`), arquitectura autónoma, exclusividad Matter/HAP, perfiles Apple Casa y bloqueo de producción (`exit 78`).
+2. **Preflight transaccional no destructivo de `/data` (`storage-migration-preflight.mjs`):**
+   - Inspección en solo lectura de `/data/node-identities.json`, `/data/exported-devices.json` y `/data/.matterbridge/matterstorage/<storeId>/`, generando atómicamente `/data/native-topology.json` solo si no existe (sin mutar identidades históricas ni fabrics) y fallando cerrado ante identidad faltante, symlink o duplicada.
+   - Integrado en `native-launch.mjs` (solo `mode === "home-assistant"`), `tools/assemble-candidate.mjs` y `Dockerfile.native`.
+3. **Verificación host y Docker multi-arquitectura `v2.4.0`:**
+   - Host: `npm run format && npm run typecheck && npm run build && npx vitest run` (**79/79 archivos, 667/667 pruebas**) + `node --test` nativos (**21/21** host/preflight/MCP/network/API + **3/3** `mcp/` + **3/3** `native-services.test.mjs` + **3/3** `ha-os-contract.test.mjs`; `native-lease.test.mjs` requiere Linux `flock` y se valida en CI).
+   - Contenedores verificados (`exit 78` + `verify-native-image.mjs` + `verify-runtime.mjs` + carga `storage-migration-preflight.mjs`):
+     - `linux/arm64` (`miao-native:v2.4.0-rc-arm64`): `sha256:c8b3deddba4456cb8073c05f8d22fe5098a44f255f71528618816615904c813c` (`592,744,483` bytes).
+     - `linux/amd64` (`miao-native:v2.4.0-rc-amd64`): `sha256:7b925266a16b54dd9adfa732ed048729bf905e4c1bbee634c2b0f5c28087a746` (`154,374,715` bytes comprimidos).
+   - PR #45 sigue en borrador con bloqueo `exit 78` activo; sin merge, tag, release ni cambios en producción.

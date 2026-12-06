@@ -1,3 +1,15 @@
+## [2.4.0] - 2026-12-05 — MIAO v2.4.0 — Native Engine (Preparado)
+
+- **Nuevo motor autónomo basado directamente en Matter.js (`0.18.1`):** elimina la dependencia del motor Matterbridge externo, conservando la arquitectura autónoma con Home Assistant como única fuente de inventario y control.
+- **Mejoras aplicables Matterbridge 3.11.6 y conformidad CHIP interna:** `ExecuteIfOff` en `LevelControl` y `ColorControl`, `OnOff.onWithTimedOff`/`offWithEffect`, `Thermostat` y `ClosureEntity`, junto con validación de `Descriptor.deviceTypeList` y clusters obligatorios (la validación interna no sustituye la certificación oficial de CSA).
+- **Perfiles Matter y HAP actualizados + Apple Casa iOS 27:** reconocimiento automático mediante `recommendProtocolAndProfile()`, personalización manual (`deviceOverrides`) y exportación exclusiva estricta Matter o HomeKit HAP por accesorio.
+- **Multi-Admin sobre el mismo accesorio Matter:** ventana Enhanced Commissioning sin duplicar nodos Matter ni HAP, conservando fabrics tras reinicios.
+- **Estabilidad de red IPv4 y link-local:** fallback automático a IPv4 cuando IPv6 link-local no es bindable (`canBindIpv6LinkLocal`, `canBindIpv4`, `ensureNodeNetworkBindable`) sin exigir IPv6 global ni DHCPv6.
+- **Mejoras multimedia HAP / HKSV3 / HEVC / WebRTC / Talk:** passthrough H.264/HEVC (`hvc1`), HKSV3 con prebuffer/fMP4, talkback bidireccional (`TuyaHapTalkback`, `libfdk_aac`, Opus 48k / AAC-ELD 24k) y limpieza determinística de sesiones WebRTC (`Werift 0.29.3`).
+- **API v1, MCP y consola administrativa:** MCP Streamable HTTP (`127.0.0.1:8290/mcp`) y stdio (`/app/mcp/server.mjs`) opt-in unificados con `McpAdminManager` (hashes SHA-256 en `/data/mcp-credentials.json`, renovación, caducidad, permisos granulares, revocación persistente, sondeo real del listener, autorizaciones de un solo uso y auditoría en `/data/mcp-audit.json`).
+- **Conservación de configuraciones e identidades mediante migración:** preserva `/data/.matterbridge/matterstorage`, `node-identities.json`, `exported-devices.json`, `device-overrides.json`, `homekit-cameras.json`, `homekit-accessories.json`, `hap-persist/` y `ha-identity-bindings.json`.
+- **Licencia Apache 2.0 y apoyo voluntario:** todas las funciones permanecen gratuitas; donación voluntaria oficial vía PayPal (`https://www.paypal.com/donate/?hosted_button_id=AUYWXZAGZ9GY8`).
+
 ## [2.3.35] - 2026-12-03
 
 - **Tuya WebRTC Speaker (`protocol 312`) + tramas PCMU de `240` bytes (`30 ms`):** adaptado de `go2rtc/pkg/tuya` (`tuya-webrtc-session.ts`, `tuya-hap-talkback.ts`, `camera-speaker-tts.ts`). Envía `{ protocol: 312, type: "speaker", cmdValue: 1 }` al conectar WebRTC (`cmdValue: 0` al cerrar), fuerza tramas exactas de `240` muestras (`30 ms`, `-af asetnsamples=n=240:p=0`, `pkt_size=252`) con `Marker=1` para evitar el retardo de 4 s en cámaras Tuya, amplía el tono de prueba a `3500 ms` por defecto y añade telemetría `speaker-ack` e `inboundAudio`/`inboundVideo`.
