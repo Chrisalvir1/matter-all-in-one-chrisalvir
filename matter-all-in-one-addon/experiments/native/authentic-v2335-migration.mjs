@@ -50,7 +50,11 @@ function cleanup() {
     spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
   }
   spawnSync("docker", ["network", "rm", netName], { stdio: "ignore" });
-  rmSync(lab, { recursive: true, force: true });
+  try {
+    rmSync(lab, { recursive: true, force: true });
+  } catch {
+    spawnSync("sudo", ["rm", "-rf", lab], { stdio: "ignore" });
+  }
 }
 
 try {
