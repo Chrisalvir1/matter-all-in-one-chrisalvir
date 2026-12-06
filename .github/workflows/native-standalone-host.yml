@@ -271,3 +271,15 @@ jobs:
               node /app/supervisor-e2e-integration.mjs
               node /app/hap-hksv-talk-e2e.mjs
             '
+      - name: Authentic v2.3.35 to MAIOC v2.4.0 migration and rollback (ARM64 and AMD64)
+        working-directory: matter-all-in-one-addon
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-fund --no-audit
+          git fetch --depth 1 --no-tags origin tag v2.3.35
+          V2335_LAB="$(mktemp -d /tmp/v2335-ctx-XXXXXX)"
+          trap 'rm -rf "$V2335_LAB"' EXIT
+          git archive refs/tags/v2.3.35 matter-all-in-one-addon | tar -xC "$V2335_LAB"
+          docker build -t maio-v2335-authentic:test "$V2335_LAB/matter-all-in-one-addon"
+          MAIOC_V2335_IMAGE=maio-v2335-authentic:test MAIOC_V240_IMAGE=miao-native:ci node experiments/native/authentic-v2335-migration.mjs
+          node --test experiments/native/storage-migration-preflight.test.mjs experiments/native/v2335-migration-e2e.test.mjs

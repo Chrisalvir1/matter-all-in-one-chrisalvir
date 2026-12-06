@@ -10,8 +10,8 @@
 - **Rama / PR:** `experiment/miao-native-host-runtime` (PR #45 en borrador)
 - **Candidato RC previo auditado (`068d553`):** `48/48` jobs CI aprobados entre push (`47593252395` `22/22`, `47593252440` `2/2`) y PR (`47593255950` `2/2`, `47593255938` `22/22`), `667/667` pruebas Vitest (`79/79` archivos) y `22/22` pruebas nativas.
 - **Digests `v2.4.0` verificados (MAIOC v2.4.0 — Etapa A final):**
-  - `linux/arm64`: `sha256:ef05a891283d22132cb77b7115c8eafe7858ba76a14e12b52bd89896c2a5eadf` (`592,768,288` bytes)
-  - `linux/amd64`: `sha256:28897cabc5a6852e7ae3c2411fe835e615ecb80dc30b99d2f9f8995ea5709eb3` (`154,378,012` bytes comprimidos)
+  - `linux/arm64`: `sha256:4d1b380a09b97391c510e1cc35b328dbcde2ae117d0b58ee7c64272c0cf0e5c6` (`592,768,319` bytes)
+  - `linux/amd64`: `sha256:a56e6d6da704b2d398caf3d284bfb05e95fa1489b7b78698e135dca769f91bc1` (`154,378,036` bytes comprimidos)
 - **Digests de referencia previos (`068d553`):**
   - `linux/arm64`: `sha256:975529b6aaeff09bbe2db47449579bdc244072b945e8a0a57dc9e4594e4640fe` (`592,734,625` bytes)
   - `linux/amd64`: `sha256:72099591230ce74d11db0afd36aada5a3fe56d94c1adccd980465ac71db59284` (`154,373,566` bytes comprimidos)

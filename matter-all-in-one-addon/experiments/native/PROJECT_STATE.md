@@ -274,5 +274,9 @@ PayPal oficial en ajustes y README. QR local generado con el qrcode de desarroll
    - Host: `npm run format && npm run typecheck && npm run build && npx vitest run` (**79/79 archivos, 667/667 pruebas**) + `node --test` nativos (**30/30** + **3/3** `mcp/`).
    - Contenedor `linux/arm64`: **5/5** (`storage-migration-preflight.test.mjs` + `v2335-migration-e2e.test.mjs`) + `exit 78`.
    - Digests finales MAIOC `v2.4.0` (Etapa A):
-     - `linux/arm64`: `sha256:ef05a891283d22132cb77b7115c8eafe7858ba76a14e12b52bd89896c2a5eadf` (`592,768,288` bytes)
-     - `linux/amd64`: `sha256:28897cabc5a6852e7ae3c2411fe835e615ecb80dc30b99d2f9f8995ea5709eb3` (`154,378,012` bytes comprimidos)
+     - `linux/arm64`: `sha256:4d1b380a09b97391c510e1cc35b328dbcde2ae117d0b58ee7c64272c0cf0e5c6` (`592,768,319` bytes)
+     - `linux/amd64`: `sha256:a56e6d6da704b2d398caf3d284bfb05e95fa1489b7b78698e135dca769f91bc1` (`154,378,036` bytes comprimidos)
+6. **Migración completa desde versión estable auténtica `v2.3.35` (`1b4e0701682ea63ce9821d6bfe39f9502ced9977`):**
+   - `experiments/native/authentic-v2335-migration.mjs` (+ `authentic-ha-sim.mjs`, `authentic-controller.mjs`) ejecuta el contenedor auténtico `v2.3.35` (Matterbridge 3.11.5 + `run.sh`) contra HA simulado, registra dispositivos reales (`light.sala`, compuesto `dev_compuesto`, inactivo `switch.inactivo` y HAP `switch.hap_solo`), comisiona con dos controladores reales (`ctrl1` + `ctrl2` Multi-Admin), detiene `v2.3.35`, arranca `native-launch.mjs` completo de `MAIOC v2.4.0` sin `native-plans.json`, reconecta ambos controladores sin re-emparejar, lee `Matter 1.6.1 MAIOC v2.4.0` (`SoftwareVersion: 10204000`) directamente desde el controlador Matter, ejecuta comandos bidireccionales y realiza rollback auténtico a `v2.3.35`.
+   - Hallazgo real corregido en `storage-migration-preflight.mjs`: filtrado de claves de modo (`mode:<deviceId>`) emitidas por `v2.3.35` en `node-identities.json`.
+   - Conservado `v2335-migration-e2e.test.mjs` como prueba adicional de bajo nivel; integrada la prueba auténtica en CI ARM64 y AMD64 (`.github/workflows/native-standalone-host.yml`). Limitación documentada: la retención de clips HKSV en iCloud requiere validación física en Apple Home Hub (sin hardware Apple/RTSP en CI).

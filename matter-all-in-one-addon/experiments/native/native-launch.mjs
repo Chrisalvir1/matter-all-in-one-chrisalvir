@@ -86,7 +86,8 @@ async function main() {
         plans = [];
         needsPreflight =
           mode === "home-assistant" &&
-          process.env.MIAO_HA_OS_CONTRACT_TEST !== "1";
+          (process.env.MIAO_HA_OS_CONTRACT_TEST !== "1" ||
+            process.env.MAIOC_MIGRATION_PREFLIGHT_TEST === "1");
       }
     }
     config = {

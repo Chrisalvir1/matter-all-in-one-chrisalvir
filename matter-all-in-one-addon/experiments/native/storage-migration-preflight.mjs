@@ -87,7 +87,8 @@ export async function prepareStorageMigrationPreflight({
     ([exportId, name]) =>
       typeof exportId === "string" &&
       typeof name === "string" &&
-      !exportId.startsWith("camera."),
+      !exportId.startsWith("camera.") &&
+      !exportId.startsWith("mode:"),
   );
 
   if (entries.length === 0) {
