@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { api } from "../api/client";
 import { copyToClipboard } from "../utils/clipboard";
-import { StatusResponse } from "../types";
+import { DevelopmentSupport } from "./DevelopmentSupport";
+import { StatusResponse, McpStateResponse } from "../types";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -20,9 +21,11 @@ interface SettingsModalProps {
 
 function getLogSeverity(line: string): "error" | "warn" | "info" | "default" {
   const lower = line.toLowerCase();
-  if (/\b(error|failed|failure|exception|unable|crash|fatal)\b/.test(lower)) return "error";
+  if (/\b(error|failed|failure|exception|unable|crash|fatal)\b/.test(lower))
+    return "error";
   if (/\b(warn|warning|timeout|retry|deprecated)\b/.test(lower)) return "warn";
-  if (/\b(info|notice|debug|connected|registered|online)\b/.test(lower)) return "info";
+  if (/\b(info|notice|debug|connected|registered|online)\b/.test(lower))
+    return "info";
   return "default";
 }
 
@@ -35,21 +38,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onRefresh,
   onRestart,
 }) => {
-  const [mqttHost, setMqttHost] = useState("");
-  const [mqttPort, setMqttPort] = useState(1883);
-  const [mqttUser, setMqttUser] = useState("");
-  const [mqttPass, setMqttPass] = useState("");
-  const [hasMqttPassword, setHasMqttPassword] = useState(false);
-  const [clearMqttPassword, setClearMqttPassword] = useState(false);
-  const [isSavingMqtt, setIsSavingMqtt] = useState(false);
-
   const [systemLogs, setSystemLogs] = useState<string[]>([]);
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
-  const [logFilter, setLogFilter] = useState<"all" | "error" | "warn" | "info">("all");
+  const [logFilter, setLogFilter] = useState<"all" | "error" | "warn" | "info">(
+    "all",
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
+  const [mcpState, setMcpState] = useState<McpStateResponse | null>(null);
+  const [mcpLoading, setMcpLoading] = useState(false);
+  const [newCredId, setNewCredId] = useState("");
+  const [newCredDays, setNewCredDays] = useState(30);
+  const [newCredTools, setNewCredTools] = useState<string[]>([
+    "miao_runtime_status",
+    "miao_diagnostics",
+    "miao_health",
+    "miao_logs_recent",
+    "miao_devices_diagnostics",
+    "miao_multi_admin_status",
+    "miao_troubleshoot",
+    "miao_repairs_audit",
+  ]);
+  const [revealedToken, setRevealedToken] = useState<{ id: string; token: string } | null>(null);
+  const [mcpTestResult, setMcpTestResult] = useState<string | null>(null);
+  const [manualRepairAction, setManualRepairAction] = useState("state_refresh");
 
   const logsContainerRef = useRef<HTMLDivElement>(null);
+
+  const loadMcpState = async () => {
+    setMcpLoading(true);
+    try {
+      const data = await api.getMcpState();
+      setMcpState(data);
+    } catch {
+      // Best effort: some unit mocks may not mount MCP admin state yet
+    } finally {
+      setMcpLoading(false);
+    }
+  };
 
   const handleLoadLogs = async () => {
     setIsLoadingLogs(true);
@@ -66,23 +92,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
-    // Fetch existing MQTT config
-    api
-      .getMqttConfig()
-      .then((cfg) => {
-        if (cfg) {
-          setMqttHost(cfg.host || "");
-          setMqttPort(cfg.port || 1883);
-          setMqttUser(cfg.username || cfg.user || "");
-          setHasMqttPassword(Boolean(cfg.hasPassword));
-          setMqttPass("");
-          setClearMqttPassword(false);
-        }
-      })
-      .catch(() => {});
-
-    // Automatically load logs when modal opens
+    // Automatically load logs & MCP admin state when modal opens
     handleLoadLogs();
+    void loadMcpState();
   }, [isOpen]);
 
   // Calculate counts for filters
@@ -115,42 +127,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // Auto-scroll when logs change if autoScroll is active
   useEffect(() => {
     if (autoScroll && logsContainerRef.current) {
-      logsContainerRef.current.scrollTop = logsContainerRef.current.scrollHeight;
+      logsContainerRef.current.scrollTop =
+        logsContainerRef.current.scrollHeight;
     }
   }, [filteredLogs, autoScroll]);
 
   if (!isOpen) return null;
 
-  const handleSaveMqtt = async () => {
-    setIsSavingMqtt(true);
-    try {
-      await api.saveMqttConfig({
-        host: mqttHost,
-        port: Number(mqttPort),
-        user: mqttUser,
-        username: mqttUser,
-        password: mqttPass,
-        clearPassword: clearMqttPassword,
-      });
-      if (clearMqttPassword) {
-        setHasMqttPassword(false);
-        setClearMqttPassword(false);
-      } else if (mqttPass) {
-        setHasMqttPassword(true);
-        setMqttPass("");
-      }
-      showToast("✓ Configuración MQTT guardada");
-      if (onRefresh) onRefresh();
-    } catch (err: any) {
-      showToast(err.message || "Error al guardar MQTT", true);
-    } finally {
-      setIsSavingMqtt(false);
-    }
-  };
-
   const handleFactoryReset = async () => {
     const ok = confirm(
-      "¿Restablecer todos los accesorios Matter de este add-on? Se borrarán sus vínculos con los controladores y tendrás que volver a emparejarlos."
+      "¿Restablecer todos los accesorios Matter de este add-on? Se borrarán sus vínculos con los controladores y tendrás que volver a emparejarlos.",
     );
     if (!ok) return;
     try {
@@ -181,7 +167,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleClearLogs = async () => {
-    if (!confirm("¿Deseas vaciar el historial de registros del Add-on?")) return;
+    if (!confirm("¿Deseas vaciar el historial de registros del Add-on?"))
+      return;
     try {
       await api.clearLogs();
       setSystemLogs([]);
@@ -216,7 +203,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span className="settings-sparkle">⚙️</span>
             <div>
               <div className="settings-header-badge-row">
-                <span className="settings-badge-eyebrow">MANTENIMIENTO & SISTEMA</span>
+                <span className="settings-badge-eyebrow">
+                  MANTENIMIENTO & SISTEMA
+                </span>
                 <span className="settings-ha-status-pill">
                   {status?.haStatus === "conectado" ? (
                     <span className="pill-healthy">✓ HA Conectado</span>
@@ -224,7 +213,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span className="pill-warning">⚠️ HA Desconectado</span>
                   )}
                 </span>
-                <span className="settings-version-pill">v{status?.version || "1.5.76"}</span>
+                <span className="settings-version-pill">
+                  v{status?.version || "1.5.76"}
+                </span>
               </div>
               <h2 id="settings-title">Ajustes del Servicio & Registros</h2>
             </div>
@@ -233,7 +224,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Dual-column horizontal layout */}
         <div className="settings-grid-layout">
-          {/* Left Column: Telemetry, MQTT, Operations & Danger Zone */}
+          {/* Service telemetry and operations */}
           <div className="settings-left-col">
             {/* Card 1: System Telemetry */}
             <div className="settings-card-glass">
@@ -243,7 +234,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="settings-telemetry-grid">
                 <div className="telemetry-item">
                   <span className="telemetry-label">Servicio Bridge</span>
-                  <strong className="telemetry-value" title={status?.bridgeName}>
+                  <strong
+                    className="telemetry-value"
+                    title={status?.bridgeName}
+                  >
                     {status?.bridgeName || "Matter All-in-One"}
                   </strong>
                 </div>
@@ -276,7 +270,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span>📡</span> Inventario MQTT (Home Assistant)
               </div>
               <p className="settings-card-desc">
-                El add-on utiliza exclusivamente las entidades MQTT ya descubiertas y registradas en Home Assistant. No requiere configurar credenciales directas de broker ni conexiones externas de Camera.UI o Scrypted.
+                Las entidades MQTT se descubren y configuran en Home Assistant y
+                aparecen en este inventario con sus controles habituales.
               </p>
             </div>
 
@@ -308,8 +303,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <div className="operations-row">
                 <div>
-                  <strong className="text-red">Restablecimiento de fábrica</strong>
-                  <p>Elimina toda la configuración y obligará a volver a emparejar.</p>
+                  <strong className="text-red">
+                    Restablecimiento de fábrica
+                  </strong>
+                  <p>
+                    Elimina toda la configuración y obligará a volver a
+                    emparejar.
+                  </p>
                 </div>
                 <button
                   className="button button-danger"
@@ -332,7 +332,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span className="terminal-dot red" />
                   <span className="terminal-dot yellow" />
                   <span className="terminal-dot green" />
-                  <span className="terminal-title-text">REGISTROS DEL SISTEMA (CONSOLE LOGS)</span>
+                  <span className="terminal-title-text">
+                    REGISTROS DEL SISTEMA (CONSOLE LOGS)
+                  </span>
                 </div>
 
                 <div className="terminal-header-actions">
@@ -360,7 +362,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className={`terminal-action-btn ${autoScroll ? "active" : ""}`}
                     type="button"
                     onClick={() => setAutoScroll(!autoScroll)}
-                    title={autoScroll ? "Auto-scroll activado" : "Auto-scroll pausado"}
+                    title={
+                      autoScroll
+                        ? "Auto-scroll activado"
+                        : "Auto-scroll pausado"
+                    }
                   >
                     {autoScroll ? "⬇ Auto-scroll" : "⏸ Pausado"}
                   </button>
@@ -417,18 +423,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className={`filter-tab-pill pill-warn ${logFilter === "warn" ? "active" : ""}`}
                   onClick={() => setLogFilter("warn")}
                 >
-                  ⚠️ Advertencias <span className="pill-count">{counts.warns}</span>
+                  ⚠️ Advertencias{" "}
+                  <span className="pill-count">{counts.warns}</span>
                 </button>
                 <button
                   type="button"
                   className={`filter-tab-pill pill-info ${logFilter === "info" ? "active" : ""}`}
                   onClick={() => setLogFilter("info")}
                 >
-                  ℹ️ Info / Eventos <span className="pill-count">{counts.infos}</span>
+                  ℹ️ Info / Eventos{" "}
+                  <span className="pill-count">{counts.infos}</span>
                 </button>
 
                 <span className="terminal-status-counter">
-                  Mostrando: <strong>{filteredLogs.length}</strong> de {systemLogs.length}
+                  Mostrando: <strong>{filteredLogs.length}</strong> de{" "}
+                  {systemLogs.length}
                 </span>
               </div>
 
@@ -465,7 +474,352 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           </div>
+
+          <div
+            className="settings-card"
+            id="mcp-admin-console"
+            style={{
+              marginTop: "14px",
+              padding: "14px",
+              borderRadius: "10px",
+              border: "1px solid var(--border)",
+              background: "rgba(255,255,255,0.02)",
+              gridColumn: "1 / -1",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "14px" }}>
+                  🤖 API, MCP e Inteligencia Artificial — Consola Administrativa
+                </h3>
+                <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--muted)" }}>
+                  Gestión persistente de credenciales MCP (generación, rotación, caducidad, permisos y revocación), pruebas de conexión, aprobación independiente de reparaciones y auditoría.
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={mcpLoading}
+                  onClick={async () => {
+                    try {
+                      const test = await api.testMcpConnection();
+                      const mcpPart = test.mcpEnabled
+                        ? ` · Listener MCP ${test.mcpListenerReachable ? `OK (HTTP ${test.mcpListenerStatus})` : `ERROR (${test.mcpListenerError})`}`
+                        : " · MCP HTTP deshabilitado";
+                      setMcpTestResult(
+                        `Conexión OK${mcpPart} · HA ${test.haConnected ? "conectado" : "desconectado"} · ${test.activeCredentials} credencial(es) activa(s) · ${test.deviceDiagnosticsCount} dispositivo(s)`,
+                      );
+                      showToast("✓ Prueba de conexión API/MCP completada");
+                      await loadMcpState();
+                    } catch (err: any) {
+                      showToast(err.message || "Error al probar conexión MCP", true);
+                    }
+                  }}
+                >
+                  🔌 Probar conexión
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={mcpLoading}
+                  onClick={() => void loadMcpState()}
+                >
+                  ↻ Actualizar MCP
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: "grid", gap: "6px", fontSize: "12px", marginBottom: 12 }}>
+              <div>
+                <strong>API interna (Ingress/Loopback):</strong>{" "}
+                <code>{mcpState?.apiEndpoint || "http://127.0.0.1:8285/api/v1/diagnostics"}</code>
+              </div>
+              <div>
+                <strong>MCP Streamable HTTP:</strong>{" "}
+                <code>{mcpState?.mcpHttpEndpoint || "http://127.0.0.1:8290/mcp"}</code>{" "}
+                · <strong>stdio:</strong> <code>{mcpState?.stdioCommand || "node /app/mcp/server.mjs"}</code>
+              </div>
+              <div>
+                <strong>Multi-Admin / Emparejamientos activos:</strong>{" "}
+                {stats ? `${stats.pairedTotal} emparejado(s) de ${stats.exportedNodes} exportado(s)` : "Disponible en estado del motor"}
+              </div>
+              {mcpTestResult && (
+                <div style={{ padding: "6px 10px", borderRadius: 6, background: "rgba(16,185,129,0.12)", color: "#a7f3d0" }}>
+                  {mcpTestResult}
+                </div>
+              )}
+            </div>
+
+            {revealedToken && (
+              <div
+                id="mcp-revealed-token-banner"
+                style={{
+                  padding: "10px 12px",
+                  marginBottom: 12,
+                  borderRadius: 8,
+                  border: "1px solid rgba(245,158,11,0.45)",
+                  background: "rgba(245,158,11,0.1)",
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ fontWeight: 700, color: "#fde68a", marginBottom: 4 }}>
+                  Token generado para "{revealedToken.id}" (cópialo ahora, no volverá a mostrarse):
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <code style={{ wordBreak: "break-all" }}>{revealedToken.token}</code>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={async () => {
+                      await copyToClipboard(revealedToken.token);
+                      showToast("✓ Token MCP copiado");
+                    }}
+                  >
+                    📋 Copiar token
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => setRevealedToken(null)}
+                  >
+                    Ocultar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Create credential form */}
+            <div style={{ display: "grid", gap: 8, padding: 10, borderRadius: 8, border: "1px solid var(--border)", marginBottom: 12 }}>
+              <div style={{ fontWeight: 600, fontSize: 12 }}>Generar nueva credencial MCP</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <input
+                  type="text"
+                  aria-label="ID de credencial MCP"
+                  placeholder="ej. claude-casa o grok-diag"
+                  value={newCredId}
+                  onChange={(e) => setNewCredId(e.target.value)}
+                  style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "rgba(0,0,0,0.2)", color: "var(--text)", fontSize: 12 }}
+                />
+                <select
+                  aria-label="Vigencia MCP"
+                  value={newCredDays}
+                  onChange={(e) => setNewCredDays(Number(e.target.value))}
+                  style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "#0b1528", color: "var(--text)", fontSize: 12 }}
+                >
+                  <option value={7}>7 días</option>
+                  <option value={30}>30 días</option>
+                  <option value={90}>90 días</option>
+                  <option value={365}>365 días</option>
+                </select>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={!newCredId.trim() || newCredTools.length === 0 || mcpLoading}
+                  onClick={async () => {
+                    try {
+                      const res = await api.createMcpCredential({
+                        id: newCredId.trim(),
+                        tools: newCredTools,
+                        expiresInDays: newCredDays,
+                      });
+                      setRevealedToken({ id: res.credential.id, token: res.token });
+                      setNewCredId("");
+                      showToast(`✓ Credencial '${res.credential.id}' creada`);
+                      await loadMcpState();
+                    } catch (err: any) {
+                      showToast(err.message || "No se pudo crear credencial", true);
+                    }
+                  }}
+                >
+                  ➕ Generar credencial
+                </button>
+              </div>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 11 }}>
+                {(mcpState?.availableTools ?? [
+                  "miao_runtime_status",
+                  "miao_diagnostics",
+                  "miao_health",
+                  "miao_logs_recent",
+                  "miao_devices_diagnostics",
+                  "miao_multi_admin_status",
+                  "miao_troubleshoot",
+                  "miao_repairs_audit",
+                  "miao_apply_repair",
+                ]).map((tool) => {
+                  const checked = newCredTools.includes(tool);
+                  return (
+                    <label key={tool} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          setNewCredTools((prev) =>
+                            checked ? prev.filter((t) => t !== tool) : [...prev, tool],
+                          );
+                        }}
+                      />
+                      <code>{tool}</code>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Active/revoked credentials list */}
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
+                Credenciales registradas ({mcpState?.credentials.length ?? 0})
+              </div>
+              {(!mcpState?.credentials || mcpState.credentials.length === 0) ? (
+                <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                  No hay credenciales emitidas desde la consola administrativa todavía.
+                </div>
+              ) : (
+                <div style={{ display: "grid", gap: 6 }}>
+                  {mcpState.credentials.map((cred) => (
+                    <div
+                      key={cred.id}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: 8,
+                        padding: "8px 10px",
+                        borderRadius: 6,
+                        border: "1px solid var(--border)",
+                        fontSize: 11.5,
+                      }}
+                    >
+                      <div>
+                        <strong>{cred.id}</strong>{" "}
+                        <code>{cred.tokenPreview}</code> ·{" "}
+                        <span style={{ color: cred.status === "active" ? "#4ade80" : "#f87171" }}>
+                          {cred.status === "active" ? "Activa" : cred.status === "revoked" ? "Revocada" : "Caducada"}
+                        </span>{" "}
+                        · Caduca: {new Date(cred.expiresAt).toLocaleDateString()} · {cred.tools.length} herramienta(s)
+                      </div>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          onClick={async () => {
+                            try {
+                              const renewed = await api.renewMcpCredential(cred.id, { expiresInDays: 30 });
+                              setRevealedToken({ id: renewed.credential.id, token: renewed.token });
+                              showToast(`✓ Credencial '${cred.id}' rotada`);
+                              await loadMcpState();
+                            } catch (err: any) {
+                              showToast(err.message || "Error al renovar credencial", true);
+                            }
+                          }}
+                        >
+                          🔄 Renovar
+                        </button>
+                        {!cred.revoked && (
+                          <button
+                            type="button"
+                            className="button button-danger"
+                            onClick={async () => {
+                              try {
+                                await api.revokeMcpCredential(cred.id);
+                                showToast(`Credencial '${cred.id}' revocada`);
+                                await loadMcpState();
+                              } catch (err: any) {
+                                showToast(err.message || "Error al revocar credencial", true);
+                              }
+                            }}
+                          >
+                            Revocar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Safe Repairs Authorization & Audit */}
+            <div style={{ display: "grid", gap: 8, padding: 10, borderRadius: 8, border: "1px solid var(--border)", marginBottom: 12 }}>
+              <div style={{ fontWeight: 600, fontSize: 12 }}>
+                Reparaciones internas autorizadas (aprobación independiente de un solo uso)
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <select
+                  aria-label="Acción de reparación interna"
+                  value={manualRepairAction}
+                  onChange={(e) => setManualRepairAction(e.target.value)}
+                  style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "#0b1528", color: "var(--text)", fontSize: 12 }}
+                >
+                  {(mcpState?.allowedRepairActions ?? ["ha_reconnect", "state_refresh", "device_sync", "accessory_recover", "media_recover"]).map((act) => (
+                    <option key={act} value={act}>{act}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={async () => {
+                    try {
+                      const grant = await api.authorizeMcpRepair({ action: manualRepairAction });
+                      await api.applyMcpRepair({ action: grant.action, targetEntityId: grant.targetEntityId, approvalToken: grant.approvalToken });
+                      showToast(`✓ Reparación ${grant.action} autorizada y ejecutada`);
+                      await loadMcpState();
+                      onRefresh?.();
+                    } catch (err: any) {
+                      showToast(err.message || "Error ejecutando reparación", true);
+                    }
+                  }}
+                >
+                  ✅ Autorizar y ejecutar
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={async () => {
+                    try {
+                      await api.rejectMcpRepair({ action: manualRepairAction, reason: "Rechazada desde UI administrativa" });
+                      showToast(`Reparación ${manualRepairAction} rechazada`);
+                      await loadMcpState();
+                    } catch (err: any) {
+                      showToast(err.message || "Error registrando rechazo", true);
+                    }
+                  }}
+                >
+                  ✖ Rechazar propuesta
+                </button>
+              </div>
+              {mcpState?.proposedRepairs && mcpState.proposedRepairs.length > 0 && (
+                <div style={{ fontSize: 11.5, color: "#fde68a" }}>
+                  Sugerencias activas:{" "}
+                  {mcpState.proposedRepairs.map((p) => `${p.action} (${p.reason})`).join(" · ")}
+                </div>
+              )}
+            </div>
+
+            {/* Persistent audit trail */}
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 4 }}>
+                Auditoría persistente ({mcpState?.audit.length ?? 0})
+              </div>
+              {mcpState?.audit && mcpState.audit.length > 0 ? (
+                <div style={{ maxHeight: 140, overflowY: "auto", fontSize: 11, display: "grid", gap: 4 }}>
+                  {mcpState.audit.slice(0, 20).map((entry) => (
+                    <div key={entry.id} style={{ padding: "4px 6px", borderRadius: 4, background: "rgba(255,255,255,0.03)" }}>
+                      <span style={{ color: entry.ok ? "#4ade80" : "#f87171" }}>{entry.ok ? "✓" : "✕"}</span>{" "}
+                      <code>{entry.type}</code> · {entry.detail}{" "}
+                      <span style={{ color: "var(--muted)" }}>({new Date(entry.ts).toLocaleString()})</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ fontSize: 11, color: "var(--muted)" }}>Sin eventos de auditoría todavía.</div>
+              )}
+            </div>
+          </div>
         </div>
+        <DevelopmentSupport />
       </section>
     </div>
   );

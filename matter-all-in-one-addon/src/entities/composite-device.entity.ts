@@ -11,7 +11,10 @@ import { sensorMeasurement } from "../utils/measurements.js";
  * Google Home) read the Descriptor cluster at commissioning time to discover
  * endpoint capabilities; clusters added after endpoint creation are not visible.
  */
-import { DeviceTypeDefinition, MatterbridgeEndpoint } from "matterbridge";
+import {
+  DeviceTypeDefinition,
+  MatterbridgeEndpoint,
+} from "@miao/native-endpoints";
 import {
   BooleanState,
   ColorControl,
@@ -22,16 +25,16 @@ import {
   TemperatureMeasurement,
   OnOff,
   DoorLock,
-} from "matterbridge/matter/clusters";
-import { ClusterId } from "matterbridge/matter/types";
+} from "@matter/types/clusters";
+import { ClusterId } from "@matter/types";
 import {
   MatterbridgeOnOffServer,
   MatterbridgeFanControlServer,
-} from "matterbridge/behaviors";
+} from "@miao/native-endpoints/behaviors";
 import {
   BasicInformationServer,
   BridgedDeviceBasicInformationServer,
-} from "matterbridge/matter/behaviors";
+} from "@matter/node/behaviors";
 import {
   safeSetAttribute,
   safeUpdateAttribute,

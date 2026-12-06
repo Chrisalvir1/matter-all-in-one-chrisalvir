@@ -16,8 +16,9 @@ test("Grok and Perplexity credential isolation, actual MCP HTTP client, legacy h
      try{
        await client.connect(new StreamableHTTPClientTransport(url,{requestInit:{headers:{Authorization:"Bearer "+token}}}));
        const {tools}=await client.listTools();
-       assert.deepEqual(tools.map(t=>t.name).sort(),["miao_diagnostics","miao_health","miao_runtime_status"]);
-       for(const tool of tools){assert.equal(tool.annotations.readOnlyHint,true);const result=await client.callTool({name:tool.name,arguments:{}});assert.ok(!result.isError);const d=JSON.parse(result.content[0].text);assert.equal((d.status??d).fabricCount,2);}
+       assert.deepEqual(tools.map(t=>t.name).sort(),["miao_devices_diagnostics","miao_diagnostics","miao_health","miao_logs_recent","miao_multi_admin_status","miao_repairs_audit","miao_runtime_status","miao_troubleshoot"]);
+       for(const tool of tools){assert.equal(tool.annotations.readOnlyHint,true);}
+       for(const name of ["miao_diagnostics","miao_health","miao_runtime_status"]){const result=await client.callTool({name,arguments:{}});assert.ok(!result.isError);const d=JSON.parse(result.content[0].text);assert.equal((d.status??d).fabricCount,2);}
      }finally{await client.close();}
    }
    const headers={Authorization:"Bearer "+grok,Accept:"application/json, text/event-stream","Content-Type":"application/json"};

@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { CameraRealEntity } from "./camera/ha-camera-types.js";
+import { handleHaCameraProbe } from "./camera/ha-camera-api.js";
 import { redactDiagnosticLine } from "./utils/diagnostic-redaction.js";
 import { CameraSourceResolver } from "./camera/camera-source-resolver.js";
 import { stageMatterReset } from "./utils/matter-reset-storage.js";
@@ -9,14 +12,24 @@ import { BrowserPreview } from "./camera/browser-preview.js";
 import "./utils/log-buffer.js";
 import { getLogs, clearLogs, getCameraLogs } from "./utils/log-buffer.js";
 import { NodeIdentityStore } from "./utils/node-identity.js";
+import {
+  reconcileHistoricalExports,
+  type HaIdentityBinding,
+} from "./utils/ha-identity-reconciliation.js";
 import { AtomicJsonStore } from "./utils/atomic-json-store.js";
+import {
+  ALL_MCP_TOOLS,
+  ALLOWED_REPAIR_ACTIONS,
+  McpAdminManager,
+  type RepairActionName,
+} from "./mcp-admin-manager.js";
 import {
   MatterbridgeDynamicPlatform,
   MatterbridgeEndpoint,
   PlatformConfig,
   PlatformMatterbridge,
-} from "matterbridge";
-import { AnsiLogger, CYAN, idn, nf, rs } from "matterbridge/logger";
+} from "@miao/native-endpoints";
+import { AnsiLogger, CYAN, idn, nf, rs } from "node-ansi-logger";
 import http from "http";
 import fs from "fs/promises";
 import fsSync from "fs";
@@ -72,21 +85,10 @@ import {
   getDefaultExportProfileId,
   getExportProfile,
   getExportProfiles,
+  recommendProtocolAndProfile,
 } from "./device-profiles.js";
-import { MqttClientManager } from "./mqtt/mqtt-client.js";
-import { MqttEntity } from "./mqtt/mqtt.entity.js";
-import { ScryptedStorage } from "./camera/scrypted/scrypted-storage.js";
-import { ScryptedCrypto } from "./camera/scrypted/scrypted-crypto.js";
-import { ScryptedClient } from "./camera/scrypted/scrypted-client.js";
-import { ScryptedReconnectManager } from "./camera/scrypted/scrypted-reconnect-manager.js";
-import { ScryptedHomeKitBridge } from "./camera/scrypted/scrypted-homekit-bridge.js";
-import { ScryptedMatterBridge } from "./camera/scrypted/scrypted-matter-bridge.js";
-import { ScryptedStreamValidator } from "./camera/scrypted/scrypted-stream-validator.js";
-import { CameraUiStorage } from "./camera/cameraui/cameraui-storage.js";
-import { CameraUiClient } from "./camera/cameraui/cameraui-client.js";
-import { CameraUiHomeKitBridge } from "./camera/cameraui/cameraui-homekit-bridge.js";
-import { resolveHaCameraEntityId } from "./camera/cameraui/ha-camera-entity.js";
-import type { CameraRealEntity } from "./camera/cameraui/cameraui-types.js";
+import type { MqttClientManager } from "./mqtt/mqtt-client.js";
+import type { MqttEntity } from "./mqtt/mqtt.entity.js";
 import { sanitizeUrlCredentials } from "./camera/homekit/ffmpeg-helper.js";
 import { CameraAiDetector } from "./camera/ai/camera-ai-detector.js";
 import {
@@ -97,7 +99,6 @@ import {
 } from "./hap/hap-generic-accessory.js";
 import { writeHapAccessoryRecords } from "./hap/hap-record-store.js";
 import { PtzZonesManager } from "./camera/ptz/ptz-zones-manager.js";
-import { PtzMqttPublisher } from "./camera/ptz/ptz-mqtt-publisher.js";
 import { isLegacyNumberedPtzDiscovery } from "./camera/ptz/ptz-legacy-discovery.js";
 import { MatterPtzExporter } from "./camera/ptz/matter-ptz-exporter.js";
 import {
@@ -204,9 +205,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   public deviceGroupingConfigs: CompositeDeviceConfig[] = [];
   public mqttManager?: MqttClientManager;
   public mqttEntities = new Map<string, MqttEntity>();
-  private readonly mqttActivations = new Map<string, Promise<void>>();
   public ptzManager: PtzZonesManager = PtzZonesManager.getInstance();
-  public ptzMqttPublisher: PtzMqttPublisher | null = null;
+  public ptzMqttPublisher: null = null;
+  public haIdentityBindings: HaIdentityBinding[] = [];
   private uiServer?: http.Server;
   /** Port the UI HTTP server will bind to. Override in tests with 0 to get an OS-assigned port. */
   protected _uiPort = 8285;
@@ -240,6 +241,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   /** Exported keys whose HA entities were absent at restore time (late integrations). */
   private readonly pendingRestore = new Set<string>();
   private readonly atomicJsonStore = new AtomicJsonStore();
+  public readonly mcpAdminManager = new McpAdminManager(
+    () => process.env.MIAO_MCP_STATE_DIR || "/data",
+  );
   /** Entity IDs already evaluated by refreshDiscoveryCatalog to prevent O(N) scans on every UI poll. */
   private inventoryReady = false;
   private readonly catalogedHaEntityIds = new Set<string>();
@@ -264,7 +268,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   private diagnosticSaveTimer?: NodeJS.Timeout;
   private matterConnectionMonitor?: NodeJS.Timeout;
   private haDisconnectGraceTimer?: NodeJS.Timeout;
+  private haReconnectSyncTimer?: NodeJS.Timeout;
+  private shuttingDown = false;
   /** Serialize destructive/transport operations for the same Matter node. */
+  private readonly accessoryOperationContext = new AsyncLocalStorage<
+    ReadonlyMap<string, { active: boolean }>
+  >();
+
   private readonly matterAccessoryOperations = new Map<
     string,
     Promise<unknown>
@@ -294,6 +304,115 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     } catch (err) {
       this.log.debug(`Failed to save homekit-cameras.json: ${err}`);
     }
+  }
+
+  public readonly controlToExportId = new Map<string, string>();
+
+  private validateHaIdentityBindings(list: unknown): {
+    ok: boolean;
+    status?: number;
+    error?: string;
+    bindings?: HaIdentityBinding[];
+  } {
+    if (!Array.isArray(list)) {
+      return {
+        ok: false,
+        status: 400,
+        error: "bindings must be an array.",
+      };
+    }
+    const seenExports = new Set<string>();
+    const seenEntities = new Set<string>();
+    const valid: HaIdentityBinding[] = [];
+    for (const b of list) {
+      if (
+        !b ||
+        typeof b.exportId !== "string" ||
+        b.exportId.length === 0 ||
+        typeof b.entityId !== "string" ||
+        b.entityId.length === 0 ||
+        typeof b.uniqueId !== "string" ||
+        b.uniqueId.length === 0 ||
+        typeof b.platform !== "string" ||
+        b.platform.length === 0 ||
+        typeof b.deviceId !== "string" ||
+        b.deviceId.length === 0
+      ) {
+        return {
+          ok: false,
+          status: 400,
+          error:
+            "Each binding requires non-empty exportId, entityId, uniqueId, platform, and deviceId.",
+        };
+      }
+      if (seenExports.has(b.exportId)) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Duplicate historical exportId ${b.exportId} in identity bindings.`,
+        };
+      }
+      if (seenEntities.has(b.entityId)) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Home Assistant entity ${b.entityId} is claimed by multiple historical accessories.`,
+        };
+      }
+      seenExports.add(b.exportId);
+      seenEntities.add(b.entityId);
+      valid.push(b);
+    }
+    return { ok: true, bindings: valid };
+  }
+
+  public async loadHaIdentityBindings(): Promise<void> {
+    try {
+      const raw = await fs.readFile("/data/ha-identity-bindings.json", "utf8");
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const exportCounts = new Map<string, number>();
+        const entityCounts = new Map<string, number>();
+        const structural = parsed.filter(
+          (b): b is HaIdentityBinding =>
+            Boolean(b) &&
+            typeof b.exportId === "string" &&
+            b.exportId.length > 0 &&
+            typeof b.entityId === "string" &&
+            b.entityId.length > 0 &&
+            typeof b.uniqueId === "string" &&
+            b.uniqueId.length > 0 &&
+            typeof b.platform === "string" &&
+            b.platform.length > 0 &&
+            typeof b.deviceId === "string" &&
+            b.deviceId.length > 0,
+        );
+        for (const b of structural) {
+          exportCounts.set(b.exportId, (exportCounts.get(b.exportId) ?? 0) + 1);
+          entityCounts.set(b.entityId, (entityCounts.get(b.entityId) ?? 0) + 1);
+        }
+        this.haIdentityBindings = structural.filter((b) => {
+          const isUnique =
+            exportCounts.get(b.exportId) === 1 &&
+            entityCounts.get(b.entityId) === 1;
+          if (!isUnique) {
+            this.log.error(
+              `Rejecting ambiguous identity binding ${b.exportId} -> ${b.entityId}`,
+            );
+          }
+          return isUnique;
+        });
+      }
+    } catch {
+      // No persisted identity bindings yet.
+    }
+  }
+
+  public async saveHaIdentityBindings(): Promise<void> {
+    await this.atomicJsonStore.write(
+      "/data/ha-identity-bindings.json",
+      this.haIdentityBindings,
+    );
   }
 
   public async loadHomeKitCameraRecords(): Promise<void> {
@@ -422,8 +541,47 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       const raw = await fs.readFile("/data/homekit-accessories.json", "utf8");
       const list = JSON.parse(raw);
       if (Array.isArray(list)) {
+        const seenPorts = new Map<number, string>();
+        const seenUsernames = new Map<string, string>();
+        const seenSetupIds = new Map<string, string>();
         for (const rec of list) {
           if (rec && rec.entityId && rec.hapProfile) {
+            if (this.hapAccessoryRecords.has(rec.entityId)) {
+              const msg = `Duplicate HAP record detected for ${rec.entityId}; preserving stored identity without deleting.`;
+              this.log.warn(msg);
+              this.recordEntityDiagnostic(rec.entityId, msg);
+              continue;
+            }
+            if (typeof rec.port === "number") {
+              const prevPortOwner = seenPorts.get(rec.port);
+              if (prevPortOwner && prevPortOwner !== rec.entityId) {
+                const msg = `Duplicate HAP port ${rec.port} detected between ${prevPortOwner} and ${rec.entityId}; preserving records.`;
+                this.log.warn(msg);
+                this.recordEntityDiagnostic(rec.entityId, msg);
+              } else {
+                seenPorts.set(rec.port, rec.entityId);
+              }
+            }
+            if (typeof rec.username === "string") {
+              const prevUserOwner = seenUsernames.get(rec.username);
+              if (prevUserOwner && prevUserOwner !== rec.entityId) {
+                const msg = `Duplicate HAP MAC/username ${rec.username} detected between ${prevUserOwner} and ${rec.entityId}; preserving records.`;
+                this.log.warn(msg);
+                this.recordEntityDiagnostic(rec.entityId, msg);
+              } else {
+                seenUsernames.set(rec.username, rec.entityId);
+              }
+            }
+            if (typeof rec.setupId === "string") {
+              const prevSetupOwner = seenSetupIds.get(rec.setupId);
+              if (prevSetupOwner && prevSetupOwner !== rec.entityId) {
+                const msg = `Duplicate HAP setupId ${rec.setupId} detected between ${prevSetupOwner} and ${rec.entityId}; preserving records.`;
+                this.log.warn(msg);
+                this.recordEntityDiagnostic(rec.entityId, msg);
+              } else {
+                seenSetupIds.set(rec.setupId, rec.entityId);
+              }
+            }
             this.hapAccessoryRecords.set(rec.entityId, rec);
           }
         }
@@ -522,21 +680,73 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
    * Activate and publish a HAP generic accessory.
    * Safe to call multiple times — if already published it returns immediately.
    */
+  private exportProtocolConflict(
+    entityId: string,
+    requested: "matter" | "hap",
+  ): string | undefined {
+    const exportId = this.controlToExportId?.get(entityId) ?? entityId;
+    const related = new Set([entityId, exportId]);
+    const deviceId = (this.ha as any)?.hassEntities?.get(entityId)?.device_id;
+    if (deviceId) {
+      for (const [siblingId, siblingMeta] of (
+        this.ha as any
+      )?.hassEntities?.entries?.() ?? []) {
+        if (siblingMeta?.device_id === deviceId) {
+          related.add(siblingId);
+          const mappedExport = this.controlToExportId?.get(siblingId);
+          if (mappedExport) related.add(mappedExport);
+        }
+      }
+    }
+    const composite = deviceId
+      ? this.getCompositeCandidate(entityId)
+      : undefined;
+    for (const member of composite?.members ?? []) related.add(member.entityId);
+    if (requested === "hap") {
+      const selected =
+        [...related].some(
+          (id) =>
+            this.matterbridgeDevices.has(id) ||
+            (!id.startsWith("camera.") && this.exportedDevices.has(id)),
+        ) ||
+        Boolean(
+          deviceId &&
+          this.exportedDevices.has(this.compositeStorageKey(deviceId)),
+        );
+      if (selected)
+        return "Matter export already exists. Protocol migration requires explicit authorization; the existing accessory is preserved.";
+    } else {
+      const selected = [...related].some(
+        (id) =>
+          this.hapAccessories.has(id) ||
+          this.hapAccessoryRecords.get(id)?.published ||
+          this.homekitCameraRecords.get(id)?.published,
+      );
+      if (selected)
+        return "HAP export already exists. Protocol migration requires explicit authorization; the existing accessory is preserved.";
+    }
+    return undefined;
+  }
+
   public async activateHapEntity(
     entityId: string,
     hapProfile: HapProfile,
   ): Promise<void> {
-    if (this.hapAccessories.has(entityId)) return;
-    const record = this.getOrCreateHapAccessoryRecord(entityId, hapProfile);
-    const acc = this.createHapGenericAccessory(entityId, record);
-    await acc.publish();
-    record.published = true;
-    record.lastUpdated = new Date().toISOString();
-    this.hapAccessories.set(entityId, acc);
-    await this.saveHapAccessoryRecords();
-    this.log.notice(
-      `Exported HAP generic accessory for ${idn}${entityId}${rs} as "${HAP_PROFILE_LABELS[hapProfile]}" (port ${record.port})`,
-    );
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      if (this.hapAccessories.has(entityId)) return;
+      const conflict = this.exportProtocolConflict(entityId, "hap");
+      if (conflict) throw new Error(conflict);
+      const record = this.getOrCreateHapAccessoryRecord(entityId, hapProfile);
+      const acc = this.createHapGenericAccessory(entityId, record);
+      await acc.publish();
+      record.published = true;
+      record.lastUpdated = new Date().toISOString();
+      this.hapAccessories.set(entityId, acc);
+      await this.saveHapAccessoryRecords();
+      this.log.notice(
+        `Exported HAP generic accessory for ${idn}${entityId}${rs} as "${HAP_PROFILE_LABELS[hapProfile]}" (port ${record.port})`,
+      );
+    });
   }
 
   /**
@@ -554,21 +764,29 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       `Restoring ${toRestore.length} HAP generic accessor${toRestore.length === 1 ? "y" : "ies"}...`,
     );
     for (const record of toRestore) {
-      try {
-        if (this.hapAccessories.has(record.entityId)) continue;
-        identityUpdated =
-          this.refreshHapAccessoryIdentity(record) || identityUpdated;
-        const acc = this.createHapGenericAccessory(record.entityId, record);
-        await acc.publish();
-        this.hapAccessories.set(record.entityId, acc);
-        this.log.info(
-          `Restored HAP generic accessory ${record.entityId} (${HAP_PROFILE_LABELS[record.hapProfile]})`,
-        );
-      } catch (err) {
-        this.log.error(
-          `Failed to restore HAP generic accessory ${record.entityId}: ${err}`,
-        );
-      }
+      await this.runMatterAccessoryOperation(record.entityId, async () => {
+        try {
+          if (this.hapAccessories.has(record.entityId)) return;
+          const conflict = this.exportProtocolConflict(record.entityId, "hap");
+          if (conflict) {
+            this.recordEntityDiagnostic(record.entityId, conflict);
+            this.log.warn(conflict);
+            return;
+          }
+          identityUpdated =
+            this.refreshHapAccessoryIdentity(record) || identityUpdated;
+          const acc = this.createHapGenericAccessory(record.entityId, record);
+          await acc.publish();
+          this.hapAccessories.set(record.entityId, acc);
+          this.log.info(
+            `Restored HAP generic accessory ${record.entityId} (${HAP_PROFILE_LABELS[record.hapProfile]})`,
+          );
+        } catch (err) {
+          this.log.error(
+            `Failed to restore HAP generic accessory ${record.entityId}: ${err}`,
+          );
+        }
+      });
     }
     if (identityUpdated) await this.saveHapAccessoryRecords();
   }
@@ -588,17 +806,37 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     setupId?: string;
     error?: string;
   }> {
-    try {
-      if (!this.entities.has(entityId)) {
-        return { success: false, error: "Device not found in discovery." };
-      }
-      if (this.hapAccessories.has(entityId)) {
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      try {
+        const conflict = this.exportProtocolConflict(entityId, "hap");
+        if (conflict) return { success: false, error: conflict };
+        if (!this.entities.has(entityId)) {
+          return { success: false, error: "Device not found in discovery." };
+        }
+        if (this.hapAccessories.has(entityId)) {
+          const rec = this.hapAccessoryRecords.get(entityId)!;
+          const acc = this.hapAccessories.get(entityId);
+          const setupUri = acc?.setupUri || "";
+          if (!/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) {
+            throw new Error(
+              "El accesorio HAP está publicado, pero no tiene un código QR válido.",
+            );
+          }
+          return {
+            success: true,
+            pincode: rec.pincode,
+            port: rec.port,
+            setupUri,
+            setupId: rec.setupId,
+          };
+        }
+        await this.activateHapEntity(entityId, hapProfile);
         const rec = this.hapAccessoryRecords.get(entityId)!;
         const acc = this.hapAccessories.get(entityId);
         const setupUri = acc?.setupUri || "";
         if (!/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) {
           throw new Error(
-            "El accesorio HAP está publicado, pero no tiene un código QR válido.",
+            "HAP publicó el accesorio, pero hap-nodejs no generó un código QR válido.",
           );
         }
         return {
@@ -608,27 +846,11 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           setupUri,
           setupId: rec.setupId,
         };
+      } catch (err) {
+        this.log.error(`Failed to register HAP entity ${entityId}: ${err}`);
+        return { success: false, error: String(err) };
       }
-      await this.activateHapEntity(entityId, hapProfile);
-      const rec = this.hapAccessoryRecords.get(entityId)!;
-      const acc = this.hapAccessories.get(entityId);
-      const setupUri = acc?.setupUri || "";
-      if (!/^X-HM:\/\/[0-9A-Z]{13}$/.test(setupUri)) {
-        throw new Error(
-          "HAP publicó el accesorio, pero hap-nodejs no generó un código QR válido.",
-        );
-      }
-      return {
-        success: true,
-        pincode: rec.pincode,
-        port: rec.port,
-        setupUri,
-        setupId: rec.setupId,
-      };
-    } catch (err) {
-      this.log.error(`Failed to register HAP entity ${entityId}: ${err}`);
-      return { success: false, error: String(err) };
-    }
+    });
   }
 
   /**
@@ -638,23 +860,25 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   public async manualUnregisterHap(
     entityId: string,
   ): Promise<{ success: boolean; error?: string }> {
-    try {
-      const acc = this.hapAccessories.get(entityId);
-      if (acc) {
-        await acc.unpublish();
-        this.hapAccessories.delete(entityId);
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      try {
+        const acc = this.hapAccessories.get(entityId);
+        if (acc) {
+          await acc.unpublish();
+          this.hapAccessories.delete(entityId);
+        }
+        const record = this.hapAccessoryRecords.get(entityId);
+        if (record) {
+          record.published = false;
+          await this.saveHapAccessoryRecords();
+        }
+        this.log.notice(`Removed HAP generic accessory for ${entityId}`);
+        return { success: true };
+      } catch (err) {
+        this.log.error(`Failed to unregister HAP entity ${entityId}: ${err}`);
+        return { success: false, error: String(err) };
       }
-      const record = this.hapAccessoryRecords.get(entityId);
-      if (record) {
-        record.published = false;
-        await this.saveHapAccessoryRecords();
-      }
-      this.log.notice(`Removed HAP generic accessory for ${entityId}`);
-      return { success: true };
-    } catch (err) {
-      this.log.error(`Failed to unregister HAP entity ${entityId}: ${err}`);
-      return { success: false, error: String(err) };
-    }
+    });
   }
 
   public async setHapAlarmCode(
@@ -699,208 +923,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     return;
   }
 
-  private async _retiredInitScrypted(): Promise<void> {
-    try {
-      const store = await ScryptedStorage.load();
-      this.log.info(
-        `[Scrypted] Fast Boot: ${store.cameras.cameras.length} cached cameras found. Initializing endpoints...`,
-      );
-
-      for (const camera of store.cameras.cameras) {
-        if (camera.exportConfig.homeKitEnabled) {
-          try {
-            await ScryptedHomeKitBridge.mountCamera(this, camera);
-          } catch (err) {
-            this.log.warn(
-              `[Scrypted] Failed to mount HomeKit for ${camera.cameraId}: ${err}`,
-            );
-          }
-        }
-        if (camera.exportConfig.matterEnabled) {
-          try {
-            await ScryptedMatterBridge.mountCamera(this, camera);
-          } catch (err) {
-            this.log.warn(
-              `[Scrypted] Failed to mount Matter for ${camera.cameraId}: ${err}`,
-            );
-          }
-        }
-      }
-
-      const manager = ScryptedReconnectManager.getInstance();
-      manager.removeAllListeners("status_change");
-      manager.removeAllListeners("cameras_updated");
-      manager.removeAllListeners("camera_motion");
-      manager.removeAllListeners("camera_doorbell");
-
-      manager.on(
-        "camera_motion",
-        ({ deviceId, motionOn }: { deviceId: string; motionOn: boolean }) => {
-          const accessory = ScryptedHomeKitBridge.getAccessory(deviceId);
-          if (accessory) {
-            accessory.updateMotionState(motionOn);
-          }
-          // Motion is not mapped to occupancy (0x0406). Update Matter sensor safely only if tracked.
-          ScryptedMatterBridge.updateSensorState(
-            deviceId,
-            "motion",
-            motionOn,
-            this.log,
-          );
-          this.broadcastSseMessage("camera_motion", { deviceId, motionOn });
-        },
-      );
-
-      manager.on("camera_doorbell", ({ deviceId }: { deviceId: string }) => {
-        const accessory = ScryptedHomeKitBridge.getAccessory(deviceId);
-        if (accessory) {
-          accessory.updateMotionState(true);
-        }
-        ScryptedMatterBridge.updateSensorState(
-          deviceId,
-          "doorbell",
-          true,
-          this.log,
-        );
-        this.broadcastSseMessage("camera_doorbell", { deviceId });
-      });
-
-      manager.on("status_change", (payload) => {
-        this.broadcastSseMessage("scrypted_status", payload);
-      });
-      manager.on("cameras_updated", async (cameras) => {
-        for (const cam of cameras) {
-          if (cam.exportConfig.homeKitEnabled) {
-            await ScryptedHomeKitBridge.mountCamera(this, cam);
-          }
-          if (cam.exportConfig.matterEnabled) {
-            // Skip re-mounting Matter endpoints that are already successfully registered.
-            // Re-registering causes "already registered" errors and leaves endpoints inactive.
-            const existingEndpoint = ScryptedMatterBridge.getEndpoint(
-              cam.cameraId,
-            );
-            const existingId = existingEndpoint
-              ? (existingEndpoint as any).id
-              : undefined;
-            if (
-              !existingEndpoint ||
-              existingId === undefined ||
-              existingId === null
-            ) {
-              await ScryptedMatterBridge.mountCamera(this, cam);
-            }
-          }
-        }
-        this.broadcastSseMessage("cameras_updated", cameras);
-      });
-
-      await manager.initialize();
-    } catch (err) {
-      this.log.warn(`[Scrypted] Failed to initialize Scrypted engine: ${err}`);
-    }
-  }
-
   private cameraUiInitialized = false;
   private cameraUiRetryTimer?: NodeJS.Timeout;
   private cameraUiRetryAttempt = 0;
   private cameraUiRetryInFlight = false;
-
-  private scheduleCameraUiRecoveryRetry(
-    reason = "Camera discovery returned no cameras",
-  ): void {
-    if (this.cameraUiRetryTimer) return;
-
-    const delayMs = Math.min(15_000 * 2 ** this.cameraUiRetryAttempt, 60_000);
-    this.cameraUiRetryAttempt++;
-    this.log.info(
-      `[Camera.UI] ${reason}; retrying in ${Math.round(delayMs / 1000)}s.`,
-    );
-    this.cameraUiRetryTimer = setTimeout(() => {
-      this.cameraUiRetryTimer = undefined;
-      void this.retryCameraUiRecovery();
-    }, delayMs);
-    this.cameraUiRetryTimer.unref();
-  }
-
-  private async retryCameraUiRecovery(): Promise<void> {
-    if (this.cameraUiRetryInFlight) return;
-    this.cameraUiRetryInFlight = true;
-
-    try {
-      const store = await CameraUiStorage.load();
-      if (!store.config.enabled) return;
-
-      const client = new CameraUiClient(store.config);
-      const discovered = await client.fetchCameras();
-      if (discovered.length === 0) {
-        this.scheduleCameraUiRecoveryRetry();
-        return;
-      }
-
-      const previousSources = new Map(
-        store.cameras.map((camera) => [camera.id, camera.rtspUrl]),
-      );
-      const updatedStore =
-        await CameraUiStorage.mergeDiscoveredCameras(discovered);
-      let mountedCount = 0;
-
-      for (const camera of updatedStore.cameras) {
-        if (!camera.homeKitEnabled) continue;
-        const previousSource = previousSources.get(camera.id);
-        const accessory = await CameraUiHomeKitBridge.mountCamera(
-          this,
-          camera,
-          {
-            forceRemount:
-              previousSources.has(camera.id) &&
-              previousSource !== camera.rtspUrl,
-          },
-        );
-        if (accessory) mountedCount++;
-      }
-
-      const activeCameraIds = new Set(
-        CameraUiHomeKitBridge.getAllAccessories().keys(),
-      );
-      const pendingPairedCameras = Array.from(
-        this.homekitCameraRecords.values(),
-      ).filter(
-        (record) =>
-          Boolean(record.isPaired) &&
-          Boolean(record.cameraUiCameraId) &&
-          !activeCameraIds.has(record.cameraUiCameraId!),
-      );
-
-      if (pendingPairedCameras.length > 0) {
-        this.log.info(
-          `[Camera.UI] ${pendingPairedCameras.length} paired camera(s) are still missing from the live inventory; discovery will retry.`,
-        );
-        this.scheduleCameraUiRecoveryRetry(
-          `${pendingPairedCameras.length} paired camera(s) are still missing from the live inventory`,
-        );
-      } else {
-        this.cameraUiRetryAttempt = 0;
-      }
-
-      const recoveryMessage = `[Camera.UI] Discovered ${discovered.length} camera(s) and mounted ${mountedCount} HomeKit camera(s).`;
-      if (pendingPairedCameras.length > 0) {
-        this.log.info(
-          `${recoveryMessage} Recovery is partial; retries remain active.`,
-        );
-      } else {
-        this.log.notice(`${recoveryMessage} Recovery succeeded.`);
-      }
-      this.broadcastSseMessage("cameraui_updated", {
-        cameras: updatedStore.cameras,
-        connectionStatus: "connected",
-      });
-    } catch (err) {
-      this.log.warn(`[Camera.UI] Recovery discovery failed: ${err}`);
-      this.scheduleCameraUiRecoveryRetry();
-    } finally {
-      this.cameraUiRetryInFlight = false;
-    }
-  }
 
   public async ensureGo2rtcStreamsRegistered(): Promise<void> {
     // This bridge must not seed go2rtc with guessed or historical camera URLs.
@@ -918,65 +944,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       "[Camera.UI] Disabled: Camera.UI integration has been retired.",
     );
     return;
-  }
-
-  private async _retiredInitCameraUi(): Promise<void> {
-    try {
-      void this.ensureGo2rtcStreamsRegistered();
-      let store = await CameraUiStorage.load();
-      if (!store.config.enabled && store.cameras.length === 0) {
-        this.log.debug("[Camera.UI] Integration is disabled in storage.");
-        return;
-      }
-      if (!store.config.enabled && store.cameras.length > 0) {
-        store.config.enabled = true;
-        await CameraUiStorage.save(store);
-      }
-      // Pairing identity is local, but the stream source must be read from
-      // Camera.UI before HAP is mounted. This prevents a cached old route
-      // from winning at boot.
-      try {
-        const client = new CameraUiClient(store.config);
-        const discovered = await client.fetchCameras();
-        if (discovered.length > 0) {
-          store = await CameraUiStorage.mergeDiscoveredCameras(discovered);
-          this.log.info(
-            `[Camera.UI] Live source refresh: ${discovered.length} camera(s) received from Camera.UI.`,
-          );
-        } else {
-          this.log.warn(
-            "[Camera.UI] Live source refresh returned no cameras; paired identities were kept and no legacy RTSP route will be mounted.",
-          );
-          this.scheduleCameraUiRecoveryRetry();
-        }
-      } catch (err) {
-        this.log.warn(`[Camera.UI] Live source refresh failed: ${err}`);
-        this.scheduleCameraUiRecoveryRetry();
-      }
-      this.log.info(
-        `[Camera.UI] Fast Boot: ${store.cameras.length} camera records found. Initializing endpoints...`,
-      );
-
-      for (const camera of store.cameras) {
-        if (camera.homeKitEnabled) {
-          try {
-            await CameraUiHomeKitBridge.mountCamera(this, camera);
-            // HAP publishes mDNS state and initializes HKSV delegates while
-            // mounting.  Give each camera a short, isolated startup window so
-            // a Camera.UI restart never opens every RTSP/HAP pipeline at once.
-            await new Promise<void>((resolve) => setTimeout(resolve, 750));
-          } catch (err) {
-            this.log.warn(
-              `[Camera.UI] Failed to mount HomeKit for ${camera.id}: ${err}`,
-            );
-          }
-        }
-      }
-    } catch (err) {
-      this.log.warn(
-        `[Camera.UI] Failed to initialize Camera.UI engine: ${err}`,
-      );
-    }
   }
 
   public getCameraAliases(cameraName: string, cameraId: string): string[] {
@@ -1099,15 +1066,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       .replace(/^camera\./, "")
       .replace(/^cameraui_/, "");
 
-    // Check for explicit entity overrides from CameraUiStorage
-    const cuiStore = CameraUiStorage.getCachedStore();
-    const cuiCam = cuiStore?.cameras?.find(
-      (c) =>
-        c.id === cameraId || c.id === cleanId || `cameraui_${cleanId}` === c.id,
-    );
-    const explicitLightId = cuiCam?.lightEntityId;
-    const explicitSirenId = cuiCam?.sirenEntityId;
-    const explicitMotionId = cuiCam?.motionEntityId;
+    const persistedCamera = this.homekitCameraRecords.get(cameraId) as any;
+    const explicitLightId = persistedCamera?.lightEntityId;
+    const explicitSirenId = persistedCamera?.sirenEntityId;
+    const explicitMotionId = persistedCamera?.motionEntityId;
 
     const buildEntityObj = (
       entId: string,
@@ -1975,13 +1937,28 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     operation: () => Promise<T>,
   ): Promise<T> {
+    const controlId = this.entities.get(entityId)?.controlEntityId ?? entityId;
     const key =
       this.compositeMembership.get(entityId) ??
-      this.ha?.hassEntities?.get(entityId)?.device_id ??
+      this.ha?.hassEntities?.get(controlId)?.device_id ??
+      this.controlToExportId?.get(entityId) ??
       entityId;
+    const context = this.accessoryOperationContext.getStore();
+    if (context?.get(key)?.active) return operation();
     const previous =
       this.matterAccessoryOperations.get(key) ?? Promise.resolve();
-    const current = previous.catch(() => undefined).then(operation);
+    const current = previous
+      .catch(() => undefined)
+      .then(async () => {
+        const ownership = { active: true };
+        const inherited = new Map(context ?? []);
+        inherited.set(key, ownership);
+        try {
+          return await this.accessoryOperationContext.run(inherited, operation);
+        } finally {
+          ownership.active = false;
+        }
+      });
     this.matterAccessoryOperations.set(key, current);
     try {
       return await current;
@@ -2027,307 +2004,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         void this.monitorMatterConnections();
       }
     }, 4_000);
-  }
-
-  private cameraUiHealthMonitor: NodeJS.Timeout | null = null;
-  private cameraUiHealthStartupTimer?: NodeJS.Timeout;
-
-  private startCameraUiHealthMonitor(): void {
-    if (this.cameraUiHealthMonitor) return;
-    const checkLiveness = async () => {
-      try {
-        const store = await CameraUiStorage.load();
-        if (!store.config.serverUrl && store.cameras.length === 0) return;
-        if (!store.config.enabled && store.cameras.length > 0) {
-          store.config.enabled = true;
-          await CameraUiStorage.save(store);
-        }
-        const client = new CameraUiClient(store.config);
-        const test = await client.testConnection();
-        const prevStatus = store.config.connectionStatus;
-        const nextStatus = test.ok ? "connected" : "disconnected";
-        if (
-          prevStatus !== nextStatus ||
-          (test.ok && store.config.connectionStatus !== "connected")
-        ) {
-          await CameraUiStorage.updateConnectionStatus(
-            nextStatus,
-            test.ok ? undefined : test.message,
-          );
-          this.broadcastSseMessage("cameraui_updated", {
-            connectionStatus: nextStatus,
-          });
-        }
-      } catch {}
-    };
-
-    this.cameraUiHealthStartupTimer = setTimeout(() => {
-      this.cameraUiHealthStartupTimer = undefined;
-      void checkLiveness();
-    }, 4000);
-    this.cameraUiHealthMonitor = setInterval(
-      () => void checkLiveness(),
-      30_000,
-    );
-  }
-
-  private cameraUiMotionPoller: NodeJS.Timeout | null = null;
-  /**
-   * Tracks the last seen notification timestamp in SECONDS (Camera.UI uses Unix seconds, not ms).
-   * Initialized to 30 seconds ago (in seconds) so we pick up very recent events on startup.
-   */
-  private lastCameraUiNotificationTime = Math.floor(Date.now() / 1000) - 30;
-  private seenCameraUiNotificationIds = new Set<string>();
-  private cameraUiActiveMotionTimers = new Map<string, NodeJS.Timeout>();
-  private cameraUiPollerClient:
-    import("./camera/cameraui/cameraui-client.js").CameraUiClient | null = null;
-
-  private startCameraUiMotionPoller(): void {
-    if (this.cameraUiMotionPoller) return;
-
-    let pollInFlight = false;
-    const pollNotifications = async () => {
-      if (pollInFlight) return;
-      pollInFlight = true;
-      try {
-        const store = await CameraUiStorage.load();
-        // Return only if Camera.UI is not configured at all (no serverUrl)
-        if (!store.config.serverUrl) return;
-
-        // Reuse or create the authenticated client (avoid re-logging every 1.5s)
-        if (!this.cameraUiPollerClient) {
-          const client = new CameraUiClient(store.config);
-          await client.login();
-          this.cameraUiPollerClient = client;
-        }
-
-        const notifications =
-          await this.cameraUiPollerClient.getRecentNotifications();
-        if (
-          !notifications ||
-          !Array.isArray(notifications) ||
-          notifications.length === 0
-        )
-          return;
-
-        const activeAccessories = CameraUiHomeKitBridge.getAllAccessories();
-        const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-        let maxTimeInBatch = this.lastCameraUiNotificationTime;
-
-        for (const notif of notifications) {
-          const notifId = String(notif.id || notif._id || notif.uuid || "");
-          if (notifId && this.seenCameraUiNotificationIds.has(notifId)) {
-            continue;
-          }
-
-          // Camera.UI stores timestamps as Unix SECONDS. Normalize to seconds.
-          let notifTimeSec = 0;
-          const rawTime = notif.time ?? notif.timestamp;
-          if (rawTime) {
-            const n = Number(rawTime);
-            // If value > 1e10 it's already in ms, convert to seconds
-            notifTimeSec = n > 1e10 ? Math.floor(n / 1000) : n;
-          } else if (notif.date) {
-            notifTimeSec = Math.floor(new Date(notif.date).getTime() / 1000);
-          } else if (notif.createdAt) {
-            notifTimeSec = Math.floor(
-              new Date(notif.createdAt).getTime() / 1000,
-            );
-          }
-
-          if (
-            notifTimeSec &&
-            notifTimeSec <= this.lastCameraUiNotificationTime &&
-            !notifId
-          ) {
-            continue; // Already processed
-          }
-
-          if (notifId) {
-            this.seenCameraUiNotificationIds.add(notifId);
-            if (this.seenCameraUiNotificationIds.size > 1000) {
-              const first = this.seenCameraUiNotificationIds
-                .values()
-                .next().value;
-              if (first) this.seenCameraUiNotificationIds.delete(first);
-            }
-          }
-
-          if (notifTimeSec && notifTimeSec > maxTimeInBatch) {
-            maxTimeInBatch = notifTimeSec;
-          }
-
-          const camField =
-            typeof notif.camera === "object"
-              ? notif.camera?.name || notif.camera?.id
-              : notif.camera;
-          const candidateTexts = [
-            camField,
-            notif.cameraName,
-            notif.cameraId,
-            notif.name,
-            notif.title,
-            notif.subtitle,
-            notif.tag,
-            notif.target,
-            notif.source,
-            notif.deepLink,
-          ]
-            .filter(Boolean)
-            .map((s) => String(s).trim());
-
-          // Find matching mounted camera accessory
-          let matchedCuiId: string | undefined;
-          let matchedAccessory: any = undefined;
-
-          for (const [cuiId, acc] of activeAccessories) {
-            const accCleanCuiId = clean(cuiId.replace(/^cameraui_/, ""));
-            const accCleanName = clean(acc.record?.name || "");
-            const accWords = (acc.record?.name || "")
-              .toLowerCase()
-              .split(/[^a-z0-9]+/)
-              .filter((w) => w.length >= 2);
-
-            for (const text of candidateTexts) {
-              const cleanText = clean(text);
-              if (
-                cleanText === accCleanCuiId ||
-                cleanText === accCleanName ||
-                (cleanText.length >= 4 &&
-                  (cleanText.includes(accCleanCuiId) ||
-                    accCleanCuiId.includes(cleanText))) ||
-                (cleanText.length >= 3 &&
-                  (cleanText.includes(accCleanName) ||
-                    accCleanName.includes(cleanText))) ||
-                (accWords.length > 0 &&
-                  accWords.every((w) => cleanText.includes(w)))
-              ) {
-                matchedCuiId = cuiId;
-                matchedAccessory = acc;
-                break;
-              }
-            }
-            if (matchedAccessory) break;
-          }
-
-          // Fallback: If only 1 camera is mounted in Camera.UI, any motion alert belongs to it
-          if (!matchedAccessory && activeAccessories.size === 1) {
-            const [firstId, firstAcc] = activeAccessories
-              .entries()
-              .next().value!;
-            matchedCuiId = firstId;
-            matchedAccessory = firstAcc;
-          }
-
-          if (matchedAccessory && matchedCuiId) {
-            const triggerInfo =
-              notif.label ||
-              notif.trigger ||
-              notif.type ||
-              notif.target ||
-              notif.subtitle ||
-              notif.body ||
-              "opencv";
-
-            this.log.notice(
-              `[Camera.UI][OpenCV] Detección confirmada en "${matchedAccessory.record?.name || matchedCuiId}" (trigger=${triggerInfo}, t=${notifTimeSec}). Activando sensor HomeKit y Matter.`,
-            );
-
-            CameraUiHomeKitBridge.updateMotion(matchedCuiId, true, this);
-            this.broadcastSseMessage("cameraui_motion", {
-              cameraId: matchedCuiId,
-              motionOn: true,
-            });
-
-            // Forward to CameraAiDetector so UI "Detección Activa" & MQTT publish in real time
-            if (this.cameraAiDetector) {
-              const allText = [
-                notif.label,
-                notif.trigger,
-                notif.type,
-                notif.target,
-                notif.tag,
-                notif.title,
-                notif.subtitle,
-                notif.body,
-                notif.message,
-                typeof notif.record === "string"
-                  ? notif.record
-                  : JSON.stringify(notif.record || {}),
-                typeof notif.details === "string"
-                  ? notif.details
-                  : JSON.stringify(notif.details || {}),
-              ]
-                .filter(Boolean)
-                .join(" ")
-                .toLowerCase();
-
-              const isVehicle =
-                /vehicle|vehiculo|vehículo|car|auto|camion|camión|truck|bus|motorcycle|moto/i.test(
-                  allText,
-                );
-              const isPerson = /person|persona|humano|human|face|cara/i.test(
-                allText,
-              );
-              const isDog = /dog|perro/i.test(allText);
-              const isCat = /cat|gato/i.test(allText);
-              const isBird = /bird|ave|pajaro|pájaro/i.test(allText);
-              const targets: import("./camera/camera-types.js").CameraAiTarget[] =
-                [];
-              if (isVehicle) targets.push("vehicle");
-              if (isPerson) targets.push("person");
-              if (isDog) targets.push("dog");
-              if (isCat) targets.push("cat");
-              if (isBird) targets.push("bird");
-              // A generic motion webhook is not evidence of a person. Keep
-              // motion reporting above, but only publish object detections
-              // when the source explicitly identifies a supported class.
-              if (targets.length > 0) {
-                this.cameraAiDetector.dispatchDetection(this, matchedCuiId, {
-                  cameraId: matchedCuiId,
-                  timestamp: Date.now(),
-                  targets,
-                  labels: [String(triggerInfo)],
-                  confidence: 0.95,
-                  rawDetails: `Camera.UI event: ${triggerInfo}`,
-                });
-              }
-            }
-
-            const existingTimer =
-              this.cameraUiActiveMotionTimers.get(matchedCuiId);
-            if (existingTimer) clearTimeout(existingTimer);
-
-            const resetTimer = setTimeout(() => {
-              CameraUiHomeKitBridge.updateMotion(matchedCuiId, false, this);
-              this.broadcastSseMessage("cameraui_motion", {
-                cameraId: matchedCuiId,
-                motionOn: false,
-              });
-              this.cameraUiActiveMotionTimers.delete(matchedCuiId);
-            }, 10_000);
-
-            this.cameraUiActiveMotionTimers.set(matchedCuiId, resetTimer);
-          } else if (candidateTexts.length > 0) {
-            this.log.debug(
-              `[Camera.UI][OpenCV] Notificación recibida para "${candidateTexts.join(" / ")}" pero no coincidió con accesorios activos: [${[...activeAccessories.keys()].join(", ")}]`,
-            );
-          }
-        }
-
-        this.lastCameraUiNotificationTime = maxTimeInBatch;
-      } catch (err) {
-        // Reset client on error so next poll re-authenticates
-        this.cameraUiPollerClient = null;
-      } finally {
-        pollInFlight = false;
-      }
-    };
-
-    this.cameraUiMotionPoller = setInterval(
-      () => void pollNotifications(),
-      1500,
-    );
   }
 
   /**
@@ -2536,12 +2212,23 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     state: HassState,
   ): string | undefined {
-    if (!entityId.startsWith("switch.omni_broadlink_")) return undefined;
-    const identity = `${entityId} ${state.attributes?.friendly_name ?? ""}`;
-    return /(?:^|[_\s-])(everybot|ircedge|robot|aspiradora|vacuum|cleaner)(?:$|[_\s-])/i.test(
-      identity,
-    )
-      ? "roboticVacuumCleaner"
+    if (entityId.startsWith("switch.omni_broadlink_")) {
+      const identity = `${entityId} ${state.attributes?.friendly_name ?? ""}`;
+      if (
+        /(?:^|[_\s-])(everybot|ircedge|robot|aspiradora|vacuum|cleaner)(?:$|[_\s-])/i.test(
+          identity,
+        )
+      ) {
+        return "roboticVacuumCleaner";
+      }
+    }
+    const domain = entityId.split(".")[0];
+    const rec = recommendProtocolAndProfile({
+      domain,
+      attributes: state.attributes,
+    });
+    return rec.recommendedProtocol === "matter"
+      ? rec.matterProfileId
       : undefined;
   }
 
@@ -3194,10 +2881,16 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       // cached values. Fan on/off and speed attributes are particularly critical
       // because BLE fans can be operated from HA/automations while the bridge
       // was disconnected. Delay 3 s to allow discoverAndSync() to finish first.
-      setTimeout(() => void this.forceSyncAllEntities(), 3000);
+      if (this.shuttingDown) return;
+      clearTimeout(this.haReconnectSyncTimer);
+      this.haReconnectSyncTimer = setTimeout(() => {
+        this.haReconnectSyncTimer = undefined;
+        if (!this.shuttingDown) void this.forceSyncAllEntities();
+      }, 3000);
     });
 
     this.ha.on("disconnected", (reason) => {
+      if (this.shuttingDown) return;
       if (this.syncRetryTimeout) {
         clearTimeout(this.syncRetryTimeout);
         this.syncRetryTimeout = undefined;
@@ -3253,22 +2946,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
 
     try {
-      const scryptedStore = await ScryptedStorage.load();
-      for (const camera of scryptedStore.cameras?.cameras || []) {
-        const hasHardwarePtz = camera.sensors?.some(
-          (sensor) => sensor.type === "ptz",
-        );
-        if (!hasHardwarePtz) continue;
-
-        const friendlyName = camera.name || camera.cameraId;
-        const scryptedEntityId = `scrypted.${camera.cameraId}`;
-        this.ptzManager.registerCamera(scryptedEntityId, {
-          attributes: { friendly_name: friendlyName, ptz: true },
-        });
-        // Previous exporter versions used both camera entity and Scrypted IDs.
-        activePtzIds.add(scryptedEntityId);
-        activePtzIds.add(`camera.${camera.cameraId}`);
-      }
     } catch (err) {
       this.log.debug(
         `[PTZ] Could not read Scrypted camera inventory during cleanup: ${err}`,
@@ -3300,8 +2977,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         );
       }
     }
-
-    this.ptzMqttPublisher?.reconcileDiscovery([...activePtzIds]);
   }
 
   /**
@@ -3336,6 +3011,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
     // Load persisted camera configurations so existing HA camera PINs, MACs, and ports are preserved
     await this.loadHomeKitCameraRecords();
+    // Load explicit historical->HA identity bindings (never matched by name)
+    await this.loadHaIdentityBindings();
     // Load persisted HAP generic accessory configurations (humidifiers, TVs, valves, etc.)
     await this.loadHapAccessoryRecords();
     this.cameraAiDetector = CameraAiDetector.getInstance(
@@ -3416,368 +3093,16 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
   }
 
+  /** MQTT devices are discovered and controlled only through Home Assistant. */
   public async initMqtt(): Promise<void> {
-    const persistDir = fsSync.existsSync("/data") ? "/data" : "./persist";
-    const mqttConfigFile = path.join(persistDir, "mqtt-config.json");
-
-    try {
-      if (fsSync.existsSync(mqttConfigFile)) {
-        const raw = await fs.readFile(mqttConfigFile, "utf8");
-        const data = JSON.parse(raw);
-        if (data.host) {
-          (this.config as any).mqttHost = data.host;
-          (this.config as any).mqttPort = data.port || 1883;
-          (this.config as any).mqttUser = data.user || data.username || "";
-          (this.config as any).mqttPassword = data.password || "";
-        }
-      }
-    } catch {}
-
-    // Auto-discover Mosquitto Broker service from Home Assistant Supervisor if not manually configured
-    if (!(this.config as any).mqttHost) {
-      const supervisorToken =
-        process.env.SUPERVISOR_TOKEN || process.env.HASSIO_TOKEN;
-      if (supervisorToken) {
-        try {
-          const res = await fetch("http://supervisor/services/mqtt", {
-            headers: { Authorization: `Bearer ${supervisorToken}` },
-          });
-          if (res.ok) {
-            const data: any = await res.json();
-            if (data?.result === "ok" && data?.data?.host) {
-              (this.config as any).mqttHost = data.data.host;
-              (this.config as any).mqttPort = data.data.port || 1883;
-              (this.config as any).mqttUser = data.data.username || "";
-              (this.config as any).mqttPassword = data.data.password || "";
-              this.log.info(
-                `[MQTT] Auto-discovered Home Assistant Mosquitto broker from Supervisor (${data.data.host}:${data.data.port || 1883})`,
-              );
-            }
-          }
-        } catch {}
-      }
-    }
-
-    if (!(this.config as any).mqttHost) {
-      this.log.debug(
-        "[MQTT] No MQTT broker host configured; MQTT auto-discovery is in standby.",
-      );
-      this.ptzMqttPublisher?.disconnect();
-      this.ptzMqttPublisher = null;
-      return;
-    }
-
-    if (this.mqttManager) {
-      try {
-        this.mqttManager.disconnect();
-      } catch {}
-      this.mqttManager = undefined;
-    }
-
-    this.mqttManager = new MqttClientManager(this.log, {
-      host: (this.config as any).mqttHost,
-      port: Number((this.config as any).mqttPort) || 1883,
-      user: (this.config as any).mqttUser || undefined,
-      password: (this.config as any).mqttPassword || undefined,
-    });
-
-    this.mqttManager.onDeviceDiscovered(async (entry) => {
-      if (isLegacyNumberedPtzDiscovery(entry.config)) {
-        this.log.notice(
-          `[PTZ] Removing obsolete numbered MQTT export "${entry.config?.device?.name || entry.config?.name}"`,
-        );
-        this.mqttManager?.removeDiscoveryConfig(entry.topic);
-        return;
-      }
-
-      if (entry.component === "camera") {
-        this.log.info(
-          `[MQTT] Discovered camera component "${entry.config?.name || entry.objectId}". Apple Home requires cameras via HomeKit HAP; skipped Matter bridge.`,
-        );
-        return;
-      }
-
-      const entity = new MqttEntity(this, this.mqttManager!, entry);
-      this.mqttEntities.set(entity.entityId, entity);
-      this.log.notice(
-        `[MQTT] Discovered ${entity.domain} device: ${entity.entityId} (${entity.friendlyName})`,
-      );
-
-      if (this.isEntityExported(entity.entityId)) {
-        try {
-          await this.activateMqttEntity(entity.entityId);
-        } catch (err) {
-          this.log.error(
-            `[MQTT] Failed to activate exported entity ${entity.entityId}: ${err}`,
-          );
-        }
-      }
-      this.broadcastSseMessage("device_update", {
-        origin: "mqtt",
-        entityId: entity.entityId,
-      });
-    });
-
-    this.mqttManager.onDeviceRemoved((topic) => {
-      for (const [entityId, entity] of this.mqttEntities.entries()) {
-        if (
-          entity.discoveryTopic === topic ||
-          entity.stateTopic === topic ||
-          entity.commandTopic === topic ||
-          entity.entityId === topic
-        ) {
-          this.mqttEntities.delete(entityId);
-          this.log.info(`[MQTT] Removed entity ${entityId}`);
-          this.broadcastSseMessage("device_update", {
-            origin: "mqtt",
-            entityId,
-          });
-          break;
-        }
-      }
-    });
-
-    this.mqttManager.onStateChanged((topic, payload) => {
-      for (const entity of this.mqttEntities.values()) {
-        entity.handleTopicState(topic, payload);
-        if (
-          entity.availabilityTopic === topic &&
-          entity.availabilityTopic !== entity.stateTopic
-        ) {
-          if (entity.handleAvailabilityUpdate(payload)) {
-            this.broadcastSseMessage("state_changed", {
-              entityId: entity.entityId,
-              state: entity.getStateString(),
-            });
-          }
-        } else if (entity.stateTopic === topic) {
-          entity.handleStateUpdate(payload);
-          this.broadcastSseMessage("state_changed", {
-            entityId: entity.entityId,
-            state: entity.getStateString(),
-            attributes: entity.attributes,
-          });
-        }
-      }
-    });
-
-    this.mqttManager.onCameraUiMessage(async (topic, payload) => {
-      try {
-        const store = await CameraUiStorage.load();
-        let targetCameraId: string | undefined;
-        let isMotion = false;
-        let isDoorbell = false;
-        let active = false;
-
-        const parts = topic.split("/");
-        const isMotionAction = (act: string) =>
-          [
-            "motion",
-            "movimiento",
-            "detection",
-            "deteccion",
-            "opencv",
-            "person",
-            "persona",
-            "linecrossing",
-          ].includes(act.toLowerCase());
-
-        const parseActiveState = (act: any): boolean => {
-          if (typeof act === "boolean") return act;
-          if (typeof act === "number") return act > 0;
-          const str = String(act).trim().toLowerCase();
-          if (
-            str === "true" ||
-            str === "on" ||
-            str === "1" ||
-            str === "motion" ||
-            str === "active" ||
-            str === "start" ||
-            str === "detected" ||
-            str === "person" ||
-            str === "linecrossing"
-          )
-            return true;
-          if (
-            str === "false" ||
-            str === "off" ||
-            str === "0" ||
-            str === "reset" ||
-            str === "inactive" ||
-            str === "stop" ||
-            str === "none"
-          )
-            return false;
-          try {
-            const parsed = JSON.parse(act);
-            if (parsed.state !== undefined) {
-              return (
-                parsed.state === "on" ||
-                parsed.state === true ||
-                parsed.state === "active" ||
-                parsed.state === "start" ||
-                parsed.state === 1
-              );
-            }
-            if (parsed.active !== undefined) return Boolean(parsed.active);
-            if (parsed.motion !== undefined) return Boolean(parsed.motion);
-            if (Array.isArray(parsed.detected) && parsed.detected.length > 0)
-              return true;
-            if (parsed.trigger === "opencv" || parsed.trigger === "motion")
-              return true;
-          } catch {}
-          return false;
-        };
-
-        // 1. Direct match on configured camera motionTopic
-        const directTopicMatch = store.cameras.find(
-          (c) =>
-            c.motionTopic &&
-            (c.motionTopic === topic || topic.endsWith(c.motionTopic)),
-        );
-        if (directTopicMatch) {
-          targetCameraId = directTopicMatch.id;
-        }
-
-        if (
-          parts.length === 2 &&
-          (isMotionAction(parts[1]) || parts[1] === "doorbell")
-        ) {
-          let camIdentifier = parts[0].toLowerCase();
-          try {
-            const data = JSON.parse(payload);
-            if (data.camera || data.name || data.id) {
-              camIdentifier = (data.camera || data.name || data.id)
-                .toString()
-                .toLowerCase();
-            }
-          } catch {}
-          if (!targetCameraId) {
-            const found = store.cameras.find((c) =>
-              this.matchCameraIdentifier(c, camIdentifier),
-            );
-            if (found) {
-              targetCameraId = found.id;
-            } else {
-              const allCuiAccessories =
-                CameraUiHomeKitBridge.getAllAccessories();
-              for (const [cuiId, acc] of allCuiAccessories) {
-                if (
-                  this.matchCameraIdentifier(
-                    { id: cuiId, name: acc.record?.name },
-                    camIdentifier,
-                  )
-                ) {
-                  targetCameraId = cuiId;
-                  break;
-                }
-              }
-              if (!targetCameraId) targetCameraId = camIdentifier;
-            }
-          }
-          active = parseActiveState(payload);
-          if (isMotionAction(parts[1])) isMotion = true;
-          if (parts[1] === "doorbell") isDoorbell = true;
-        } else if (parts.length >= 3) {
-          if (!targetCameraId) {
-            for (const part of parts) {
-              const p = part.toLowerCase();
-              if (
-                isMotionAction(p) ||
-                p === "doorbell" ||
-                p === "events" ||
-                p === "state" ||
-                p === "motion"
-              )
-                continue;
-              const found = store.cameras.find((c) =>
-                this.matchCameraIdentifier(c, p),
-              );
-              if (found) {
-                targetCameraId = found.id;
-                break;
-              }
-              const allCuiAccessories =
-                CameraUiHomeKitBridge.getAllAccessories();
-              for (const [cuiId, acc] of allCuiAccessories) {
-                if (
-                  this.matchCameraIdentifier(
-                    { id: cuiId, name: acc.record?.name },
-                    p,
-                  )
-                ) {
-                  targetCameraId = cuiId;
-                  break;
-                }
-              }
-              if (targetCameraId) break;
-            }
-          }
-          const lastPart = parts[parts.length - 1];
-          const secondLastPart = parts[parts.length - 2];
-          if (isMotionAction(lastPart) || isMotionAction(secondLastPart)) {
-            isMotion = true;
-            active = parseActiveState(payload);
-          } else if (lastPart === "doorbell" || secondLastPart === "doorbell") {
-            isDoorbell = true;
-            active = parseActiveState(payload);
-          } else {
-            active = parseActiveState(payload);
-            isMotion = active;
-          }
-        }
-
-        if (targetCameraId && active) {
-          if (isMotion) {
-            CameraUiHomeKitBridge.updateMotion(
-              targetCameraId,
-              true,
-              this,
-              "MQTT",
-            );
-            this.broadcastSseMessage("cameraui_motion", {
-              cameraId: targetCameraId,
-            });
-          }
-          if (isDoorbell) {
-            CameraUiHomeKitBridge.triggerDoorbell(targetCameraId);
-            this.broadcastSseMessage("cameraui_doorbell", {
-              cameraId: targetCameraId,
-            });
-          }
-        }
-      } catch (e) {
-        this.log.debug(
-          `[Camera.UI] Error processing MQTT event on ${topic}: ${e}`,
-        );
-      }
-    });
-
-    this.mqttManager.connect();
-
-    // Supervisor broker discovery and persisted MQTT settings are complete by
-    // this point; constructing the PTZ publisher earlier left it permanently
-    // disabled on installations that use automatic broker discovery.
-    this.ptzMqttPublisher?.disconnect();
-    this.ptzMqttPublisher = null;
-    if ((this.config as any).mqttHost) {
-      this.ptzMqttPublisher = new PtzMqttPublisher(
-        this.ptzManager,
-        {
-          host: (this.config as any).mqttHost,
-          port: Number((this.config as any).mqttPort) || 1883,
-          user: (this.config as any).mqttUser,
-          password: (this.config as any).mqttPassword,
-        },
-        this.log,
-      );
-      this.ptzMqttPublisher.connect();
-    }
+    this.log.info(
+      "[MQTT] Using Home Assistant entity registry and service API; direct broker disabled.",
+    );
   }
 
   public handleMqttBinarySensorState(
     entityId: string,
-    isOn: boolean,
+    _isOn: boolean,
     friendlyName?: string,
     deviceClass?: string,
   ): void {
@@ -3788,88 +3113,15 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         `${entityId} ${friendlyName || ""}`,
       );
     if (!isMotionClass) return;
-
-    const activeAccessories = CameraUiHomeKitBridge.getAllAccessories();
-    if (!activeAccessories || activeAccessories.size === 0) return;
-
-    const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const cleanEntity = clean(entityId);
-    const cleanName = clean(friendlyName || "");
-
-    for (const [cuiId, acc] of activeAccessories) {
-      const camName = acc.record?.name || "";
-      const cleanCam = clean(camName);
-      const cleanCui = clean(cuiId.replace(/^cameraui_/, ""));
-
-      const isWyzeEntity = /wyze/i.test(`${entityId} ${friendlyName || ""}`);
-      const isWyzeCam = /wyze/i.test(`${cuiId} ${camName}`);
-      const isWyzeMatch = isWyzeEntity && isWyzeCam;
-
-      const isC120Entity = /c120|spot/i.test(
-        `${entityId} ${friendlyName || ""}`,
-      );
-      const isC120Cam = /c120|spot/i.test(`${cuiId} ${camName}`);
-      const isC120Match = isC120Entity && isC120Cam;
-
-      const isC402Entity = /c402|frente/i.test(
-        `${entityId} ${friendlyName || ""}`,
-      );
-      const isC402Cam = /c402|frente/i.test(`${cuiId} ${camName}`);
-      const isC402Match = isC402Entity && isC402Cam;
-
-      const isEzvizEntity = /ezviz|h6c/i.test(
-        `${entityId} ${friendlyName || ""}`,
-      );
-      const isEzvizCam = /ezviz|h6c/i.test(`${cuiId} ${camName}`);
-      const isEzvizMatch = isEzvizEntity && isEzvizCam;
-
-      const matches =
-        isWyzeMatch ||
-        isC120Match ||
-        isC402Match ||
-        isEzvizMatch ||
-        (cleanCam.length >= 3 && cleanEntity.includes(cleanCam)) ||
-        (cleanCam.length >= 3 && cleanName.includes(cleanCam)) ||
-        (cleanCui.length >= 4 && cleanEntity.includes(cleanCui)) ||
-        (acc.record as any)?.realEntities?.some(
-          (re: any) =>
-            re.id === entityId || (re.name && clean(re.name) === cleanName),
-        );
-
-      if (matches) {
-        this.log.notice(
-          `[Camera.UI][MQTT] Movimiento (${isOn ? "DETECTADO" : "REPOSO"}) desde MQTT (${entityId}) para cámara "${camName || cuiId}"`,
-        );
-        CameraUiHomeKitBridge.updateMotion(
-          cuiId,
-          isOn,
-          this,
-          `MQTT (${friendlyName || entityId})`,
-        );
-        this.broadcastSseMessage("cameraui_motion", {
-          cameraId: cuiId,
-          motionOn: isOn,
-        });
-        if (isOn && this.cameraAiDetector) {
-          try {
-            this.cameraAiDetector.dispatchDetection(this, cuiId, {
-              cameraId: cuiId,
-              timestamp: Date.now(),
-              targets: ["person"],
-              labels: [`MQTT (${friendlyName || entityId})`],
-              confidence: 0.95,
-              rawDetails: `MQTT motion event: ${entityId}`,
-            });
-          } catch {}
-        }
-      }
-    }
   }
 
   /**
    * Called when the platform shuts down.
    */
   override async onShutdown(reason?: string) {
+    this.shuttingDown = true;
+    clearTimeout(this.haReconnectSyncTimer);
+    this.haReconnectSyncTimer = undefined;
     this.log.warn(`Shutting down platform: ${reason ?? ""}`);
 
     // 1. Log memory usage diagnostics at shutdown
@@ -3930,19 +3182,12 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       }
     }
     this.hapAccessories.clear();
-    if (this.cameraUiHealthMonitor) clearInterval(this.cameraUiHealthMonitor);
-    if (this.cameraUiHealthStartupTimer)
-      clearTimeout(this.cameraUiHealthStartupTimer);
-    this.cameraUiHealthStartupTimer = undefined;
+
     if (this.haDisconnectGraceTimer) clearTimeout(this.haDisconnectGraceTimer);
     this.haDisconnectGraceTimer = undefined;
-    for (const timer of this.cameraUiActiveMotionTimers.values())
-      clearTimeout(timer);
-    this.cameraUiActiveMotionTimers.clear();
-    if (this.cameraUiMotionPoller) clearInterval(this.cameraUiMotionPoller);
+
     if (this.cameraUiRetryTimer) clearTimeout(this.cameraUiRetryTimer);
-    this.cameraUiHealthMonitor = null;
-    this.cameraUiMotionPoller = null;
+
     this.cameraUiRetryTimer = undefined;
 
     // 5. Persist records and overrides to disk
@@ -3970,7 +3215,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     this.haAvailabilityStates.clear();
     if (this.mqttManager) this.mqttManager.disconnect();
     try {
-      ScryptedReconnectManager.getInstance().stop();
     } catch {}
     this.scryptedInitialized = false;
     await this.ha?.close(
@@ -4208,7 +3452,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         const sn = (dev as any)?.serverNode;
         if (sn && !sn.lifecycle?.isOnline) {
           try {
-            await sn.start();
+            if (!(this.matterbridge as any)?.deferNodeStart?.(sn)) {
+              await sn.start();
+            }
             this.log.info(
               `[Startup] Started offline Matter serverNode for ${key}`,
             );
@@ -4268,24 +3514,31 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   /**
    * Handle entity discovery and mapping to Matter endpoints.
    */
-  private async registerHAEntity(state: HassState) {
-    const entityId = state.entity_id;
+  private async registerHAEntity(state: HassState, exportId?: string) {
+    const controlEntityId = state.entity_id;
+    const entityId = exportId ?? controlEntityId;
 
     // Idempotency guard: discovery objects are retained for the UI, but an
     // endpoint is only allocated when the user explicitly exports it.
     if (this.entities.has(entityId)) {
       const entity = this.entities.get(entityId)!;
       entity.state = state;
+      if (exportId) {
+        entity.controlEntityId = controlEntityId;
+      }
       if (this.observeHomeAssistantAvailability(entityId, state)) return;
       if (this.isEntityExported(entityId))
         this.queueStateUpdate(entityId, state);
       return;
     }
 
-    const [domain] = entityId.split(".");
-    const override = this.deviceOverrides[entityId];
+    const [domain] = controlEntityId.split(".");
+    const override =
+      this.deviceOverrides[entityId] ?? this.deviceOverrides[controlEntityId];
 
-    const registryEntry = (this.ha as any)?.hassEntities?.get(entityId);
+    const registryEntry =
+      (this.ha as any)?.hassEntities?.get(controlEntityId) ??
+      (this.ha as any)?.hassEntities?.get(entityId);
     const haPlatform = String(registryEntry?.platform || "").toLowerCase();
 
     // Detect cameras from any real HA integration (Tuya/Omni, Tapo, Wyze,
@@ -4375,16 +3628,23 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     )
       return;
 
-    if (this.config.excludeEntities?.includes(entityId)) return;
     if (
+      !exportId &&
+      (this.config.excludeEntities?.includes(entityId) ||
+        this.config.excludeEntities?.includes(controlEntityId))
+    )
+      return;
+    if (
+      !exportId &&
       this.config.includeEntities &&
-      !this.config.includeEntities.includes(entityId)
+      !this.config.includeEntities.includes(entityId) &&
+      !this.config.includeEntities.includes(controlEntityId)
     )
       return;
 
     // Check device override
     const explicitOverride =
-      override ?? this.getAutomaticProfile(entityId, state);
+      override ?? this.getAutomaticProfile(controlEntityId, state);
     const effectiveProfile = explicitOverride;
     if (override === "_DISABLED_") {
       this.log.debug(
@@ -4410,6 +3670,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       `Mapping ${entityId} to Matter device type ${deviceType.name} (0x${deviceType.code.toString(16)})`,
     );
 
+    const identityState =
+      entityId === controlEntityId ? state : { ...state, entity_id: entityId };
     let entityInstance: BaseEntity;
 
     // Instantiation based on mapped device type
@@ -4420,13 +3682,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         MatterDeviceTypes.closure.code,
       ].includes(deviceType.code)
     ) {
-      entityInstance = new ClosureEntity(this, state, deviceType);
+      entityInstance = new ClosureEntity(this, identityState, deviceType);
     } else if (domain === "lock") {
-      entityInstance = new LockEntity(this, state, deviceType);
+      entityInstance = new LockEntity(this, identityState, deviceType);
     } else if (domain === "camera") {
-      entityInstance = new CameraEntity(this, state, deviceType);
+      entityInstance = new CameraEntity(this, identityState, deviceType);
     } else if (domain === "sensor" && deviceClass === "moisture") {
-      entityInstance = new SoilSensorEntity(this, state, deviceType);
+      entityInstance = new SoilSensorEntity(this, identityState, deviceType);
     } else if (
       domain === "sensor" &&
       (deviceClass === "monetary" ||
@@ -4434,9 +3696,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         deviceClass === "energy" ||
         deviceClass === "voltage")
     ) {
-      entityInstance = new EnergyTariffEntity(this, state, deviceType);
+      entityInstance = new EnergyTariffEntity(this, identityState, deviceType);
     } else if (domain === "valve" || deviceType.name === "WaterValve") {
-      entityInstance = new ValveEntity(this, state, deviceType);
+      entityInstance = new ValveEntity(this, identityState, deviceType);
     } else if (
       domain === "air_quality" ||
       deviceType.name === "AirQualitySensor" ||
@@ -4455,7 +3717,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         "radon",
       ].includes(deviceClass ?? "")
     ) {
-      entityInstance = new AirQualityEntity(this, state, deviceType);
+      entityInstance = new AirQualityEntity(this, identityState, deviceType);
     } else if (
       (domain === "vacuum" ||
         effectiveProfile === "roboticVacuumCleaner" ||
@@ -4463,11 +3725,11 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       (effectiveProfile === "roboticVacuumCleaner" ||
         deviceType.name === "RoboticVacuumCleaner")
     ) {
-      entityInstance = new VacuumEntity(this, state, deviceType);
+      entityInstance = new VacuumEntity(this, identityState, deviceType);
     } else if (override === "Oven" || deviceType.name === "Oven") {
-      entityInstance = new OvenEntity(this, state, deviceType);
+      entityInstance = new OvenEntity(this, identityState, deviceType);
     } else if (override === "Cooktop" || deviceType.name === "Cooktop") {
-      entityInstance = new CooktopEntity(this, state, deviceType);
+      entityInstance = new CooktopEntity(this, identityState, deviceType);
     } else if (
       domain === "climate" ||
       deviceType.name === "Thermostat" ||
@@ -4475,20 +3737,26 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       override === "thermostat" ||
       override === "Thermostat"
     ) {
-      entityInstance = new ClimateEntity(this, state, deviceType);
+      entityInstance = new ClimateEntity(this, identityState, deviceType);
     } else if (domain === "humidifier") {
-      entityInstance = new HumidifierEntity(this, state, deviceType);
+      entityInstance = new HumidifierEntity(this, identityState, deviceType);
     } else if (
       domain === "media_player" &&
       effectiveProfile === "basicVideoPlayer"
     ) {
-      entityInstance = new MediaPlayerEntity(this, state, deviceType);
+      entityInstance = new MediaPlayerEntity(this, identityState, deviceType);
     } else if (override === "PetFeeder" || domain === "button") {
-      entityInstance = new PetFeederEntity(this, state, deviceType);
+      entityInstance = new PetFeederEntity(this, identityState, deviceType);
     } else {
       // General base fallback or standard converters will wrap this
-      entityInstance = new BaseEntity(this, state, deviceType);
+      entityInstance = new BaseEntity(
+        this,
+        identityState,
+        deviceType,
+        controlEntityId,
+      );
     }
+    entityInstance.controlEntityId = controlEntityId;
 
     this.entities.set(entityId, entityInstance);
     // Keep supported entities in discovery even when their initial HA state is
@@ -4533,14 +3801,20 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                 );
                 return;
               }
+              const conflict = this.exportProtocolConflict(entityId, "matter");
+              if (conflict) {
+                this.recordEntityDiagnostic(entityId, conflict);
+                this.log.warn(conflict);
+                this.pendingRestore.delete(exportedId);
+                return;
+              }
               await this.activateComposite(entityId);
               this.pendingRestore.delete(exportedId);
               return;
             }
             if (exportedId.startsWith("mqtt.")) {
-              if (this.mqttEntities.has(exportedId)) {
-                await this.activateMqttEntity(exportedId);
-              }
+              await this.activateMqttEntity(exportedId);
+              this.pendingRestore.delete(exportedId);
               return;
             }
             if (!this.entities.has(exportedId)) {
@@ -4667,166 +3941,183 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     forceRecreate = false,
   ): Promise<void> {
-    const candidate = this.getCompositeCandidate(entityId);
-    if (!candidate) return this.activateEntity(entityId, forceRecreate);
-    if (this.compositeDevices.has(candidate.deviceId) && !forceRecreate) return;
-
-    const info = this.getHaRegistryInfo(entityId);
-    const proposedNodeName =
-      candidate.config?.friendly_name ||
-      candidate.config?.name ||
-      info.device_name ||
-      this.entities.get(entityId)?.state.attributes.friendly_name ||
-      entityId;
-    // Immutable identity (see node-identity.ts): adopt the name already paired.
-    const nodeName = this.nodeIdentities.pin(
-      this.compositeStorageKey(candidate.deviceId),
-      String(proposedNodeName),
-      [
-        String(
-          this.entities.get(entityId)?.state.attributes.friendly_name ?? "",
-        ),
-        String(info.device_name ?? ""),
-      ],
-    );
-    // Discovery can run again after a Home Assistant reconnect. Matterbridge
-    // retains the already commissioned ServerNode, so registering another
-    // endpoint with the same name is rejected. Reuse that live node instead,
-    // UNLESS this is an explicit factory reset (forceRecreate = true).
-    if (!forceRecreate) {
-      const existingEndpoint = this.getDeviceByName(nodeName);
-      if (
-        existingEndpoint?.serverNode &&
-        existingEndpoint.uniqueId ===
-          `device_${candidate.deviceId}`.substring(0, 32)
-      ) {
-        const composite = new CompositeDeviceEntity(
-          this,
-          candidate.deviceId,
-          nodeName,
-          candidate.members,
-          candidate.config?.primary_entity,
-        );
-        composite.adoptEndpoint(existingEndpoint);
-        for (const member of candidate.members) {
-          const memberEndpoint = composite.endpoints.get(member.entityId);
-          if (memberEndpoint) {
-            this.installMatterCommandResponsePolicy(
-              memberEndpoint,
-              member.entityId,
-              composite,
-            );
-          }
-        }
-        this.compositeDevices.set(candidate.deviceId, composite);
-        this.matterbridgeDevices.set(
-          this.compositeStorageKey(candidate.deviceId),
-          existingEndpoint,
-        );
-        candidate.members.forEach((member) =>
-          this.compositeMembership.set(member.entityId, candidate.deviceId),
-        );
-        if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
-          try {
-            await existingEndpoint.serverNode.start();
-          } catch (err) {
-            this.log.error(
-              `Failed to start adopted serverNode for composite ${nodeName}: ${err}`,
-            );
-          }
-        }
-        await composite.syncInitialState();
-        for (const member of candidate.members) {
-          const memberState = this.entities.get(member.entityId)?.state;
-          if (memberState && isUnavailable(memberState)) {
-            void (composite as any).setMemberReachability?.(
-              member.entityId,
-              false,
-            );
-            void (composite as any).setMemberInactiveState?.(member.entityId);
-          } else if (memberState) {
-            void (composite as any).setMemberReachability?.(
-              member.entityId,
-              true,
-            );
-          }
-        }
-        const primaryState = this.entities.get(
-          composite.primaryEntityId,
-        )?.state;
-        if (primaryState && isUnavailable(primaryState)) {
-          void (composite as any).setReachability?.(false);
-        } else if (primaryState) {
-          void (composite as any).setReachability?.(true);
-        }
-        this.log.notice(
-          `Reused existing Matter node ${idn}${nodeName}${rs}; it remains paired and was not recreated.`,
-        );
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      const conflict = this.exportProtocolConflict(entityId, "matter");
+      if (conflict) throw new Error(conflict);
+      const candidate = this.getCompositeCandidate(entityId);
+      if (!candidate) return this.activateEntity(entityId, forceRecreate);
+      if (this.compositeDevices.has(candidate.deviceId) && !forceRecreate)
         return;
-      }
-    }
 
-    const composite = new CompositeDeviceEntity(
-      this,
-      candidate.deviceId,
-      nodeName,
-      candidate.members,
-      candidate.config?.primary_entity,
-    );
-    const endpoint = await composite.createEndpoint();
-    for (const member of candidate.members) {
-      const memberEndpoint = composite.endpoints.get(member.entityId);
-      if (memberEndpoint) {
-        this.installMatterCommandResponsePolicy(
-          memberEndpoint,
-          member.entityId,
-          composite,
-        );
-      }
-    }
-    await this.prepareEndpointForRegistration(endpoint, candidate.deviceId);
-    await this.registerDevice(endpoint);
-    const serverNode = (endpoint as any).serverNode;
-    if (!serverNode) {
-      await this.unregisterDevice(endpoint).catch(() => undefined);
-      throw new Error(
-        `Matter server node was not created for device ${candidate.deviceId}.`,
+      const info = this.getHaRegistryInfo(entityId);
+      const proposedNodeName =
+        candidate.config?.friendly_name ||
+        candidate.config?.name ||
+        info.device_name ||
+        this.entities.get(entityId)?.state.attributes.friendly_name ||
+        entityId;
+      // Immutable identity (see node-identity.ts): adopt the name already paired.
+      const nodeName = this.nodeIdentities.pin(
+        this.compositeStorageKey(candidate.deviceId),
+        String(proposedNodeName),
+        [
+          String(
+            this.entities.get(entityId)?.state.attributes.friendly_name ?? "",
+          ),
+          String(info.device_name ?? ""),
+        ],
       );
-    }
-    if (!serverNode.lifecycle?.isOnline) await serverNode.start();
-    // Atomic verification: verify that all member endpoints exist and root is online
-    for (const member of candidate.members) {
-      const ep = composite.endpoints.get(member.entityId);
-      if (!ep) {
+      // Discovery can run again after a Home Assistant reconnect. Matterbridge
+      // retains the already commissioned ServerNode, so registering another
+      // endpoint with the same name is rejected. Reuse that live node instead,
+      // UNLESS this is an explicit factory reset (forceRecreate = true).
+      if (!forceRecreate) {
+        const existingEndpoint = this.getDeviceByName(nodeName);
+        if (
+          existingEndpoint?.serverNode &&
+          existingEndpoint.uniqueId ===
+            `device_${candidate.deviceId}`.substring(0, 32)
+        ) {
+          const composite = new CompositeDeviceEntity(
+            this,
+            candidate.deviceId,
+            nodeName,
+            candidate.members,
+            candidate.config?.primary_entity,
+          );
+          composite.adoptEndpoint(existingEndpoint);
+          for (const member of candidate.members) {
+            const memberEndpoint = composite.endpoints.get(member.entityId);
+            if (memberEndpoint) {
+              this.installMatterCommandResponsePolicy(
+                memberEndpoint,
+                member.entityId,
+                composite,
+              );
+            }
+          }
+          this.compositeDevices.set(candidate.deviceId, composite);
+          this.matterbridgeDevices.set(
+            this.compositeStorageKey(candidate.deviceId),
+            existingEndpoint,
+          );
+          candidate.members.forEach((member) =>
+            this.compositeMembership.set(member.entityId, candidate.deviceId),
+          );
+          if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
+            try {
+              if (
+                !(this.matterbridge as any)?.deferNodeStart?.(
+                  existingEndpoint.serverNode,
+                )
+              ) {
+                await existingEndpoint.serverNode.start();
+              }
+            } catch (err) {
+              this.log.error(
+                `Failed to start adopted serverNode for composite ${nodeName}: ${err}`,
+              );
+            }
+          }
+          await composite.syncInitialState();
+          for (const member of candidate.members) {
+            const memberState = this.entities.get(member.entityId)?.state;
+            if (memberState && isUnavailable(memberState)) {
+              void (composite as any).setMemberReachability?.(
+                member.entityId,
+                false,
+              );
+              void (composite as any).setMemberInactiveState?.(member.entityId);
+            } else if (memberState) {
+              void (composite as any).setMemberReachability?.(
+                member.entityId,
+                true,
+              );
+            }
+          }
+          const primaryState = this.entities.get(
+            composite.primaryEntityId,
+          )?.state;
+          if (primaryState && isUnavailable(primaryState)) {
+            void (composite as any).setReachability?.(false);
+          } else if (primaryState) {
+            void (composite as any).setReachability?.(true);
+          }
+          this.log.notice(
+            `Reused existing Matter node ${idn}${nodeName}${rs}; it remains paired and was not recreated.`,
+          );
+          return;
+        }
+      }
+
+      const composite = new CompositeDeviceEntity(
+        this,
+        candidate.deviceId,
+        nodeName,
+        candidate.members,
+        candidate.config?.primary_entity,
+      );
+      const endpoint = await composite.createEndpoint();
+      for (const member of candidate.members) {
+        const memberEndpoint = composite.endpoints.get(member.entityId);
+        if (memberEndpoint) {
+          this.installMatterCommandResponsePolicy(
+            memberEndpoint,
+            member.entityId,
+            composite,
+          );
+        }
+      }
+      await this.prepareEndpointForRegistration(endpoint, candidate.deviceId);
+      await this.registerDevice(endpoint);
+      const serverNode = (endpoint as any).serverNode;
+      if (!serverNode) {
+        await this.unregisterDevice(endpoint).catch(() => undefined);
         throw new Error(
-          `Composite member ${member.entityId} was not created in composite device ${nodeName}.`,
+          `Matter server node was not created for device ${candidate.deviceId}.`,
         );
       }
-    }
-
-    this.compositeDevices.set(candidate.deviceId, composite);
-    this.matterbridgeDevices.set(
-      this.compositeStorageKey(candidate.deviceId),
-      endpoint,
-    );
-    candidate.members.forEach((member) =>
-      this.compositeMembership.set(member.entityId, candidate.deviceId),
-    );
-    await composite.syncInitialState();
-    for (const member of candidate.members) {
-      const memberState = this.entities.get(member.entityId)?.state;
-      if (memberState && isUnavailable(memberState)) {
-        void (composite as any).setMemberReachability?.(member.entityId, false);
-        void (composite as any).setMemberInactiveState?.(member.entityId);
+      if (!serverNode.lifecycle?.isOnline)
+        if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
+          await serverNode.start();
+        }
+      // Atomic verification: verify that all member endpoints exist and root is online
+      for (const member of candidate.members) {
+        const ep = composite.endpoints.get(member.entityId);
+        if (!ep) {
+          throw new Error(
+            `Composite member ${member.entityId} was not created in composite device ${nodeName}.`,
+          );
+        }
       }
-    }
-    const primaryState = this.entities.get(composite.primaryEntityId)?.state;
-    if (primaryState && isUnavailable(primaryState)) {
-      void (composite as any).setReachability?.(false);
-    }
-    this.log.notice(
-      `Exported composite Matter device ${idn}${nodeName}${rs} with endpoints: ${candidate.members.map((member) => member.entityId).join(", ")}`,
-    );
+
+      this.compositeDevices.set(candidate.deviceId, composite);
+      this.matterbridgeDevices.set(
+        this.compositeStorageKey(candidate.deviceId),
+        endpoint,
+      );
+      candidate.members.forEach((member) =>
+        this.compositeMembership.set(member.entityId, candidate.deviceId),
+      );
+      await composite.syncInitialState();
+      for (const member of candidate.members) {
+        const memberState = this.entities.get(member.entityId)?.state;
+        if (memberState && isUnavailable(memberState)) {
+          void (composite as any).setMemberReachability?.(
+            member.entityId,
+            false,
+          );
+          void (composite as any).setMemberInactiveState?.(member.entityId);
+        }
+      }
+      const primaryState = this.entities.get(composite.primaryEntityId)?.state;
+      if (primaryState && isUnavailable(primaryState)) {
+        void (composite as any).setReachability?.(false);
+      }
+      this.log.notice(
+        `Exported composite Matter device ${idn}${nodeName}${rs} with endpoints: ${candidate.members.map((member) => member.entityId).join(", ")}`,
+      );
+    });
   }
 
   /** Create a bridged endpoint and let Matterbridge own its lifecycle. */
@@ -4834,244 +4125,243 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     forceRecreate = false,
   ): Promise<void> {
-    const mapped = this.matterbridgeDevices.get(entityId) as any;
-    if (mapped && !forceRecreate) {
-      if (!mapped.lifecycle?.isGone && !mapped.serverNode?.lifecycle?.isGone)
-        return;
-      this.matterbridgeDevices.delete(entityId);
-    }
-    const entity = this.entities.get(entityId);
-    if (!entity) throw new Error(`Entity ${entityId} was not discovered.`);
-
-    if (entityId.startsWith("camera.")) {
-      const cameraEntity = entity as CameraEntity;
-      const record = this.getOrCreateHomeKitCameraRecord(entityId);
-      const homekitAcc = await cameraEntity.setupHomeKitAccessory(record);
-      await homekitAcc.publish();
-      record.published = true;
-      record.strategy =
-        cameraEntity.capabilities?.strategy || "passthrough_h264";
-      record.state = cameraEntity.state?.state || "idle";
-      await this.saveHomeKitCameraRecords();
-      this.exportedDevices.add(entityId);
-      this.log.notice(
-        `Exported HomeKit standalone camera accessory for ${idn}${entityId}${rs} (port ${record.port})`,
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      const conflict = this.exportProtocolConflict(
+        entityId,
+        entityId.startsWith("camera.") ? "hap" : "matter",
       );
-      return;
-    }
+      if (conflict) throw new Error(conflict);
+      const mapped = this.matterbridgeDevices.get(entityId) as any;
+      if (mapped && !forceRecreate) {
+        if (!mapped.lifecycle?.isGone && !mapped.serverNode?.lifecycle?.isGone)
+          return;
+        this.matterbridgeDevices.delete(entityId);
+      }
+      const entity = this.entities.get(entityId);
+      if (!entity) throw new Error(`Entity ${entityId} was not discovered.`);
+      const boundExportId =
+        this.controlToExportId?.get(entityId) ??
+        this.haIdentityBindings?.find((b) => b.entityId === entityId)?.exportId;
+      if (boundExportId && boundExportId !== entityId) {
+        throw new Error(
+          `Home Assistant entity ${entityId} is bound to historical accessory ${boundExportId} and cannot be activated as a duplicate.`,
+        );
+      }
 
-    let registeredEndpoint: any;
-    try {
-      const endpoint = await entity.createEndpoint();
-      this.installMatterCommandResponsePolicy(endpoint, entityId);
-      const existingEndpoint = endpoint.uniqueId
-        ? this.getDeviceByUniqueId(endpoint.uniqueId)
-        : endpoint.deviceName
-          ? this.getDeviceByName(endpoint.deviceName)
-          : undefined;
+      if (entityId.startsWith("camera.")) {
+        const cameraEntity = entity as CameraEntity;
+        const record = this.getOrCreateHomeKitCameraRecord(entityId);
+        const homekitAcc = await cameraEntity.setupHomeKitAccessory(record);
+        await homekitAcc.publish();
+        record.published = true;
+        record.strategy =
+          cameraEntity.capabilities?.strategy || "passthrough_h264";
+        record.state = cameraEntity.state?.state || "idle";
+        await this.saveHomeKitCameraRecords();
+        this.exportedDevices.add(entityId);
+        this.log.notice(
+          `Exported HomeKit standalone camera accessory for ${idn}${entityId}${rs} (port ${record.port})`,
+        );
+        return;
+      }
 
-      if (
-        !forceRecreate &&
-        existingEndpoint?.serverNode &&
-        !(existingEndpoint.lifecycle as any)?.isGone &&
-        !(existingEndpoint.serverNode.lifecycle as any)?.isGone
-      ) {
-        entity.adoptEndpoint(existingEndpoint);
-        this.installMatterCommandResponsePolicy(existingEndpoint, entityId);
-        this.matterbridgeDevices.set(entityId, existingEndpoint);
-        if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
+      let registeredEndpoint: any;
+      try {
+        const endpoint = await entity.createEndpoint();
+        this.installMatterCommandResponsePolicy(endpoint, entityId);
+        const existingEndpoint = endpoint.uniqueId
+          ? this.getDeviceByUniqueId(endpoint.uniqueId)
+          : endpoint.deviceName
+            ? this.getDeviceByName(endpoint.deviceName)
+            : undefined;
+
+        if (
+          !forceRecreate &&
+          existingEndpoint?.serverNode &&
+          !(existingEndpoint.lifecycle as any)?.isGone &&
+          !(existingEndpoint.serverNode.lifecycle as any)?.isGone
+        ) {
+          entity.adoptEndpoint(existingEndpoint);
+          this.installMatterCommandResponsePolicy(existingEndpoint, entityId);
+          this.matterbridgeDevices.set(entityId, existingEndpoint);
+          if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
+            try {
+              if (
+                !(this.matterbridge as any)?.deferNodeStart?.(
+                  existingEndpoint.serverNode,
+                )
+              ) {
+                await existingEndpoint.serverNode.start();
+              }
+            } catch (err) {
+              this.matterbridgeDevices.delete(entityId);
+              throw new Error(
+                `Failed to start existing Matter node for ${entityId}: ${err}`,
+              );
+            }
+          }
+          await entity.syncInitialState();
+          if (isUnavailable(entity.state)) {
+            void (entity as any).setReachability?.(false);
+            void (entity as any).setInactiveState?.();
+          } else {
+            void (entity as any).setReachability?.(true);
+          }
+          this.log.notice(
+            `Reused existing Matter endpoint ${idn}${entityId}${rs}; it remains paired and was not recreated.`,
+          );
+          return;
+        }
+
+        await this.prepareEndpointForRegistration(endpoint, entityId);
+        await this.registerDevice(endpoint);
+        registeredEndpoint = endpoint;
+        if ((endpoint.lifecycle as any)?.isGone) {
+          throw new Error(
+            `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed endpoint.`,
+          );
+        }
+        // Matterbridge creates the ServerNode during registerDevice(), but nodes
+        // added dynamically after the initial startup interval are not started
+        // by that interval. Start this node explicitly so its commissionable
+        // mDNS record (_matterc._udp) is present before showing its QR code.
+        let serverNode = (endpoint as any).serverNode;
+        if (!serverNode) {
+          const registered =
+            (endpoint.uniqueId &&
+              (this.getDeviceByUniqueId?.(endpoint.uniqueId) as any)) ||
+            (endpoint.deviceName &&
+              (this.getDeviceByName?.(endpoint.deviceName) as any));
+          if (registered?.serverNode) {
+            serverNode = registered.serverNode;
+            (endpoint as any).serverNode = serverNode;
+          }
+        }
+        if (!serverNode) {
+          this.log.error(
+            `Matter server node was not created for ${entityId} (deviceName: "${endpoint.deviceName}", uniqueId: "${endpoint.uniqueId}", mode: "${endpoint.mode}").`,
+          );
+          throw new Error(
+            `Matter server node was not created for ${entityId}.`,
+          );
+        }
+        if (!serverNode.lifecycle?.isOnline) {
+          if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
+            await serverNode.start();
+          }
+        }
+        if (
+          (endpoint.lifecycle as any)?.isGone ||
+          endpoint.lifecycle?.isReady === false
+        ) {
+          await this.unregisterDeviceBounded(
+            endpoint,
+            `unready endpoint for ${entityId}`,
+          ).catch(() => undefined);
+          throw new Error(
+            `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed or unready endpoint.`,
+          );
+        }
+        if (
+          serverNode &&
+          typeof (serverNode as any).setStateOf === "function"
+        ) {
           try {
-            await existingEndpoint.serverNode.start();
-          } catch (err) {
-            this.matterbridgeDevices.delete(entityId);
-            throw new Error(
-              `Failed to start existing Matter node for ${entityId}: ${err}`,
+            const { BasicInformationServer } =
+              await import("@matter/node/behaviors");
+            await (serverNode as any).setStateOf(BasicInformationServer, {
+              nodeLabel: endpoint.deviceName,
+              productLabel:
+                (endpoint as any).productLabel ?? endpoint.deviceName,
+              ...(typeof endpoint.softwareVersion === "number"
+                ? { softwareVersion: endpoint.softwareVersion }
+                : {}),
+              ...(typeof endpoint.softwareVersionString === "string" &&
+              endpoint.softwareVersionString
+                ? { softwareVersionString: endpoint.softwareVersionString }
+                : {}),
+            });
+          } catch (e) {
+            this.log.debug(
+              `Failed to update basicInformation on serverNode for ${entityId}: ${e}`,
             );
           }
         }
+        this.matterbridgeDevices.set(entityId, endpoint);
         await entity.syncInitialState();
         if (isUnavailable(entity.state)) {
           void (entity as any).setReachability?.(false);
           void (entity as any).setInactiveState?.();
-        } else {
-          void (entity as any).setReachability?.(true);
         }
-        this.log.notice(
-          `Reused existing Matter endpoint ${idn}${entityId}${rs}; it remains paired and was not recreated.`,
-        );
-        return;
-      }
-
-      await this.prepareEndpointForRegistration(endpoint, entityId);
-      await this.registerDevice(endpoint);
-      registeredEndpoint = endpoint;
-      if ((endpoint.lifecycle as any)?.isGone) {
-        throw new Error(
-          `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed endpoint.`,
-        );
-      }
-      // Matterbridge creates the ServerNode during registerDevice(), but nodes
-      // added dynamically after the initial startup interval are not started
-      // by that interval. Start this node explicitly so its commissionable
-      // mDNS record (_matterc._udp) is present before showing its QR code.
-      let serverNode = (endpoint as any).serverNode;
-      if (!serverNode) {
-        const registered =
-          (endpoint.uniqueId &&
-            (this.getDeviceByUniqueId?.(endpoint.uniqueId) as any)) ||
-          (endpoint.deviceName &&
-            (this.getDeviceByName?.(endpoint.deviceName) as any));
-        if (registered?.serverNode) {
-          serverNode = registered.serverNode;
-          (endpoint as any).serverNode = serverNode;
+        this.log.notice(`Exported bridged endpoint ${idn}${entityId}${rs}`);
+      } catch (err) {
+        if (registeredEndpoint) {
+          this.matterbridgeDevices.delete(entityId);
+          await this.unregisterDeviceBounded(
+            registeredEndpoint,
+            `rollback failed activation for ${entityId}`,
+          ).catch(() => undefined);
         }
-      }
-      if (!serverNode) {
-        this.log.error(
-          `Matter server node was not created for ${entityId} (deviceName: "${endpoint.deviceName}", uniqueId: "${endpoint.uniqueId}", mode: "${endpoint.mode}").`,
+        this.log.error(`Failed to activate entity ${entityId}: ${err}`);
+        this.recordEntityDiagnostic(
+          entityId,
+          `No se pudo publicar el accesorio Matter: ${String(err)}`,
         );
-        throw new Error(`Matter server node was not created for ${entityId}.`);
+        throw err;
       }
-      if (!serverNode.lifecycle?.isOnline) {
-        await serverNode.start();
-      }
-      if (
-        (endpoint.lifecycle as any)?.isGone ||
-        endpoint.lifecycle?.isReady === false
-      ) {
-        await this.unregisterDeviceBounded(
-          endpoint,
-          `unready endpoint for ${entityId}`,
-        ).catch(() => undefined);
-        throw new Error(
-          `Matter endpoint initialization failed for ${entityId}; refusing to publish a destroyed or unready endpoint.`,
-        );
-      }
-      if (serverNode && typeof (serverNode as any).setStateOf === "function") {
-        try {
-          const { BasicInformationServer } =
-            await import("matterbridge/matter/behaviors");
-          await (serverNode as any).setStateOf(BasicInformationServer, {
-            nodeLabel: endpoint.deviceName,
-            productLabel: (endpoint as any).productLabel ?? endpoint.deviceName,
-          });
-        } catch (e) {
-          this.log.debug(
-            `Failed to update basicInformation on serverNode for ${entityId}: ${e}`,
-          );
-        }
-      }
-      this.matterbridgeDevices.set(entityId, endpoint);
-      await entity.syncInitialState();
-      if (isUnavailable(entity.state)) {
-        void (entity as any).setReachability?.(false);
-        void (entity as any).setInactiveState?.();
-      }
-      this.log.notice(`Exported bridged endpoint ${idn}${entityId}${rs}`);
-    } catch (err) {
-      if (registeredEndpoint) {
-        this.matterbridgeDevices.delete(entityId);
-        await this.unregisterDeviceBounded(
-          registeredEndpoint,
-          `rollback failed activation for ${entityId}`,
-        ).catch(() => undefined);
-      }
-      this.log.error(`Failed to activate entity ${entityId}: ${err}`);
-      this.recordEntityDiagnostic(
-        entityId,
-        `No se pudo publicar el accesorio Matter: ${String(err)}`,
-      );
-      throw err;
-    }
+    });
   }
 
-  /** Create an MQTT bridged endpoint and let Matterbridge own its lifecycle. */
+  /**
+   * Migrate and activate a historical MQTT export onto its bound Home Assistant entity
+   * without changing its persisted Matter/HAP identity. Fails closed when unbound or ambiguous.
+   */
   public async activateMqttEntity(entityId: string): Promise<void> {
-    const previous = this.mqttActivations.get(entityId);
-    const activation = (previous ?? Promise.resolve())
-      .catch(() => undefined)
-      .then(() => this.activateDiscoveredMqttEntity(entityId));
-    this.mqttActivations.set(entityId, activation);
-    try {
-      await activation;
-    } finally {
-      if (this.mqttActivations.get(entityId) === activation) {
-        this.mqttActivations.delete(entityId);
-      }
+    const historicalName = this.nodeIdentities.get(entityId);
+    const entities = Array.from(this.ha?.hassEntities?.values() ?? []);
+    const [plan] = reconcileHistoricalExports({
+      historical: [
+        {
+          exportId: entityId,
+          identity: { pinnedName: historicalName ?? entityId },
+        },
+      ],
+      bindings: this.haIdentityBindings,
+      entities,
+    });
+    if (!plan || plan.status !== "bound" || !plan.entityId) {
+      throw new Error(
+        `Legacy MQTT accessory ${entityId} requires an explicit Home Assistant identity migration (${plan?.status ?? "requires-binding"}).`,
+      );
     }
-  }
-
-  private async activateDiscoveredMqttEntity(entityId: string): Promise<void> {
-    const entity = this.mqttEntities.get(entityId);
-    if (!entity) throw new Error(`MQTT Entity ${entityId} was not discovered.`);
-    const activeEndpoint = this.matterbridgeDevices.get(entityId);
-    if (activeEndpoint && activeEndpoint === entity.endpoint) return;
-
-    try {
-      const endpoint = await entity.createEndpoint();
-      if (activeEndpoint) {
-        entity.adoptEndpoint(activeEndpoint);
-        await entity.syncInitialState();
-        return;
-      }
-      this.installMatterCommandResponsePolicy(endpoint, entityId);
-      const existingEndpoint = endpoint.uniqueId
-        ? this.getDeviceByUniqueId(endpoint.uniqueId)
-        : endpoint.deviceName
-          ? this.getDeviceByName(endpoint.deviceName)
-          : undefined;
-      if (existingEndpoint?.serverNode) {
-        entity.adoptEndpoint(existingEndpoint);
-        this.installMatterCommandResponsePolicy(existingEndpoint, entityId);
-        this.matterbridgeDevices.set(entityId, existingEndpoint);
-        if (!existingEndpoint.serverNode.lifecycle?.isOnline) {
-          try {
-            await existingEndpoint.serverNode.start();
-          } catch (err) {
-            this.log.error(
-              `Failed to start adopted serverNode for MQTT ${entityId}: ${err}`,
-            );
-          }
-        }
-        await entity.syncInitialState();
-        this.log.notice(
-          `Reused existing Matter endpoint ${idn}${entityId}${rs}; it remains paired.`,
-        );
-        return;
-      }
-      await this.prepareEndpointForRegistration(endpoint, entityId);
-      await this.registerDevice(endpoint);
-      const serverNode = (endpoint as any).serverNode;
-      if (!serverNode) {
-        this.log.error(
-          `Matter server node was not created for MQTT ${entityId} (deviceName: "${endpoint.deviceName}", uniqueId: "${endpoint.uniqueId}", mode: "${endpoint.mode}").`,
-        );
-        throw new Error(`Matter server node was not created for ${entityId}.`);
-      }
-      if (!serverNode.lifecycle?.isOnline) {
-        await serverNode.start();
-      }
-      if (serverNode && typeof (serverNode as any).setStateOf === "function") {
-        try {
-          const { BasicInformationServer } =
-            await import("matterbridge/matter/behaviors");
-          await (serverNode as any).setStateOf(BasicInformationServer, {
-            nodeLabel: endpoint.deviceName,
-            productLabel: (endpoint as any).productLabel ?? endpoint.deviceName,
-          });
-        } catch (e) {
-          this.log.debug(
-            `Failed to update basicInformation on serverNode for ${entityId}: ${e}`,
-          );
-        }
-      }
-      this.matterbridgeDevices.set(entityId, endpoint);
-      await entity.syncInitialState();
-      this.log.notice(`Exported bridged MQTT endpoint ${idn}${entityId}${rs}`);
-    } catch (err) {
-      this.log.error(`Failed to activate MQTT entity ${entityId}: ${err}`);
-      throw err;
+    const targetEntityId = plan.entityId;
+    const existingClaimant = this.controlToExportId.get(targetEntityId);
+    if (existingClaimant && existingClaimant !== entityId) {
+      throw new Error(
+        `Home Assistant entity ${targetEntityId} is already bound to historical accessory ${existingClaimant}.`,
+      );
     }
+    const haState = this.ha?.hassStates?.get(targetEntityId);
+    if (!haState) {
+      throw new Error(
+        `Bound Home Assistant entity ${targetEntityId} for legacy ${entityId} is not currently available.`,
+      );
+    }
+    if (!this.entities.has(entityId)) {
+      await this.registerHAEntity(haState, entityId);
+    } else {
+      const existing = this.entities.get(entityId)!;
+      existing.controlEntityId = targetEntityId;
+      existing.state = haState;
+    }
+    if (!this.entities.has(entityId)) {
+      throw new Error(
+        `Bound Home Assistant entity ${targetEntityId} for legacy ${entityId} could not be registered under historical identity ${entityId}.`,
+      );
+    }
+    this.controlToExportId.set(targetEntityId, entityId);
+    this.exportedDevices.add(entityId);
+    await this.activateEntity(entityId);
   }
 
   /**
@@ -5083,18 +4373,109 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     pairingCode?: string | null;
     manualPairingCode?: string | null;
   }> {
-    if (entityId.startsWith("mqtt.")) {
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      // Cameras use the existing HAP camera path; all other registrations here are Matter.
+      const targetProtocol = entityId.startsWith("camera.") ? "hap" : "matter";
+      const conflict = this.exportProtocolConflict(entityId, targetProtocol);
+      if (conflict) return { success: false, error: conflict };
+      if (entityId.startsWith("mqtt.")) {
+        return {
+          success: false,
+          error:
+            "Legacy MQTT identity requires an explicit Home Assistant mapping. Existing selection and storage are preserved.",
+        };
+      }
+      const boundExportId =
+        this.controlToExportId?.get(entityId) ??
+        this.haIdentityBindings?.find((b) => b.entityId === entityId)?.exportId;
+      if (boundExportId && boundExportId !== entityId) {
+        return {
+          success: false,
+          error: `Home Assistant entity ${entityId} is already bound to historical accessory ${boundExportId} and cannot be exported as a duplicate.`,
+        };
+      }
+      if (!this.entities.has(entityId)) {
+        return { success: false, error: "Device not found in discovery." };
+      }
+      if (this.isAuxiliaryEntity(entityId)) {
+        return {
+          success: false,
+          error:
+            "This is an auxiliary action of the main device and cannot be exported independently.",
+        };
+      }
+      // DPS generic entities are display-only datapoints; they cannot be published.
+      if (this.isDpsGenericEntity(entityId)) {
+        return {
+          success: false,
+          error:
+            "Esta entidad es un datapoint genérico DPS y no se puede publicar en Matter.",
+        };
+      }
+      const deviceId = (this.ha as any).hassEntities?.get(entityId)?.device_id;
+      // Multi-switch: each canal is registered as an independent Matter accessory.
+      // Skip the composite path entirely so every switch gets its own QR code.
+      const isMultiSwitch = deviceId
+        ? this.isMultiSwitchDevice(deviceId)
+        : false;
+      // Pin the mode while every sibling entity is loaded (user-driven export).
+      if (deviceId)
+        this.nodeIdentities.pin(
+          `mode:${deviceId}`,
+          isMultiSwitch ? "multi" : "composite",
+        );
+
+      if (isMultiSwitch && deviceId) {
+        const compKey = this.compositeStorageKey(deviceId);
+        if (
+          this.exportedDevices.has(compKey) ||
+          this.compositeDevices.has(deviceId)
+        ) {
+          return {
+            success: false,
+            error:
+              "El dispositivo ya tiene un accesorio compuesto. Se conserva su vinculación existente.",
+          };
+        }
+      }
+
       try {
+        const composite = isMultiSwitch
+          ? undefined
+          : this.getCompositeCandidate(entityId);
+        if (composite) {
+          const key = this.compositeStorageKey(composite.deviceId);
+          this.exportedDevices.add(key);
+          composite.members.forEach((member) =>
+            this.exportedDevices.delete(member.entityId),
+          );
+          try {
+            await this.activateComposite(entityId);
+            await this.saveExportedDevices();
+            // Return the pairing code immediately so the frontend can show the QR
+            // without waiting for the next /api/custom/devices poll.
+            const compositeEndpoint = this.matterbridgeDevices.get(key);
+            const connection = compositeEndpoint
+              ? this.getMatterConnectionInfo(compositeEndpoint)
+              : null;
+            return {
+              success: true,
+              pairingCode: connection?.pairingCode ?? null,
+              manualPairingCode: connection?.manualPairingCode ?? null,
+            };
+          } catch (error) {
+            this.exportedDevices.delete(key);
+            throw error;
+          }
+        }
         this.exportedDevices.add(entityId);
-        await this.activateMqttEntity(entityId);
+        await this.activateEntity(entityId);
         await this.saveExportedDevices();
         this.log.notice(
-          `Manually exported bridged MQTT endpoint for ${entityId}`,
+          `Manually exported bridged endpoint for ${entityId}${isMultiSwitch ? " (multi-switch: independent QR)" : ""}`,
         );
-        const endpoint = this.matterbridgeDevices.get(entityId);
-        const connection = endpoint
-          ? this.getMatterConnectionInfo(endpoint)
-          : null;
+        const ep = this.matterbridgeDevices.get(entityId);
+        const connection = ep ? this.getMatterConnectionInfo(ep) : null;
         return {
           success: true,
           pairingCode: connection?.pairingCode ?? null,
@@ -5102,106 +4483,14 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         };
       } catch (err) {
         this.exportedDevices.delete(entityId);
-        this.log.error(
-          `Failed to manually register MQTT entity ${entityId}: ${err}`,
+        this.log.error(`Failed to manually register ${entityId}: ${err}`);
+        this.recordEntityDiagnostic(
+          entityId,
+          `No se pudo publicar manualmente: ${String(err)}`,
         );
         return { success: false, error: String(err) };
       }
-    }
-    if (!this.entities.has(entityId)) {
-      return { success: false, error: "Device not found in discovery." };
-    }
-    if (this.isAuxiliaryEntity(entityId)) {
-      return {
-        success: false,
-        error:
-          "This is an auxiliary action of the main device and cannot be exported independently.",
-      };
-    }
-    // DPS generic entities are display-only datapoints; they cannot be published.
-    if (this.isDpsGenericEntity(entityId)) {
-      return {
-        success: false,
-        error:
-          "Esta entidad es un datapoint genérico DPS y no se puede publicar en Matter.",
-      };
-    }
-    const deviceId = (this.ha as any).hassEntities?.get(entityId)?.device_id;
-    // Multi-switch: each canal is registered as an independent Matter accessory.
-    // Skip the composite path entirely so every switch gets its own QR code.
-    const isMultiSwitch = deviceId ? this.isMultiSwitchDevice(deviceId) : false;
-    // Pin the mode while every sibling entity is loaded (user-driven export).
-    if (deviceId)
-      this.nodeIdentities.pin(
-        `mode:${deviceId}`,
-        isMultiSwitch ? "multi" : "composite",
-      );
-
-    if (isMultiSwitch && deviceId) {
-      const compKey = this.compositeStorageKey(deviceId);
-      if (
-        this.exportedDevices.has(compKey) ||
-        this.compositeDevices.has(deviceId)
-      ) {
-        return {
-          success: false,
-          error:
-            "El dispositivo ya tiene un accesorio compuesto. Se conserva su vinculación existente.",
-        };
-      }
-    }
-
-    try {
-      const composite = isMultiSwitch
-        ? undefined
-        : this.getCompositeCandidate(entityId);
-      if (composite) {
-        const key = this.compositeStorageKey(composite.deviceId);
-        this.exportedDevices.add(key);
-        composite.members.forEach((member) =>
-          this.exportedDevices.delete(member.entityId),
-        );
-        try {
-          await this.activateComposite(entityId);
-          await this.saveExportedDevices();
-          // Return the pairing code immediately so the frontend can show the QR
-          // without waiting for the next /api/custom/devices poll.
-          const compositeEndpoint = this.matterbridgeDevices.get(key);
-          const connection = compositeEndpoint
-            ? this.getMatterConnectionInfo(compositeEndpoint)
-            : null;
-          return {
-            success: true,
-            pairingCode: connection?.pairingCode ?? null,
-            manualPairingCode: connection?.manualPairingCode ?? null,
-          };
-        } catch (error) {
-          this.exportedDevices.delete(key);
-          throw error;
-        }
-      }
-      this.exportedDevices.add(entityId);
-      await this.activateEntity(entityId);
-      await this.saveExportedDevices();
-      this.log.notice(
-        `Manually exported bridged endpoint for ${entityId}${isMultiSwitch ? " (multi-switch: independent QR)" : ""}`,
-      );
-      const ep = this.matterbridgeDevices.get(entityId);
-      const connection = ep ? this.getMatterConnectionInfo(ep) : null;
-      return {
-        success: true,
-        pairingCode: connection?.pairingCode ?? null,
-        manualPairingCode: connection?.manualPairingCode ?? null,
-      };
-    } catch (err) {
-      this.exportedDevices.delete(entityId);
-      this.log.error(`Failed to manually register ${entityId}: ${err}`);
-      this.recordEntityDiagnostic(
-        entityId,
-        `No se pudo publicar manualmente: ${String(err)}`,
-      );
-      return { success: false, error: String(err) };
-    }
+    });
   }
 
   /**
@@ -5210,72 +4499,77 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   public async manualUnregister(
     entityId: string,
   ): Promise<{ success: boolean; error?: string }> {
-    const previousSelection = new Set(this.exportedDevices);
-    const affectedSelections = new Set<string>([entityId]);
-    const candidateDeviceId =
-      this.compositeMembership.get(entityId) ??
-      this.getCompositeCandidate(entityId)?.deviceId;
-    if (candidateDeviceId) {
-      affectedSelections.add(this.compositeStorageKey(candidateDeviceId));
-      for (const member of this.getCompositeCandidate(entityId)?.members ?? [])
-        affectedSelections.add(member.entityId);
-    }
-    try {
-      if (entityId.startsWith("camera.")) {
-        const camera = this.entities.get(entityId) as CameraEntity | undefined;
-        if (camera?.homekitAccessory) await camera.homekitAccessory.unpublish();
-        const record = this.homekitCameraRecords.get(entityId);
-        if (record) {
-          record.published = false;
-          await this.saveHomeKitCameraRecords();
-        }
-      } else if (!entityId.startsWith("mqtt.")) {
-        const deviceId =
-          this.compositeMembership.get(entityId) ??
-          this.getCompositeCandidate(entityId)?.deviceId;
-        if (deviceId) {
-          const candidate = this.getCompositeCandidate(entityId);
-          await this.disposeCompositeNode(deviceId);
-          this.exportedDevices.delete(this.compositeStorageKey(deviceId));
-          candidate?.members.forEach((member) =>
-            this.exportedDevices.delete(member.entityId),
-          );
+    return this.runMatterAccessoryOperation(entityId, async () => {
+      const previousSelection = new Set(this.exportedDevices);
+      const affectedSelections = new Set<string>([entityId]);
+      const candidateDeviceId =
+        this.compositeMembership.get(entityId) ??
+        this.getCompositeCandidate(entityId)?.deviceId;
+      if (candidateDeviceId) {
+        affectedSelections.add(this.compositeStorageKey(candidateDeviceId));
+        for (const member of this.getCompositeCandidate(entityId)?.members ??
+          [])
+          affectedSelections.add(member.entityId);
+      }
+      try {
+        if (entityId.startsWith("camera.")) {
+          const camera = this.entities.get(entityId) as
+            CameraEntity | undefined;
+          if (camera?.homekitAccessory)
+            await camera.homekitAccessory.unpublish();
+          const record = this.homekitCameraRecords.get(entityId);
+          if (record) {
+            record.published = false;
+            await this.saveHomeKitCameraRecords();
+          }
+        } else if (!entityId.startsWith("mqtt.")) {
+          const deviceId =
+            this.compositeMembership.get(entityId) ??
+            this.getCompositeCandidate(entityId)?.deviceId;
+          if (deviceId) {
+            const candidate = this.getCompositeCandidate(entityId);
+            await this.disposeCompositeNode(deviceId);
+            this.exportedDevices.delete(this.compositeStorageKey(deviceId));
+            candidate?.members.forEach((member) =>
+              this.exportedDevices.delete(member.entityId),
+            );
+          } else {
+            const endpoint = this.matterbridgeDevices.get(entityId);
+            if (endpoint)
+              await this.unregisterDeviceBounded(
+                endpoint,
+                `manual unregister ${entityId}`,
+              );
+            this.matterbridgeDevices.delete(entityId);
+          }
         } else {
           const endpoint = this.matterbridgeDevices.get(entityId);
           if (endpoint)
             await this.unregisterDeviceBounded(
               endpoint,
-              `manual unregister ${entityId}`,
+              `manual MQTT unregister ${entityId}`,
             );
           this.matterbridgeDevices.delete(entityId);
         }
-      } else {
-        const endpoint = this.matterbridgeDevices.get(entityId);
-        if (endpoint)
-          await this.unregisterDeviceBounded(
-            endpoint,
-            `manual MQTT unregister ${entityId}`,
-          );
-        this.matterbridgeDevices.delete(entityId);
+        this.exportedDevices.delete(entityId);
+        await this.saveExportedDevices();
+        return { success: true };
+      } catch (error) {
+        for (const entry of affectedSelections) {
+          if (previousSelection.has(entry)) this.exportedDevices.add(entry);
+          else this.exportedDevices.delete(entry);
+        }
+        if (
+          !this.matterbridgeDevices.has(entityId) &&
+          previousSelection.has(entityId)
+        ) {
+          this.deferRestore(entityId);
+          this.schedulePendingRestore(entityId);
+        }
+        this.log.error(`Failed to manually unregister ${entityId}: ${error}`);
+        return { success: false, error: String(error) };
       }
-      this.exportedDevices.delete(entityId);
-      await this.saveExportedDevices();
-      return { success: true };
-    } catch (error) {
-      for (const entry of affectedSelections) {
-        if (previousSelection.has(entry)) this.exportedDevices.add(entry);
-        else this.exportedDevices.delete(entry);
-      }
-      if (
-        !this.matterbridgeDevices.has(entityId) &&
-        previousSelection.has(entityId)
-      ) {
-        this.deferRestore(entityId);
-        this.schedulePendingRestore(entityId);
-      }
-      this.log.error(`Failed to manually unregister ${entityId}: ${error}`);
-      return { success: false, error: String(error) };
-    }
+    });
   }
 
   /**
@@ -5489,7 +4783,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       // followed by start(). A soft reset refreshes its live operational state
       // and sessions without deleting fabrics or the pairing credentials.
       await serverNode.reset();
-      await serverNode.start();
+      if (!(this.matterbridge as any)?.deferNodeStart?.(serverNode)) {
+        await serverNode.start();
+      }
       this.clearMatterAccessoryProblems(entityId, compositeDeviceId);
       this.recordEntityDiagnostic(
         entityId,
@@ -5524,104 +4820,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     setupUri?: string;
   }> {
     try {
-      if (entityId.startsWith("scrypted.")) {
-        const cameraId = entityId.substring("scrypted.".length);
-        let acc = ScryptedHomeKitBridge.getAccessory(cameraId);
-        if (!acc) {
-          const store = await ScryptedStorage.load();
-          const cam = store.cameras.cameras.find(
-            (c) => c.cameraId === cameraId,
-          );
-          if (cam) {
-            await ScryptedHomeKitBridge.mountCamera(this, cam);
-            acc = ScryptedHomeKitBridge.getAccessory(cameraId);
-          }
-        }
-        if (!acc) {
-          return {
-            success: false,
-            error: `Cámara Scrypted "${cameraId}" no encontrada.`,
-          };
-        }
-
-        const newRecord = await acc.resetPairing();
-        this.homekitCameraRecords.set(entityId, newRecord);
-        await this.saveHomeKitCameraRecords();
-
-        const store = await ScryptedStorage.load();
-        const cam = store.cameras.cameras.find((c) => c.cameraId === cameraId);
-        if (cam) {
-          cam.identity.homeKitSetupUri = acc.setupUri;
-          cam.identity.homeKitPincode = newRecord.pincode;
-          cam.identity.homeKitSetupId = newRecord.setupId;
-          cam.identity.homeKitPort = newRecord.port;
-          cam.identity.homeKitPairingState = "not_paired";
-          await ScryptedStorage.save(store);
-        }
-
-        this.log.notice(
-          `[ScryptedHomeKit] Reset HomeKit pairing for ${entityId}: New port ${newRecord.port}, setupId ${newRecord.setupId} `,
-        );
-
-        return {
-          success: true,
-          record: newRecord,
-          setupUri: acc.setupUri,
-        };
-      }
-
-      if (
-        entityId.startsWith("cameraui.") ||
-        entityId.startsWith("camera.cameraui_")
-      ) {
-        let cameraId = entityId.startsWith("cameraui.")
-          ? entityId.substring("cameraui.".length)
-          : entityId.substring("camera.".length);
-        let acc = CameraUiHomeKitBridge.getAccessory(cameraId);
-        if (!acc) {
-          const store = await CameraUiStorage.load();
-          const cam = store.cameras.find(
-            (c) =>
-              c.id === cameraId ||
-              c.id.replace(/[^a-z0-9_]/gi, "_").toLowerCase() ===
-                cameraId.toLowerCase(),
-          );
-          if (cam) {
-            cameraId = cam.id;
-            await CameraUiHomeKitBridge.mountCamera(this, cam);
-            acc = CameraUiHomeKitBridge.getAccessory(cameraId);
-          }
-        }
-        if (!acc) {
-          return {
-            success: false,
-            error: `Cámara Camera.UI "${cameraId}" no encontrada.`,
-          };
-        }
-
-        const newRecord = await acc.resetPairing();
-        const store = await CameraUiStorage.load();
-        const cam = store.cameras.find((c) => c.id === cameraId);
-        if (cam) {
-          cam.setupUri = acc.setupUri;
-          cam.pincode = newRecord.pincode;
-          cam.setupId = newRecord.setupId;
-          cam.port = newRecord.port;
-          cam.isPaired = false;
-          await CameraUiStorage.save(store);
-        }
-
-        this.log.notice(
-          `[CameraUiHomeKit] Reset HomeKit pairing for ${entityId}: New port ${newRecord.port}, setupId ${newRecord.setupId} `,
-        );
-
-        return {
-          success: true,
-          record: newRecord,
-          setupUri: acc.setupUri,
-        };
-      }
-
       const cameraEntity = this.entities.get(entityId) as
         CameraEntity | undefined;
       if (!cameraEntity) {
@@ -5726,11 +4924,84 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           "El accesorio Matter no está activo o su nodo aún no está listo.",
       };
     }
+    if (
+      (serverNode as any).lifecycle &&
+      (serverNode as any).lifecycle.isOnline === false
+    ) {
+      return {
+        success: false,
+        error:
+          "El nodo Matter está fuera de línea; no puede abrir ventana Multi-Admin.",
+      };
+    }
     try {
       let opened = false;
+      let dynamicPairingCode: string | null = null;
+      let dynamicManualCode: string | null = null;
+      const commissionedFabrics = Object.keys(
+        (serverNode as any).state?.commissioning?.fabrics ?? {},
+      ).length;
 
-      // 1. Try Matter.js ServerNode behavior via agent transaction
-      if (typeof (serverNode as any).act === "function") {
+      // 1. If already commissioned, prefer Enhanced Commissioning Window (fresh PAKE passcode/QR)
+      if (commissionedFabrics > 0) {
+        try {
+          const { DeviceCommissioner, PaseServer } = await loadBridgeProtocol();
+          const { Crypto } = await import("@matter/general");
+          const { QrPairingCodeCodec, ManualPairingCodeCodec } =
+            await import("@matter/types");
+          const commissioner = (serverNode as any).env?.get?.(
+            DeviceCommissioner,
+          );
+          const crypto = (serverNode as any).env?.get?.(Crypto);
+          if (
+            commissioner &&
+            crypto &&
+            typeof commissioner.allowEnhancedCommissioning === "function"
+          ) {
+            const passcode = 20202022 + Math.floor(Math.random() * 70000000);
+            const discriminator = Math.floor(Math.random() * 4096);
+            const salt = crypto.randomBytes(32);
+            const iterations = 1000;
+            const paseServer = await PaseServer.fromPin(crypto, passcode, {
+              iterations,
+              salt,
+            });
+            await commissioner.allowEnhancedCommissioning(
+              discriminator,
+              paseServer,
+            );
+            const vid = Number(
+              (serverNode as any).state?.basicInformation?.vendorId ?? 0xfff1,
+            );
+            const pid = Number(
+              (serverNode as any).state?.basicInformation?.productId ?? 0x8000,
+            );
+            dynamicPairingCode = QrPairingCodeCodec.encode([
+              {
+                version: 0,
+                vendorId: vid,
+                productId: pid,
+                flowType: 0,
+                discoveryCapabilities: 4,
+                discriminator,
+                passcode,
+              },
+            ]);
+            dynamicManualCode = ManualPairingCodeCodec.encode({
+              discriminator,
+              passcode,
+            });
+            opened = true;
+          }
+        } catch (enhErr) {
+          this.log.debug(
+            `Enhanced commissioning fallback to basic window: ${enhErr}`,
+          );
+        }
+      }
+
+      // 2. Try Matter.js ServerNode behavior via agent transaction
+      if (!opened && typeof (serverNode as any).act === "function") {
         try {
           await (serverNode as any).act(async (agent: any) => {
             const comm =
@@ -5773,6 +5044,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       }
 
       const connection = this.getMatterConnectionInfo(endpoint);
+      const pairingCode = dynamicPairingCode ?? connection.pairingCode;
+      const manualPairingCode =
+        dynamicManualCode ?? connection.manualPairingCode;
       const timestamp = new Date().toLocaleTimeString("es-MX", {
         hour: "2-digit",
         minute: "2-digit",
@@ -5790,8 +5064,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
       return {
         success: true,
-        pairingCode: connection.pairingCode,
-        manualPairingCode: connection.manualPairingCode,
+        pairingCode,
+        manualPairingCode,
         windowTimeout: 900,
       };
     } catch (error) {
@@ -6102,6 +5376,15 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       };
     }
 
+    if (this.deviceOverrides[entityId] === profileId) return { success: true };
+    const endpoint = this.matterbridgeDevices.get(entityId);
+    if (endpoint && this.getMatterConnectionInfo(endpoint).commissioned) {
+      return {
+        success: false,
+        error:
+          "This accessory is paired. A profile change requires an explicitly authorized identity migration.",
+      };
+    }
     const wasExported = this.exportedDevices.has(entityId);
     const state = entity.state;
     const previousOverride = this.deviceOverrides[entityId];
@@ -6179,32 +5462,21 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   }
 
   /** Forward an explicitly linked Camera.UI sensor to its independent HAP camera. */
-  private syncLinkedCameraUiMotion(entityId: string, state: HassState): void {
-    if (!entityId.startsWith("binary_sensor.")) return;
-    const isActive = state.state === "on";
-    for (const [
-      cameraId,
-      accessory,
-    ] of CameraUiHomeKitBridge.getAllAccessories()) {
-      if (accessory?.linkedMotionEntityId !== entityId) continue;
-      this.log.notice(
-        `[Camera.UI][HAP] Movimiento (${isActive ? "DETECTADO" : "REPOSO"}) desde ${entityId} para ${accessory.record?.name || cameraId}`,
-      );
-      CameraUiHomeKitBridge.updateMotion(
-        cameraId,
-        isActive,
-        this,
-        `HA sensor vinculado (${entityId})`,
-      );
-    }
-  }
 
   /**
    * Real-time state synchronization from HA to Matter.
    */
   private handleEntityStateChange(entityId: string, newState: HassState) {
     // This sensor need not be exported to Matter to drive HAP/HKSV.
-    this.syncLinkedCameraUiMotion(entityId, newState);
+    const boundExportId = this.controlToExportId.get(entityId);
+    if (boundExportId && boundExportId !== entityId) {
+      if (this.entities.has(boundExportId)) {
+        this.handleEntityStateChange(boundExportId, newState);
+      } else {
+        this.schedulePendingRestore(boundExportId);
+      }
+    }
+
     const entity = this.entities.get(entityId);
     if (!entity) {
       // Sensor-only HA entities are not necessarily Matter entities, but they
@@ -6255,283 +5527,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           (this.ha as any)?.hassEntities?.get(id)?.device_id === deviceId;
         if ((matchesPrefix || sameDevice) && this.isEntityExported(id)) {
           this.queueStateUpdate(id, ent.state);
-        }
-      }
-    }
-
-    if (
-      entityId.startsWith("binary_sensor.") ||
-      entityId.startsWith("event.")
-    ) {
-      const isEvent = entityId.startsWith("event.");
-      const isMotionState = isEvent
-        ? !["unavailable", "unknown", ""].includes(
-            String(newState.state || "")
-              .trim()
-              .toLowerCase(),
-          )
-        : newState.state === "on";
-      const devState = this.ha?.hassStates?.get(entityId);
-      const entityFriendlyName = getHaEntitySearchText(this.ha, entityId);
-      const deviceClass = (
-        devState?.attributes?.device_class || ""
-      ).toLowerCase();
-      const isMotionClass =
-        isEvent ||
-        ["motion", "occupancy", "presence"].includes(deviceClass) ||
-        /motion|movimiento|celda|vehicle|vehiculo|car|auto|person|persona|animal|pet|mascota|detection|deteccion|occupancy|presence|line_crossing|tamper/i.test(
-          `${entityId} ${entityFriendlyName}`,
-        );
-
-      for (const cam of this.entities.values()) {
-        if (cam instanceof CameraEntity && cam.homekitAccessory) {
-          const camFriendlyName = getHaEntitySearchText(this.ha, cam.entityId);
-
-          const isTapoC402Entity =
-            /tapo[-_ ]?c402|frente[-_ ]?de[-_ ]?calle|tapo[-_ ]?frente|\bc402\b/i.test(
-              `${entityId} ${entityFriendlyName}`,
-            );
-          const isTapoC402Cam =
-            /tapo[-_ ]?c402|frente[-_ ]?de[-_ ]?calle|tapo[-_ ]?frente|\bc402\b/i.test(
-              `${cam.entityId} ${camFriendlyName}`,
-            );
-          const isC402Match =
-            isTapoC402Entity && isTapoC402Cam && isMotionClass;
-
-          const isTapoC120Entity =
-            /tapo[-_ ]?c120|tapo[-_ ]?spot|\bc120\b/i.test(
-              `${entityId} ${entityFriendlyName}`,
-            );
-          const isTapoC120Cam = /tapo[-_ ]?c120|tapo[-_ ]?spot|\bc120\b/i.test(
-            `${cam.entityId} ${camFriendlyName} ${cam.homekitAccessory?.record?.name || ""} ${cam.homekitAccessory?.record?.model || ""}`,
-          );
-          const isC120Match =
-            isTapoC120Entity && isTapoC120Cam && isMotionClass;
-
-          const isVimtagEntity = /vimtag/i.test(
-            `${entityId} ${entityFriendlyName}`,
-          );
-          const isVimtagCam = /vimtag/i.test(
-            `${cam.entityId} ${camFriendlyName} ${cam.homekitAccessory?.record?.name || ""} ${cam.homekitAccessory?.record?.model || ""}`,
-          );
-          const isVimtagMatch = isVimtagEntity && isVimtagCam && isMotionClass;
-
-          if (!cam.homekitAccessory.linkedMotionEntityId) {
-            cam.homekitAccessory.linkedMotionEntityId =
-              cam.homekitAccessory.findLinkedMotionEntity();
-          }
-
-          const isLinked =
-            isC402Match ||
-            isC120Match ||
-            isVimtagMatch ||
-            cam.homekitAccessory.linkedMotionEntityId === entityId ||
-            (this.ha.hassEntities.get(entityId)?.device_id &&
-              this.ha.hassEntities.get(entityId)?.device_id ===
-                this.ha.hassEntities.get(cam.entityId)?.device_id &&
-              isMotionClass);
-          if (isLinked) {
-            this.log.notice?.(
-              `[HomeKitCamera][${cam.entityId}] Evento de movimiento (${isMotionState ? "DETECTADO" : "REPOSO"}) desde HA (${entityId}) → actualizando HomeKit y HKSV`,
-            );
-            cam.homekitAccessory.updateMotionState(isMotionState);
-            if (isEvent && isMotionState) {
-              setTimeout(() => {
-                cam.homekitAccessory?.updateMotionState(false);
-              }, 10000);
-            }
-          }
-        }
-      }
-
-      // Update Camera.UI active accessories (OpenCV motion / person / vehicle / animal)
-      const allCuiAccessories = CameraUiHomeKitBridge.getAllAccessories();
-      const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-      const cleanEntityId = clean(entityId);
-
-      for (const [cuiId, accessory] of allCuiAccessories) {
-        if (!accessory) continue;
-        if (!accessory.linkedMotionEntityId) {
-          accessory.linkedMotionEntityId = accessory.findLinkedMotionEntity();
-        }
-        const linkedId = accessory.linkedMotionEntityId;
-        const camName = accessory.record?.name || "";
-        const rawCuiId = cuiId.replace(/^cameraui_/, "");
-        const cleanCuiId = clean(rawCuiId);
-        const cleanCamName = clean(camName);
-
-        const cleanFriendlyName = clean(entityFriendlyName.toLowerCase());
-        const nameWords = camName
-          .toLowerCase()
-          .split(/[^a-z0-9]+/)
-          .filter((w) => w.length >= 3);
-        const allWordsMatch =
-          nameWords.length > 0 &&
-          nameWords.every(
-            (w) => cleanEntityId.includes(w) || cleanFriendlyName.includes(w),
-          );
-
-        const isTapoC402Entity =
-          /tapo[-_ ]?c402|frente[-_ ]?de[-_ ]?calle|tapo[-_ ]?frente|\bc402\b/i.test(
-            `${entityId} ${entityFriendlyName}`,
-          );
-        const isTapoC402Cam =
-          /tapo[-_ ]?c402|frente[-_ ]?de[-_ ]?calle|tapo[-_ ]?frente|\bc402\b/i.test(
-            `${cuiId} ${camName}`,
-          );
-        const isC402Match = isTapoC402Entity && isTapoC402Cam && isMotionClass;
-
-        const isTapoC120Entity = /tapo[-_ ]?c120|tapo[-_ ]?spot|\bc120\b/i.test(
-          `${entityId} ${entityFriendlyName}`,
-        );
-        const isTapoC120Cam =
-          (accessory as any).isTapoC120?.() ||
-          /tapo[-_ ]?c120|tapo[-_ ]?spot|\bc120\b/i.test(
-            `${cuiId} ${camName} ${accessory.record?.name || ""} ${accessory.record?.model || ""}`,
-          );
-        const isC120Match = isTapoC120Entity && isTapoC120Cam && isMotionClass;
-
-        const isWyzeEntity = /wyze/i.test(`${entityId} ${entityFriendlyName}`);
-        const isWyzeCam = /wyze/i.test(`${cuiId} ${camName}`);
-        const isWyzeMatch = isWyzeEntity && isWyzeCam && isMotionClass;
-
-        // Location labels (e.g. "Patio trasero") are shared by different
-        // cameras and must never be used as a brand identity. This previously
-        // routed the EZVIZ motion sensor to the Wyze camera in the same area.
-        const isEzvizEntity = /ezviz|h6c/i.test(
-          `${entityId} ${entityFriendlyName}`,
-        );
-        const isEzvizCam = /ezviz|h6c/i.test(`${cuiId} ${camName}`);
-        const isEzvizMatch = isEzvizEntity && isEzvizCam && isMotionClass;
-
-        const isVimtagEntity = /vimtag/i.test(
-          `${entityId} ${entityFriendlyName}`,
-        );
-        const isVimtagCam = /vimtag/i.test(
-          `${cuiId} ${camName} ${accessory.record?.name || ""} ${accessory.record?.model || ""} ${(accessory as any).streamSource?.url || ""}`,
-        );
-        const isVimtagMatch = isVimtagEntity && isVimtagCam && isMotionClass;
-
-        const configuredMotionEntity =
-          linkedId === entityId ||
-          (accessory.record as any)?.realEntities?.some(
-            (re: any) => re.type === "motion" && re.id === entityId,
-          ) ||
-          CameraUiStorage.getCachedStore()
-            ?.cameras?.find((c) => c.id === cuiId)
-            ?.realEntities?.some(
-              (re) => re.type === "motion" && re.id === entityId,
-            );
-        const sensorDeviceId = this.ha.hassEntities.get(entityId)?.device_id;
-        let sourceCameraEntityId = accessory.record?.sourceCameraEntityId;
-        if (!sourceCameraEntityId) {
-          sourceCameraEntityId = resolveHaCameraEntityId(
-            {
-              id: cuiId,
-              name: accessory.record?.name,
-              realEntities: (accessory.record as any)?.realEntities,
-            },
-            this.ha?.hassStates,
-          );
-        }
-        const cameraDeviceId = sourceCameraEntityId
-          ? this.ha.hassEntities.get(sourceCameraEntityId)?.device_id
-          : this.ha.hassEntities.get(cuiId)?.device_id;
-        const sameDevice = Boolean(
-          sensorDeviceId && cameraDeviceId && sensorDeviceId === cameraDeviceId,
-        );
-
-        const isLinked =
-          configuredMotionEntity ||
-          (sameDevice && isMotionClass) ||
-          isC402Match ||
-          isC120Match ||
-          (isTapoC120Cam &&
-            (isTapoC120Entity || sameDevice || linkedId === entityId) &&
-            isMotionClass) ||
-          isWyzeMatch ||
-          isEzvizMatch ||
-          isVimtagMatch ||
-          (allWordsMatch && isMotionClass) ||
-          (cleanCuiId.length >= 8 && cleanEntityId.includes(cleanCuiId)) ||
-          (cleanCamName.length >= 8 && cleanEntityId.includes(cleanCamName));
-
-        if (isLinked) {
-          let detectedLabel = "HA Sensor";
-          if (
-            cleanEntityId.includes("persona") ||
-            cleanEntityId.includes("person")
-          )
-            detectedLabel = "IA Persona";
-          else if (
-            cleanEntityId.includes("vehiculo") ||
-            cleanEntityId.includes("vehicle") ||
-            cleanEntityId.includes("car") ||
-            cleanEntityId.includes("auto")
-          )
-            detectedLabel = "IA Vehículo";
-          else if (
-            cleanEntityId.includes("animal") ||
-            cleanEntityId.includes("pet") ||
-            cleanEntityId.includes("mascota")
-          )
-            detectedLabel = "IA Animal";
-          else if (
-            cleanEntityId.includes("motion") ||
-            cleanEntityId.includes("movimiento")
-          )
-            detectedLabel = "Sensor Movimiento";
-
-          this.log.notice(
-            `[Camera.UI] Cambio de estado de movimiento (${isMotionState ? "DETECTADO" : "REPOSO"}) desde HA (${entityId}, ${detectedLabel}) para cámara "${accessory.record?.name || cuiId}"`,
-          );
-          CameraUiHomeKitBridge.updateMotion(
-            cuiId,
-            isMotionState,
-            this,
-            `${detectedLabel} (${entityFriendlyName || entityId})`,
-          );
-          if (isEvent && isMotionState) {
-            setTimeout(() => {
-              this.log.notice(
-                `[Camera.UI] Restableciendo reposo tras evento para cámara "${accessory.record?.name || cuiId}"`,
-              );
-              CameraUiHomeKitBridge.updateMotion(
-                cuiId,
-                false,
-                this,
-                `${detectedLabel} Auto-reset`,
-              );
-            }, 10000);
-          }
-        }
-      }
-    }
-
-    if (
-      entityId.startsWith("light.") ||
-      entityId.startsWith("switch.") ||
-      entityId.startsWith("siren.")
-    ) {
-      const isOn = newState.state === "on";
-      for (const cam of this.entities.values()) {
-        if (cam instanceof CameraEntity && cam.homekitAccessory) {
-          if (cam.homekitAccessory.linkedLightEntityId === entityId) {
-            cam.homekitAccessory.updateLightState(isOn);
-          }
-          if (cam.homekitAccessory.linkedSirenEntityId === entityId) {
-            cam.homekitAccessory.updateSirenState(isOn);
-          }
-        }
-      }
-      const allCuiAccessories = CameraUiHomeKitBridge.getAllAccessories();
-      for (const [, accessory] of allCuiAccessories) {
-        if (!accessory) continue;
-        if (accessory.linkedLightEntityId === entityId) {
-          accessory.updateLightState(isOn);
-        }
-        if (accessory.linkedSirenEntityId === entityId) {
-          accessory.updateSirenState(isOn);
         }
       }
     }
@@ -6820,14 +5815,19 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         `[UI Server] ${req.method} ${pathname} (raw: ${urlObj.pathname})`,
       );
 
+      // Experimental native host API: disabled outside the synthetic laboratory.
+      if ((this.matterbridge as any)?.handleRuntimeApi?.(pathname, req, res))
+        return;
+
       const adminToken = process.env.MATTER_AIO_ADMIN_TOKEN;
       const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(
         req.method ?? "",
       );
       if (
         isMutation &&
-        adminToken &&
-        req.headers["x-matter-aio-token"] !== adminToken
+        (!adminToken ||
+          adminToken.length < 32 ||
+          req.headers["x-matter-aio-token"] !== adminToken)
       ) {
         res.writeHead(403, {
           "Content-Type": "application/json; charset=utf-8",
@@ -6977,6 +5977,345 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           return;
         }
 
+        if (pathname.startsWith("/api/custom/mcp/")) {
+          if (
+            !adminToken ||
+            adminToken.length < 32 ||
+            req.headers["x-matter-aio-token"] !== adminToken
+          ) {
+            res.writeHead(403, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+            });
+            res.end(JSON.stringify({ success: false, error: "Forbidden" }));
+            return;
+          }
+          const sendJson = (code: number, payload: unknown) => {
+            res.writeHead(code, {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+            });
+            res.end(JSON.stringify(payload));
+          };
+          try {
+            if (req.method === "GET" && pathname === "/api/custom/mcp/state") {
+              const credentials = await this.mcpAdminManager.listCredentials();
+              const audit = await this.mcpAdminManager.listAudit();
+              const pendingApprovals =
+                await this.mcpAdminManager.listPendingApprovals();
+              const proposedRepairs = this.troubleshootProposals();
+              const diagDevices = this.deviceDiagnostics();
+              sendJson(200, {
+                success: true,
+                mcpEnabled: Boolean(process.env.MIAO_MCP_ENABLED === "1"),
+                apiEndpoint: "http://127.0.0.1:8285/api/v1/diagnostics",
+                mcpHttpEndpoint: "http://127.0.0.1:8290/mcp",
+                stdioCommand: "node /app/mcp/server.mjs",
+                availableTools: [...ALL_MCP_TOOLS],
+                allowedRepairActions: [...ALLOWED_REPAIR_ACTIONS],
+                credentials,
+                audit,
+                pendingApprovals,
+                proposedRepairs,
+                systemSummary: {
+                  haConnected: Boolean(this.ha?.connected),
+                  exportedNodes: this.exportedDevices.size,
+                  devicesCount: diagDevices.length,
+                  issuesCount: this.entityProblems.size,
+                },
+              });
+              return;
+            }
+            if (
+              req.method === "POST" &&
+              pathname === "/api/custom/mcp/credentials"
+            ) {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const created = await this.mcpAdminManager.createCredential({
+                id: body.id,
+                label: body.label,
+                tools: body.tools,
+                expiresAt: body.expiresAt,
+                expiresInDays: body.expiresInDays,
+              });
+              sendJson(201, { success: true, ...created });
+              return;
+            }
+            const renewMatch = pathname.match(
+              /^\/api\/custom\/mcp\/credentials\/([^/]+)\/renew$/,
+            );
+            if (req.method === "POST" && renewMatch) {
+              const id = decodeURIComponent(renewMatch[1]);
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const renewed = await this.mcpAdminManager.renewCredential(id, {
+                expiresAt: body.expiresAt,
+                expiresInDays: body.expiresInDays,
+                tools: body.tools,
+              });
+              sendJson(200, { success: true, ...renewed });
+              return;
+            }
+            const deleteCredMatch = pathname.match(
+              /^\/api\/custom\/mcp\/credentials\/([^/]+)$/,
+            );
+            if (req.method === "DELETE" && deleteCredMatch) {
+              const id = decodeURIComponent(deleteCredMatch[1]);
+              const credential =
+                await this.mcpAdminManager.revokeCredential(id);
+              sendJson(200, { success: true, credential });
+              return;
+            }
+            if (req.method === "POST" && pathname === "/api/custom/mcp/test") {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const credentials = await this.mcpAdminManager.listCredentials();
+              const activeCount = credentials.filter(
+                (c) => c.status === "active",
+              ).length;
+              const matched =
+                typeof body.token === "string" && body.token.length >= 32
+                  ? await this.mcpAdminManager.verifyRawToken(body.token)
+                  : null;
+              const mcpEnabled = Boolean(process.env.MIAO_MCP_ENABLED === "1");
+              const mcpPort = Number(
+                body.mcpPort ?? process.env.MIAO_MCP_PORT ?? 8290,
+              );
+              let mcpListenerReachable = false;
+              let mcpListenerStatus: number | null = null;
+              let mcpListenerError: string | null = null;
+              let mcpToolsReturned: number | null = null;
+              if (
+                (mcpEnabled || body.mcpPort !== undefined) &&
+                Number.isInteger(mcpPort) &&
+                mcpPort >= 1024 &&
+                mcpPort <= 65535
+              ) {
+                try {
+                  const probeHeaders: Record<string, string> = {
+                    Accept: "application/json, text/event-stream",
+                    "Content-Type": "application/json",
+                    "MCP-Protocol-Version": "2025-11-25",
+                  };
+                  if (
+                    typeof body.token === "string" &&
+                    body.token.length >= 32
+                  ) {
+                    probeHeaders.Authorization = `Bearer ${body.token}`;
+                  }
+                  const probeRes = await fetch(
+                    `http://127.0.0.1:${mcpPort}/mcp`,
+                    {
+                      method: "POST",
+                      headers: probeHeaders,
+                      body: JSON.stringify({
+                        jsonrpc: "2.0",
+                        id: 1,
+                        method: "tools/list",
+                        params: {},
+                      }),
+                      signal: AbortSignal.timeout(2000),
+                    },
+                  );
+                  mcpListenerStatus = probeRes.status;
+                  if (probeRes.status === 200) {
+                    mcpListenerReachable = true;
+                    const probeBody: any = await probeRes
+                      .json()
+                      .catch(() => null);
+                    mcpToolsReturned = Array.isArray(probeBody?.result?.tools)
+                      ? probeBody.result.tools.length
+                      : null;
+                  } else if (probeRes.status === 401 && !body.token) {
+                    // Live listener reached and enforcing Bearer auth
+                    mcpListenerReachable = true;
+                    await probeRes.body?.cancel();
+                  } else {
+                    mcpListenerError = `HTTP ${probeRes.status}`;
+                    await probeRes.body?.cancel();
+                  }
+                } catch (probeErr: any) {
+                  mcpListenerError = redactDiagnosticLine(
+                    probeErr?.message || String(probeErr),
+                  );
+                }
+              }
+              const ok =
+                !mcpEnabled ||
+                (mcpListenerReachable &&
+                  (!body.token || mcpListenerStatus === 200));
+              await this.mcpAdminManager.appendAudit({
+                type: "connection_tested",
+                actor: "admin",
+                target: matched?.id ?? null,
+                ok,
+                detail:
+                  mcpEnabled || body.mcpPort !== undefined
+                    ? `Prueba listener MCP (127.0.0.1:${mcpPort}): ${mcpListenerReachable ? `OK HTTP ${mcpListenerStatus}` : `ERROR ${mcpListenerError}`} · ${activeCount} credencial(es) activa(s)`
+                    : `Prueba API interna OK (MCP HTTP deshabilitado; ${activeCount} credencial(es) activa(s))`,
+              });
+              sendJson(ok ? 200 : 503, {
+                success: ok,
+                haConnected: Boolean(this.ha?.connected),
+                apiLoopbackOk: true,
+                mcpEnabled,
+                mcpPort,
+                mcpListenerReachable,
+                mcpListenerStatus,
+                mcpListenerError,
+                mcpToolsReturned,
+                activeCredentials: activeCount,
+                totalCredentials: credentials.length,
+                verifiedCredential: matched,
+                deviceDiagnosticsCount: this.deviceDiagnostics().length,
+                testedAt: new Date().toISOString(),
+              });
+              return;
+            }
+            if (
+              req.method === "POST" &&
+              pathname === "/api/custom/mcp/repairs/authorize"
+            ) {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const grant = await this.mcpAdminManager.authorizeRepair({
+                action: body.action,
+                targetEntityId: body.targetEntityId ?? null,
+                reason: body.reason,
+              });
+              sendJson(200, {
+                success: true,
+                approvalToken: grant.approvalToken,
+                action: grant.action,
+                targetEntityId: grant.targetEntityId,
+                expiresAt: new Date(grant.expiresAt).toISOString(),
+              });
+              return;
+            }
+            if (
+              req.method === "POST" &&
+              pathname === "/api/custom/mcp/repairs/reject"
+            ) {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              await this.mcpAdminManager.rejectRepair({
+                approvalToken: body.approvalToken,
+                action: body.action,
+                targetEntityId: body.targetEntityId ?? null,
+                reason: body.reason,
+              });
+              sendJson(200, { success: true });
+              return;
+            }
+            if (
+              req.method === "POST" &&
+              pathname === "/api/custom/mcp/repairs/apply"
+            ) {
+              const rawBody = await this.readRequestBody(req);
+              const body = JSON.parse(rawBody || "{}");
+              const result = await this.mcpAdminManager.consumeAndExecuteRepair(
+                {
+                  action: body.action,
+                  targetEntityId: body.targetEntityId ?? null,
+                  approvalToken: body.approvalToken,
+                },
+                (action, targetEntityId) =>
+                  this.applySafeRepair(action, targetEntityId),
+              );
+              sendJson(200, { success: true, result });
+              return;
+            }
+          } catch (err: any) {
+            sendJson(400, {
+              success: false,
+              error: redactDiagnosticLine(err?.message || String(err)),
+            });
+            return;
+          }
+        }
+
+        if (
+          req.method === "GET" &&
+          pathname === "/api/custom/identity-bindings"
+        ) {
+          if (
+            !adminToken ||
+            adminToken.length < 32 ||
+            req.headers["x-matter-aio-token"] !== adminToken
+          ) {
+            res.writeHead(403, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(JSON.stringify({ success: false, error: "Forbidden" }));
+            return;
+          }
+          res.writeHead(200, {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+          res.end(JSON.stringify({ bindings: this.haIdentityBindings }));
+          return;
+        }
+
+        if (
+          req.method === "POST" &&
+          pathname === "/api/custom/identity-bindings"
+        ) {
+          let parsed: any;
+          try {
+            const rawBody = await this.readRequestBody(req);
+            parsed = rawBody ? JSON.parse(rawBody) : {};
+          } catch {
+            res.writeHead(400, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({ success: false, error: "Invalid JSON body" }),
+            );
+            return;
+          }
+          const validation = this.validateHaIdentityBindings(parsed.bindings);
+          if (!validation.ok || !validation.bindings) {
+            res.writeHead(validation.status ?? 400, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: validation.error ?? "Invalid identity bindings.",
+              }),
+            );
+            return;
+          }
+          const previousBindings = this.haIdentityBindings;
+          this.haIdentityBindings = validation.bindings;
+          try {
+            await this.saveHaIdentityBindings();
+          } catch (persistErr) {
+            this.haIdentityBindings = previousBindings;
+            res.writeHead(500, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify({
+                success: false,
+                error: `Failed to persist identity bindings: ${String(persistErr)}`,
+              }),
+            );
+            return;
+          }
+          res.writeHead(200, {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+          res.end(
+            JSON.stringify({
+              success: true,
+              bindings: this.haIdentityBindings,
+            }),
+          );
+          return;
+        }
+
         if (req.method === "GET" && pathname === "/api/custom/mqtt-config") {
           res.writeHead(200, {
             "Content-Type": "application/json; charset=utf-8",
@@ -7006,69 +6345,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                 "La conexión directa al broker MQTT está deshabilitada; el add-on usa exclusivamente entidades MQTT descubiertas por Home Assistant.",
             }),
           );
-          return;
-        }
-
-        if (
-          false &&
-          req.method === "POST" &&
-          pathname === "/api/custom/mqtt-config"
-        ) {
-          try {
-            const body = await this.readRequestBody(req);
-            const data = JSON.parse(body);
-            const user = data.user || data.username || "";
-            const savedPassword = (this.config as any).mqttPassword || "";
-            const password =
-              data.clearPassword === true
-                ? ""
-                : typeof data.password === "string" && data.password.length > 0
-                  ? data.password
-                  : savedPassword;
-            (this.config as any).mqttHost = data.host;
-            (this.config as any).mqttPort = Number(data.port) || 1883;
-            (this.config as any).mqttUser = user;
-            (this.config as any).mqttPassword = password;
-
-            const persistDir = fsSync.existsSync("/data")
-              ? "/data"
-              : "./persist";
-            const mqttConfigFile = path.join(persistDir, "mqtt-config.json");
-            await fs.writeFile(
-              mqttConfigFile,
-              JSON.stringify(
-                {
-                  host: data.host,
-                  port: Number(data.port) || 1883,
-                  user,
-                  username: user,
-                  password,
-                },
-                null,
-                2,
-              ),
-              "utf8",
-            );
-
-            // Re-initialize MQTT manager dynamically
-            await this.initMqtt();
-            this.broadcastSseMessage("device_update", { origin: "mqtt" });
-
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ success: true }));
-          } catch (err: any) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error: "Invalid MQTT configuration payload: " + String(err),
-              }),
-            );
-          }
           return;
         }
 
@@ -7149,18 +6425,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           (pathname === "/api/cameras/ptz-info" ||
             pathname === "/api/custom/cameras/ptz-info")
         ) {
-          // Camera.UI stores cameras as an array. Object.entries(array) used to
-          // turn indexes ("0", "1", ...) into camera IDs and expose phantom
-          // numbered PTZ accessories in the UI.
-          const cuiStore = CameraUiStorage.getCachedStore();
-          for (const cam of cuiStore?.cameras || []) {
-            const cameraId = String(cam.id || "").trim();
-            if (!cameraId) continue;
-            const entityId = cameraId.startsWith("camera.")
-              ? cameraId
-              : `camera.cameraui_${cameraId.replace(/^cameraui_/, "")}`;
-            const state = this.ha.hassStates?.get(entityId);
-            this.ptzManager.registerCamera(entityId, state, cam.rtspUrl);
+          for (const [entityId, state] of this.ha.hassStates || []) {
+            if (entityId.startsWith("camera."))
+              this.ptzManager.registerCamera(entityId, state);
           }
           const cameras = this.ptzManager
             .getAllPtzCameras()
@@ -7287,7 +6554,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             }
 
             // Notify MQTT
-            this.ptzMqttPublisher?.publishCameraState(entityId);
 
             res.writeHead(200, {
               "Content-Type": "application/json; charset=utf-8",
@@ -7344,7 +6610,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             } else if (payload.zone) {
               await this.ptzManager.saveZone(entityId, payload.zone);
             }
-            this.ptzMqttPublisher?.publishCameraState(entityId);
             const updated = this.ptzManager.getZones(entityId);
             res.writeHead(200, {
               "Content-Type": "application/json; charset=utf-8",
@@ -7517,6 +6782,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                   getDefaultExportProfileId(domain) ??
                   null,
                 profiles: getExportProfiles(domain),
+                recommendation: recommendProtocolAndProfile({
+                  domain,
+                  attributes: e.state?.attributes,
+                }),
                 pairingCode: connection.pairingCode,
                 manualPairingCode: connection.manualPairingCode,
                 commissioned:
@@ -7796,8 +7065,18 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           const entityId = decodeURIComponent(
             pathname.substring("/api/custom/unregister/".length),
           );
-          const result = await this.runMatterAccessoryOperation(entityId, () =>
-            this.manualUnregister(entityId),
+          const result = await this.runMatterAccessoryOperation(
+            entityId,
+            async () => {
+              const host = this.matterbridge as any;
+              const endpoint = this.matterbridgeDevices.get(entityId);
+              if (endpoint) host.authorizeRemoval?.(endpoint);
+              try {
+                return await this.manualUnregister(entityId);
+              } finally {
+                if (endpoint) host.revokeRemoval?.(endpoint);
+              }
+            },
           );
           res.writeHead(200, {
             "Content-Type": "application/json; charset=utf-8",
@@ -8381,1461 +7660,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           return;
         }
 
-        // --- SCRYPTED & CAMERA REST ENDPOINTS ---
-
-        if (
-          req.method === "GET" &&
-          (pathname === "/api/scrypted/config" ||
-            pathname === "/api/custom/scrypted/config")
-        ) {
-          const store = await ScryptedStorage.load();
-          const creds = store.scrypted.credentials ?? {
-            authenticationMode: "username_password",
-          };
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(
-            JSON.stringify({
-              serverUrl: store.scrypted.serverUrl || "",
-              username: creds.username || "",
-              hasPassword: Boolean(creds.passwordEncrypted),
-              hasApiToken: Boolean(creds.apiTokenEncrypted),
-              authenticationMode: creds.authenticationMode,
-              allowSelfSignedCertificate:
-                store.scrypted.allowSelfSignedCertificate ?? false,
-              connectionStatus: store.scrypted.connectionStatus,
-              autoReconnect: store.scrypted.autoReconnect ?? true,
-              pollIntervalMinutes: store.scrypted.pollIntervalMinutes ?? 15,
-              lastConnected: store.scrypted.lastConnected || null,
-              schemaVersion: store.schemaVersion ?? 2,
-            }),
-          );
-          return;
-        }
-
-        if (
-          req.method === "PUT" &&
-          (pathname === "/api/scrypted/config" ||
-            pathname === "/api/custom/scrypted/config")
-        ) {
-          try {
-            const body = await this.readRequestBody(req);
-            const data = JSON.parse(body);
-            const store = await ScryptedStorage.load();
-
-            if (!store.scrypted.credentials) {
-              store.scrypted.credentials = {
-                authenticationMode: "username_password",
-              };
-            }
-
-            if (data.serverUrl !== undefined) {
-              store.scrypted.serverUrl = String(data.serverUrl).trim();
-            }
-            if (data.username !== undefined) {
-              store.scrypted.credentials.username = String(data.username)
-                .replace(/[\x00-\x1f\x7f]/g, "")
-                .trim()
-                .slice(0, 128);
-            }
-            if (
-              data.password &&
-              typeof data.password === "string" &&
-              data.password.trim().length > 0
-            ) {
-              store.scrypted.credentials.passwordEncrypted =
-                await ScryptedCrypto.encrypt(
-                  data.password,
-                  "scrypted_password",
-                );
-              store.scrypted.credentials.authenticationMode =
-                "username_password";
-            }
-            if (data.clearPassword === true) {
-              store.scrypted.credentials.passwordEncrypted = undefined;
-            }
-            if (
-              data.apiToken &&
-              typeof data.apiToken === "string" &&
-              data.apiToken.trim().length > 0
-            ) {
-              store.scrypted.credentials.apiTokenEncrypted =
-                await ScryptedCrypto.encrypt(
-                  data.apiToken.trim(),
-                  "scrypted_api_token",
-                );
-              store.scrypted.credentials.authenticationMode = "api_token";
-            }
-            if (data.clearApiToken === true) {
-              store.scrypted.credentials.apiTokenEncrypted = undefined;
-            }
-            if (data.allowSelfSignedCertificate !== undefined) {
-              store.scrypted.allowSelfSignedCertificate = Boolean(
-                data.allowSelfSignedCertificate,
-              );
-            }
-            if (data.autoReconnect !== undefined) {
-              store.scrypted.autoReconnect = Boolean(data.autoReconnect);
-            }
-            if (data.pollIntervalMinutes !== undefined) {
-              store.scrypted.pollIntervalMinutes =
-                Number(data.pollIntervalMinutes) || 15;
-            }
-
-            await ScryptedStorage.save(store);
-            void ScryptedReconnectManager.getInstance().attemptConnection(
-              false,
-            );
-
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: true,
-                message: "Configuración de Scrypted guardada.",
-              }),
-            );
-          } catch (err: any) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error: err.message || "Error al guardar configuración",
-              }),
-            );
-          }
-          return;
-        }
-
-        if (
-          req.method === "DELETE" &&
-          (pathname === "/api/scrypted/config" ||
-            pathname === "/api/custom/scrypted/config")
-        ) {
-          try {
-            const reconnectMgr = ScryptedReconnectManager.getInstance();
-            reconnectMgr.destroy();
-            const store = await ScryptedStorage.load();
-            for (const cam of store.cameras?.cameras || []) {
-              try {
-                const acc = ScryptedHomeKitBridge.getAccessory(cam.cameraId);
-                if (acc) {
-                  await acc.unpublish();
-                }
-              } catch {}
-            }
-            store.scrypted.credentials = {
-              authenticationMode: "username_password",
-            };
-            store.scrypted.serverUrl = "";
-            store.scrypted.serverId = "";
-            store.scrypted.allowSelfSignedCertificate = false;
-            store.scrypted.connectionStatus = "not_configured";
-            store.scrypted.lastConnected = undefined;
-            store.cameras = { cameras: [] };
-            await ScryptedStorage.save(store);
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: true,
-                message:
-                  "Configuración de Scrypted y cámaras asociadas eliminadas correctamente.",
-              }),
-            );
-          } catch (err: any) {
-            res.writeHead(500, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error: "Error al eliminar configuración",
-              }),
-            );
-          }
-          return;
-        }
-
-        if (
-          req.method === "POST" &&
-          (pathname === "/api/scrypted/connection-test" ||
-            pathname === "/api/custom/scrypted/connection-test")
-        ) {
-          try {
-            const body = await this.readRequestBody(req);
-            const data = JSON.parse(body);
-            const testServerUrl =
-              typeof data.serverUrl === "string" ? data.serverUrl.trim() : "";
-            const testUsername =
-              typeof data.username === "string"
-                ? data.username.trim()
-                : undefined;
-            const testPassword =
-              typeof data.password === "string" ? data.password : undefined;
-            const allowSelfSigned = Boolean(data.allowSelfSignedCertificate);
-
-            const result = await ScryptedClient.testConnection(
-              testServerUrl,
-              {
-                username: testUsername,
-                authenticationMode: "username_password",
-              },
-              testPassword,
-              allowSelfSigned,
-            );
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify(result));
-          } catch (err: any) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                ok: false,
-                message: "Error en prueba de conexión",
-              }),
-            );
-          }
-          return;
-        }
-
-        if (
-          req.method === "POST" &&
-          (pathname === "/api/scrypted/connect-and-load-cameras" ||
-            pathname === "/api/custom/scrypted/connect-and-load-cameras")
-        ) {
-          try {
-            const body = await this.readRequestBody(req);
-            const data = JSON.parse(body);
-            const serverUrl =
-              typeof data.serverUrl === "string" ? data.serverUrl.trim() : "";
-            const username =
-              typeof data.username === "string"
-                ? data.username.trim()
-                : undefined;
-            const password =
-              typeof data.password === "string" ? data.password : undefined;
-            const allowSelfSigned = Boolean(data.allowSelfSignedCertificate);
-            const apiToken =
-              typeof data.apiToken === "string" && data.apiToken.trim()
-                ? data.apiToken.trim()
-                : undefined;
-
-            if (!serverUrl || !username || !password) {
-              res.writeHead(400, {
-                "Content-Type": "application/json; charset=utf-8",
-              });
-              res.end(
-                JSON.stringify({
-                  success: false,
-                  error: "Faltan URL, usuario o contraseña",
-                }),
-              );
-              return;
-            }
-
-            // Test credentials via SDK before saving anything
-            const credentials = {
-              username,
-              authenticationMode: "username_password" as const,
-            };
-            const testResult = await ScryptedClient.testConnection(
-              serverUrl,
-              credentials,
-              password,
-              allowSelfSigned,
-            );
-            if (!testResult.ok) {
-              res.writeHead(401, {
-                "Content-Type": "application/json; charset=utf-8",
-              });
-              res.end(
-                JSON.stringify({
-                  success: false,
-                  error: testResult.message,
-                  errorCode: testResult.errorCode,
-                }),
-              );
-              return;
-            }
-
-            // Auth OK — save credentials securely
-            const store = await ScryptedStorage.load();
-            store.scrypted.serverUrl = serverUrl;
-            store.scrypted.allowSelfSignedCertificate = allowSelfSigned;
-            if (!store.scrypted.credentials) {
-              store.scrypted.credentials = {
-                authenticationMode: "username_password",
-              };
-            }
-            store.scrypted.credentials.username = username;
-            store.scrypted.credentials.authenticationMode = "username_password";
-            store.scrypted.credentials.passwordEncrypted =
-              await ScryptedCrypto.encrypt(password, "scrypted_password");
-            if (apiToken) {
-              store.scrypted.credentials.apiTokenEncrypted =
-                await ScryptedCrypto.encrypt(apiToken, "scrypted_api_token");
-            }
-            store.scrypted.autoReconnect = data.autoReconnect !== false;
-            await ScryptedStorage.save(store);
-
-            // Connect full session and load cameras
-            const previousCameraIds = new Set(
-              store.cameras.cameras.map((c) => c.cameraId),
-            );
-            const reconnectMgr = ScryptedReconnectManager.getInstance();
-            reconnectMgr.resetAuthFailure();
-            await reconnectMgr.forceRefresh();
-
-            const currentStore = ScryptedStorage.getStore();
-            const rawCameras = currentStore.cameras?.cameras || [];
-
-            for (const cam of rawCameras) {
-              if (cam.exportConfig.homeKitEnabled) {
-                try {
-                  await ScryptedHomeKitBridge.mountCamera(this, cam);
-                } catch {}
-              }
-              if (cam.exportConfig.matterEnabled) {
-                try {
-                  await ScryptedMatterBridge.mountCamera(this, cam);
-                } catch {}
-              }
-            }
-
-            const currentCameras = rawCameras.map((cam) => {
-              const acc = ScryptedHomeKitBridge.getAccessory(cam.cameraId);
-              let setupUri: string | undefined;
-              try {
-                if (acc && acc.isPublished) {
-                  setupUri = acc.setupUri;
-                }
-              } catch {}
-              return {
-                ...cam,
-                identity: {
-                  ...cam.identity,
-                  homeKitAccessoryId: `scrypted.${cam.cameraId}`,
-                  homeKitSetupUri: setupUri || cam.identity?.homeKitSetupUri,
-                  homeKitPincode:
-                    acc?.record?.pincode ||
-                    cam.identity?.homeKitPincode ||
-                    "031-45-154",
-                  homeKitSetupId:
-                    acc?.record?.setupId || cam.identity?.homeKitSetupId,
-                  homeKitPort: acc?.record?.port || cam.identity?.homeKitPort,
-                  homeKitPairingState: acc?.isPaired()
-                    ? "paired"
-                    : "not_paired",
-                },
-              };
-            });
-
-            const currentIds = new Set(currentCameras.map((c) => c.cameraId));
-            const newCameras = [...currentIds].filter(
-              (id) => !previousCameraIds.has(id),
-            ).length;
-            const updatedCameras = [...currentIds].filter((id) =>
-              previousCameraIds.has(id),
-            ).length;
-            const totalCameras = currentCameras.length;
-
-            const responsePayload = {
-              success: true,
-              authenticationMode: "username_password",
-              totalCameras,
-              newCameras,
-              updatedCameras,
-              removedCameras: 0,
-              skippedCameras: 0,
-              noCamerasFound: totalCameras === 0,
-              cameras: currentCameras,
-              lastFetched:
-                currentStore.cameras?.lastFetched || new Date().toISOString(),
-            };
-
-            this.broadcastSseMessage("cameras_updated", {
-              cameras: currentCameras,
-            });
-
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify(responsePayload));
-          } catch (err: any) {
-            res.writeHead(500, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error: "Error al conectar y cargar cámaras",
-              }),
-            );
-          }
-          return;
-        }
-
-        if (
-          req.method === "POST" &&
-          (pathname === "/api/scrypted/load-cameras" ||
-            pathname === "/api/custom/scrypted/load-cameras")
-        ) {
-          try {
-            const previousCameras = new Set(
-              ScryptedStorage.getStore().cameras?.cameras.map(
-                (c) => c.cameraId,
-              ) || [],
-            );
-            await ScryptedReconnectManager.getInstance().forceRefresh();
-            const currentStore = ScryptedStorage.getStore();
-            const rawCameras = currentStore.cameras?.cameras || [];
-
-            for (const cam of rawCameras) {
-              if (cam.exportConfig.homeKitEnabled) {
-                try {
-                  await ScryptedHomeKitBridge.mountCamera(this, cam);
-                } catch {}
-              }
-              if (cam.exportConfig.matterEnabled) {
-                try {
-                  await ScryptedMatterBridge.mountCamera(this, cam);
-                } catch {}
-              }
-            }
-
-            const currentCamerasList = rawCameras.map((cam) => {
-              const acc = ScryptedHomeKitBridge.getAccessory(cam.cameraId);
-              let setupUri: string | undefined;
-              try {
-                if (acc && acc.isPublished) {
-                  setupUri = acc.setupUri;
-                }
-              } catch {}
-              return {
-                ...cam,
-                identity: {
-                  ...cam.identity,
-                  homeKitAccessoryId: `scrypted.${cam.cameraId}`,
-                  homeKitSetupUri: setupUri || cam.identity?.homeKitSetupUri,
-                  homeKitPincode:
-                    acc?.record?.pincode ||
-                    cam.identity?.homeKitPincode ||
-                    "031-45-154",
-                  homeKitSetupId:
-                    acc?.record?.setupId || cam.identity?.homeKitSetupId,
-                  homeKitPort: acc?.record?.port || cam.identity?.homeKitPort,
-                  homeKitPairingState: acc?.isPaired()
-                    ? "paired"
-                    : "not_paired",
-                },
-              };
-            });
-
-            const currentCameras = new Set(
-              currentCamerasList.map((c) => c.cameraId),
-            );
-            const newCameras = [...currentCameras].filter(
-              (id) => !previousCameras.has(id),
-            ).length;
-            const removedCameras = [...previousCameras].filter(
-              (id) => !currentCameras.has(id),
-            ).length;
-            const totalCameras = currentCamerasList.length;
-            const updatedCameras = totalCameras;
-
-            const payload = {
-              success: true,
-              totalCameras,
-              newCameras,
-              updatedCameras,
-              removedCameras,
-              cameras: currentCamerasList,
-            };
-
-            this.broadcastSseMessage("cameras_updated", payload);
-
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify(payload));
-          } catch (error: any) {
-            res.writeHead(500, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error: error.message || "Error al sincronizar cámaras",
-              }),
-            );
-          }
-          return;
-        }
-        // PATCH /api/custom/cameras/:id/identity
-        const identityMatch = pathname.match(/\/cameras\/([^/]+)\/identity$/);
-        if (req.method === "PATCH" && identityMatch) {
-          const cameraId = decodeURIComponent(identityMatch[1]);
-          try {
-            const body = await this.readRequestBody(req);
-            const data = JSON.parse(body);
-
-            if (data.clear === true) {
-              const ok = await ScryptedStorage.updateCameraIdentityOverride(
-                cameraId,
-                null,
-              );
-              res.writeHead(ok ? 200 : 404, {
-                "Content-Type": "application/json; charset=utf-8",
-              });
-              res.end(
-                JSON.stringify({
-                  success: ok,
-                  message: ok ? "Override eliminado" : "Cámara no encontrada",
-                }),
-              );
-              return;
-            }
-
-            const manufacturer =
-              typeof data.manufacturer === "string"
-                ? data.manufacturer
-                    .replace(/[\x00-\x1f\x7f]/g, "")
-                    .trim()
-                    .slice(0, 128)
-                : undefined;
-            const model =
-              typeof data.model === "string"
-                ? data.model
-                    .replace(/[\x00-\x1f\x7f]/g, "")
-                    .trim()
-                    .slice(0, 128)
-                : undefined;
-
-            const override = {
-              manufacturer,
-              model,
-              manufacturerSource: manufacturer ? "manual" : "unknown",
-              modelSource: model ? "manual" : "unknown",
-            } as import("./camera/scrypted/scrypted-types.js").CameraIdentityOverride;
-
-            const ok = await ScryptedStorage.updateCameraIdentityOverride(
-              cameraId,
-              override,
-            );
-            res.writeHead(ok ? 200 : 404, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: ok,
-                message: ok
-                  ? "Identidad actualizada"
-                  : "Cámara no encontrada o marca inválida",
-              }),
-            );
-          } catch (err: any) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error: "Error al actualizar identidad",
-              }),
-            );
-          }
-          return;
-        }
-
-        if (
-          req.method === "GET" &&
-          (pathname === "/api/cameras" ||
-            pathname === "/api/custom/cameras" ||
-            pathname === "/api/scrypted/cameras" ||
-            pathname === "/api/custom/scrypted/cameras")
-        ) {
-          const store = await ScryptedStorage.load();
-          const matterInfo = this.getMatterConnectionInfo(this.matterbridge);
-          const activeHomeName =
-            matterInfo.homeName ||
-            (this.ha as any)?.hassConfig?.location_name ||
-            undefined;
-
-          const isScryptedServerConnected =
-            store.scrypted.connectionStatus === "connected";
-
-          const enriched = (store.cameras.cameras || []).map((cam) => {
-            const acc = ScryptedHomeKitBridge.getAccessory(cam.cameraId);
-            let setupUri: string | undefined;
-            let pairingState: "paired" | "not_paired" | "unverifiable" =
-              "not_paired";
-            try {
-              if (acc) {
-                pairingState = acc.getPairingState();
-                if (acc.isPublished && pairingState !== "paired") {
-                  setupUri = acc.setupUri;
-                }
-              }
-            } catch {}
-
-            const isPaired = pairingState === "paired";
-            const isCamOnline =
-              isScryptedServerConnected && cam.status?.isOnline === true;
-            const liveStatus = {
-              ...cam.status,
-              connection: isCamOnline
-                ? ("online" as const)
-                : ("offline" as const),
-              isOnline: isCamOnline,
-              lastError: isScryptedServerConnected
-                ? cam.status?.lastError
-                : "Servidor Scrypted apagado o sin conexión",
-            };
-
-            const bindingState = {
-              matterCommissioned: matterInfo.commissioned,
-              matterState: matterInfo.commissioned
-                ? ("commissioned" as const)
-                : ("pending" as const),
-              fabricCount: matterInfo.fabricCount,
-              fabrics: (matterInfo.fabrics || []).map((f: any) => ({
-                fabricIndex: Number(f.fabricIndex || 1),
-                fabricId: f.fabricId
-                  ? `0x${BigInt(f.fabricId).toString(16).toUpperCase()}`
-                  : "Desconocido",
-                nodeId: f.nodeId || "Desconocido",
-                label: f.label || undefined,
-                ecosystemHint:
-                  f.vendorId === 4937
-                    ? ("apple_home" as const)
-                    : f.vendorId === 24582
-                      ? ("google_home" as const)
-                      : f.vendorId === 4447
-                        ? ("amazon_alexa" as const)
-                        : f.vendorId === 4448
-                          ? ("samsung_smartthings" as const)
-                          : ("other" as const),
-              })),
-              fabricsCheckedAt: new Date().toISOString(),
-              multiAdminState:
-                matterInfo.fabricCount > 1
-                  ? ("in_use" as const)
-                  : matterInfo.fabricCount === 1
-                    ? ("in_use" as const)
-                    : ("available" as const),
-              homeKitPairingState: pairingState,
-              homeName: activeHomeName,
-            };
-
-            const realEntities = this.findLinkedCameraEntities(
-              cam.name,
-              cam.cameraId,
-            );
-            return {
-              ...cam,
-              status: liveStatus,
-              realEntities,
-              displaySerialNumber:
-                cam.displaySerialNumber ||
-                cam.serialNumber ||
-                "Serial no disponible",
-              firmwareRevision: HAP_FIRMWARE_DISPLAY,
-              bindingState,
-              identity: {
-                ...cam.identity,
-                firmwareRevision: HAP_FIRMWARE_DISPLAY,
-                matterPairingCode:
-                  cam.identity?.matterPairingCode ||
-                  matterInfo.pairingCode ||
-                  undefined,
-                homeKitAccessoryId: `scrypted.${cam.cameraId}`,
-                homeKitSetupUri: isPaired
-                  ? undefined
-                  : setupUri || cam.identity?.homeKitSetupUri,
-                homeKitPincode:
-                  acc?.record?.pincode ||
-                  cam.identity?.homeKitPincode ||
-                  "031-45-154",
-                homeKitSetupId:
-                  acc?.record?.setupId || cam.identity?.homeKitSetupId,
-                homeKitPort: acc?.record?.port || cam.identity?.homeKitPort,
-                homeKitPairingState: isPaired ? "paired" : "not_paired",
-              },
-            };
-          });
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(JSON.stringify(enriched));
-          return;
-        }
-
-        const stateMatch = pathname.match(/\/cameras\/([^/]+)\/state$/);
-        if (req.method === "GET" && stateMatch) {
-          const cameraId = decodeURIComponent(stateMatch[1]);
-          const store = await ScryptedStorage.load();
-          const camera = store.cameras.cameras.find(
-            (c) => c.cameraId === cameraId,
-          );
-          if (!camera) {
-            res.writeHead(404, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ error: "Cámara no encontrada" }));
-            return;
-          }
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(
-            JSON.stringify({
-              camera,
-              status: camera.status,
-              capabilities: camera.capabilities,
-            }),
-          );
-          return;
-        }
-
-        const refreshMatch = pathname.match(/\/cameras\/([^/]+)\/refresh$/);
-        if (req.method === "POST" && refreshMatch) {
-          const cameraId = decodeURIComponent(refreshMatch[1]);
-          const store = await ScryptedStorage.load();
-          const camera = store.cameras.cameras.find(
-            (c) => c.cameraId === cameraId,
-          );
-
-          if (!camera) {
-            res.writeHead(404, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ error: "Cámara no encontrada" }));
-            return;
-          }
-          // TCP probe is diagnostic only — tests Scrypted server reachability.
-          // It does NOT verify that the RTSP stream path exists or returns valid SDP.
-          // Only a full RTSP DESCRIBE with valid SDP may set cache to "fresh".
-          let scryptedHost = "127.0.0.1";
-          try {
-            if (camera.source.serverId) {
-              scryptedHost = new URL(camera.source.serverId).hostname;
-            }
-          } catch {}
-          const host = camera.source.streamReference?.host || scryptedHost;
-          const port = camera.source.streamReference?.port || 8554;
-          const portReachable = await ScryptedClient.probeRtspPort(host, port);
-          // Only update connection status — never mark cache as "fresh" from TCP probe
-          camera.status.connection = portReachable ? "online" : "offline";
-          // cache stays at its current value — TCP probe does NOT verify RTSP path
-          camera.status.lastVerified = new Date().toISOString();
-          await ScryptedStorage.save(store);
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(JSON.stringify({ success: true, camera }));
-          return;
-        }
-
-        // POST /api/custom/cameras/:id/stream-url
-        const streamUrlMatch = pathname.match(
-          /\/cameras\/([^/]+)\/stream-url$/,
-        );
-        if (req.method === "POST" && streamUrlMatch) {
-          const cameraId = decodeURIComponent(streamUrlMatch[1]);
-          let bodyStr = "";
-          for await (const chunk of req) bodyStr += chunk.toString();
-          let parsed: any = {};
-          try {
-            parsed = JSON.parse(bodyStr);
-          } catch {}
-
-          const streamUrl = String(parsed.streamUrl || "").trim();
-          if (!streamUrl) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ error: "streamUrl es requerido" }));
-            return;
-          }
-
-          let updated = await ScryptedStorage.updateCameraStreamUrl(
-            cameraId,
-            streamUrl,
-          );
-          if (!updated) {
-            const cuiStore = await CameraUiStorage.load();
-            const cleanId = cameraId
-              .replace(/^camera\.cameraui_/, "")
-              .replace(/^camera\./, "")
-              .replace(/^cameraui_/, "");
-            const cuiCam = cuiStore.cameras.find(
-              (c) =>
-                c.id === cameraId ||
-                c.id === cleanId ||
-                `cameraui_${cleanId}` === c.id,
-            );
-            if (cuiCam) {
-              await CameraUiStorage.updateCamera(cuiCam.id, (cam) => {
-                cam.rtspUrl = streamUrl;
-                return cam;
-              });
-              updated = true;
-              try {
-                const refreshedStore = await CameraUiStorage.load();
-                const refreshedCam =
-                  refreshedStore.cameras.find((c) => c.id === cuiCam.id) ||
-                  cuiCam;
-                await CameraUiHomeKitBridge.mountCamera(this, refreshedCam, {
-                  forceRemount: true,
-                });
-              } catch (remountErr) {
-                this.log.warn(
-                  `[Camera.UI] Error al remontar cámara tras cambio de RTSP: ${remountErr}`,
-                );
-              }
-            } else {
-              // Check if it's a native Home Assistant camera entity (e.g. Google Nest / go2rtc)
-              const haState =
-                this.ha?.hassStates?.get(cameraId) ||
-                this.ha?.hassStates?.get(`camera.${cleanId}`);
-              if (haState) {
-                const friendlyName =
-                  (haState.attributes as any)?.friendly_name ||
-                  cleanId.replace(/_/g, " ").toUpperCase();
-                const newCam: any = {
-                  id: cameraId,
-                  name: friendlyName,
-                  manufacturer:
-                    (haState.attributes as any)?.brand || "Home Assistant",
-                  model: (haState.attributes as any)?.model_name || "Camera IP",
-                  rtspUrl: streamUrl,
-                  hasAudio: true,
-                  homeKitEnabled: true,
-                  status: "online",
-                  pincode: "031-45-154",
-                  setupId: "HA01",
-                };
-                cuiStore.cameras.push(newCam);
-                await CameraUiStorage.save(cuiStore);
-                updated = true;
-                try {
-                  await CameraUiHomeKitBridge.mountCamera(this, newCam);
-                } catch (mountErr) {
-                  this.log.error(
-                    `Error mounting HA camera ${cameraId} to HomeKit: ${mountErr}`,
-                  );
-                }
-              }
-            }
-          }
-          if (!updated) {
-            res.writeHead(404, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ error: "Cámara no encontrada" }));
-            return;
-          }
-
-          // Remount camera in HomeKit if it was in Scrypted store
-          const store = await ScryptedStorage.load();
-          const cam = store.cameras.cameras.find(
-            (c) => c.cameraId === cameraId,
-          );
-          if (cam) {
-            try {
-              await ScryptedHomeKitBridge.unmountCamera(cameraId);
-              await ScryptedHomeKitBridge.mountCamera(this, cam);
-            } catch (mountErr) {
-              this.log.error(
-                `Error remounting camera ${cameraId} after stream URL update: ${mountErr}`,
-              );
-            }
-          }
-
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(JSON.stringify({ success: true, streamUrl }));
-          return;
-        }
-
-        // POST /api/custom/cameras/probe-stream
-        if (
-          req.method === "POST" &&
-          (pathname === "/api/cameras/probe-stream" ||
-            pathname === "/api/custom/cameras/probe-stream")
-        ) {
-          let bodyStr = "";
-          for await (const chunk of req) bodyStr += chunk.toString();
-          let parsed: any = {};
-          try {
-            parsed = JSON.parse(bodyStr);
-          } catch {}
-
-          const rawUrl = String(parsed.streamUrl || "").trim();
-          let host = "127.0.0.1";
-          let port = 8554;
-
-          try {
-            const u = new URL(rawUrl);
-            host = u.hostname;
-            port = u.port
-              ? parseInt(u.port, 10)
-              : u.protocol === "rtsps:"
-                ? 322
-                : 554;
-          } catch {
-            if (parsed.host) host = String(parsed.host);
-            if (parsed.port) port = Number(parsed.port);
-          }
-
-          const reachable = await ScryptedClient.probeRtspPort(
-            host,
-            port,
-            3000,
-          );
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(JSON.stringify({ ok: reachable, host, port }));
-          return;
-        }
-
-        // POST /api/custom/cameras/:id/verify-stream
-        const verifyStreamMatch = pathname.match(
-          /\/cameras\/([^/]+)\/verify-stream$/,
-        );
-        if (req.method === "POST" && verifyStreamMatch) {
-          const cameraId = decodeURIComponent(verifyStreamMatch[1]);
-          let bodyStr = "";
-          for await (const chunk of req) bodyStr += chunk.toString();
-          let parsed: any = {};
-          try {
-            parsed = JSON.parse(bodyStr);
-          } catch {}
-
-          const store = await ScryptedStorage.load();
-          const cleanId = cameraId
-            .replace(/^camera\.cameraui_/, "")
-            .replace(/^camera\./, "")
-            .replace(/^cameraui_/, "");
-          const scryptedCam = store.cameras.cameras.find(
-            (c) => c.cameraId === cameraId || c.cameraId === cleanId,
-          );
-
-          const cuiStore = await CameraUiStorage.load();
-          const cuiCam = cuiStore.cameras.find(
-            (c) =>
-              c.id === cameraId ||
-              c.id === cleanId ||
-              `cameraui_${cleanId}` === c.id ||
-              c.name.toLowerCase() === cameraId.toLowerCase(),
-          );
-
-          const haState =
-            this.ha?.hassStates?.get(cameraId) ||
-            this.ha?.hassStates?.get(`camera.${cleanId}`);
-
-          const requestedUrl = String(parsed.streamUrl || "").trim();
-          const haEntityId = this.ha?.hassEntities?.has(cameraId)
-            ? cameraId
-            : `camera.${cleanId}`;
-          const isOmniTuyaCamera =
-            haState &&
-            this.ha?.hassEntities?.get(haEntityId)?.platform ===
-              "omni_tuya_local";
-          let usesEphemeralOmniUrl = false;
-          const relay = CameraSourceResolver.resolveConfiguredRelay(
-            haEntityId,
-            "",
-          );
-          if (relay && !relay.url) {
-            res.writeHead(422, { "Content-Type": "application/json" });
-            res.end(
-              JSON.stringify({
-                error: "Revisa la dirección y el alias configurados de go2rtc.",
-              }),
-            );
-            return;
-          }
-          let targetUrl = relay?.url || "";
-
-          // A Camera.UI record can contain an old go2rtc URL entered during
-          // setup. It must not override Omni's short-lived, single-session
-          // RTSP credential. Allocate a new URL for every verification just
-          // as the HAP delegate does; never persist that URL below.
-          if (
-            !relay &&
-            isOmniTuyaCamera &&
-            this.ha?.requestOmniTuyaCameraStream
-          ) {
-            try {
-              targetUrl =
-                (await this.ha.requestOmniTuyaCameraStream(haEntityId)) || "";
-              usesEphemeralOmniUrl = Boolean(targetUrl);
-            } catch {}
-          }
-
-          if (!targetUrl) {
-            targetUrl =
-              requestedUrl ||
-              scryptedCam?.source.streamReference?.directUrl ||
-              cuiCam?.rtspUrl ||
-              "";
-          }
-
-          if (!targetUrl) {
-            targetUrl = (haState?.attributes as any)?.stream_source || "";
-          }
-
-          if (!targetUrl && haState) {
-            try {
-              if (this.ha?.requestCameraStream) {
-                targetUrl = (await this.ha.requestCameraStream(cameraId)) || "";
-              }
-            } catch {}
-            if (!targetUrl && this.ha?.getCameraProxyStreamUrl) {
-              targetUrl = this.ha.getCameraProxyStreamUrl(cameraId);
-            }
-          }
-
-          const isVimtag =
-            /vimtag/i.test(cameraId) ||
-            /vimtag/i.test(String(cuiCam?.name || "")) ||
-            /vimtag/i.test(String(scryptedCam?.name || "")) ||
-            /vimtag/i.test(String(haState?.attributes?.friendly_name || "")) ||
-            /vimtag/i.test(targetUrl);
-
-          if (!relay && isVimtag && targetUrl.startsWith("rtsp://")) {
-            try {
-              const u = new URL(targetUrl);
-              if (
-                !u.pathname ||
-                u.pathname === "/" ||
-                u.pathname === "/stream1" ||
-                u.pathname === "/stream2"
-              ) {
-                u.pathname = "/live/ch0";
-                targetUrl = u.toString();
-              }
-            } catch {
-              if (targetUrl.endsWith(":554") || targetUrl.endsWith(":554/")) {
-                targetUrl = targetUrl.replace(/\/?$/, "/live/ch0");
-              } else if (targetUrl.includes("/stream1")) {
-                targetUrl = targetUrl.replace("/stream1", "/live/ch0");
-              }
-            }
-          }
-
-          if (!targetUrl) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                error:
-                  "No se proporcionó una URL de stream RTSP/HTTP para verificar.",
-              }),
-            );
-            return;
-          }
-
-          try {
-            if (
-              !relay &&
-              (targetUrl.startsWith("rtsp://localhost") ||
-                targetUrl.startsWith("rtsp://127.0.0.1") ||
-                targetUrl.startsWith("rtsps://localhost") ||
-                targetUrl.startsWith("rtsps://127.0.0.1")) &&
-              store.scrypted?.serverUrl &&
-              store.scrypted.connectionStatus === "connected" &&
-              scryptedCam
-            ) {
-              const parsedServer = new URL(store.scrypted.serverUrl);
-              if (
-                parsedServer.hostname &&
-                parsedServer.hostname !== "localhost" &&
-                parsedServer.hostname !== "127.0.0.1"
-              ) {
-                targetUrl = targetUrl
-                  .replace("://localhost", `://${parsedServer.hostname}`)
-                  .replace("://127.0.0.1", `://${parsedServer.hostname}`);
-              }
-            }
-          } catch {}
-
-          const transport = parsed.transport === "udp" ? "udp" : "tcp";
-          ScryptedStreamValidator.clearCache();
-          // An on-demand UI check must never monopolize the add-on.  It is a
-          // quick reachability/metadata check; the full GOP analysis belongs
-          // to the explicit diagnostics endpoint below.
-          const validation = await ScryptedStreamValidator.validateStreamUrl(
-            targetUrl,
-            cameraId,
-            Math.min(Math.max(Number(parsed.timeoutMs) || 3500, 1000), 5000),
-            undefined,
-            transport,
-          );
-
-          if (scryptedCam) {
-            await ScryptedStorage.updateCameraStreamValidation(
-              scryptedCam.cameraId,
-              validation.status,
-              validation.error,
-              validation.status === "verified"
-                ? {
-                    videoCodec: validation.videoCodec as any,
-                    audioCodec: validation.audioCodec as any,
-                    resolution: validation.resolution,
-                    fps: validation.fps,
-                    hasAudio: validation.hasAudio ?? true,
-                    audioSampleRate: validation.audioSampleRate,
-                    audioChannels: validation.audioChannels,
-                    needsDumpExtra: validation.needsDumpExtra,
-                    gopSeconds: validation.gopSeconds,
-                  }
-                : undefined,
-              validation.metrics,
-            );
-
-            if (validation.status === "verified") {
-              scryptedCam.status.connection = "online";
-              scryptedCam.status.cache = "fresh";
-              await ScryptedStorage.save(store);
-
-              try {
-                if (scryptedCam.exportConfig?.homeKitEnabled) {
-                  await ScryptedHomeKitBridge.mountCamera(this, scryptedCam);
-                }
-              } catch (remountErr) {
-                this.log.warn(
-                  `[Scrypted] Remount HAP after verification note: ${remountErr}`,
-                );
-              }
-            }
-          }
-
-          if (cuiCam) {
-            await CameraUiStorage.updateCamera(cuiCam.id, (cam) => {
-              // Tuya RTSP URLs are credentials with a one-session lifetime.
-              // Persisting one makes the next HA/add-on restart reuse an
-              // expired stream and is the root of intermittent 401/404 live
-              // view failures. Keep the configured URL untouched for Omni.
-              if (!usesEphemeralOmniUrl) cam.rtspUrl = targetUrl;
-              if (validation.status === "verified") {
-                cam.status = "online";
-                cam.videoCodecSource = "ffprobe";
-                cam.codecProbeUrl = targetUrl;
-                cam.codecProbedAt = validation.validatedAt;
-                if (validation.resolution) {
-                  cam.width = validation.resolution.width;
-                  cam.height = validation.resolution.height;
-                }
-                if (validation.fps) cam.fps = validation.fps;
-                if (validation.videoCodec)
-                  cam.videoCodec = validation.videoCodec;
-                cam.videoProfile = validation.videoProfile;
-                cam.videoLevel = validation.videoLevel;
-                cam.rFrameRate = validation.rFrameRate;
-                cam.avgFrameRate = validation.avgFrameRate;
-                cam.videoBitrateKbps = validation.bitrateKbps;
-                cam.videoPixFmt = validation.pixFmt;
-                if (validation.audioCodec)
-                  cam.audioCodec = validation.audioCodec;
-                if (validation.audioSampleRate)
-                  cam.audioSampleRate = validation.audioSampleRate;
-                if (validation.audioChannels)
-                  cam.audioChannels = validation.audioChannels;
-                if (validation.hasAudio !== undefined)
-                  cam.hasAudio = validation.hasAudio;
-              }
-              return cam;
-            });
-
-            // Refresh the already-published accessory from the newly measured
-            // source metadata. mountCamera preserves its persisted HAP identity
-            // (UUID, pairing username/PIN, setup ID and port); do not reset it.
-            if (validation.status === "verified" && cuiCam.homeKitEnabled) {
-              const refreshedStore = await CameraUiStorage.load();
-              const refreshedCamera = refreshedStore.cameras.find(
-                (cam) => cam.id === cuiCam.id,
-              );
-              const active = CameraUiHomeKitBridge.getAccessory(cuiCam.id);
-              if (refreshedCamera && !active?.isStreaming) {
-                await CameraUiHomeKitBridge.mountCamera(this, refreshedCamera, {
-                  forceRemount: true,
-                });
-              }
-            }
-          }
-
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(
-            JSON.stringify({
-              ok: validation.status === "verified",
-              status: validation.status,
-              validation,
-              camera: scryptedCam || cuiCam || { id: cameraId, name: cameraId },
-            }),
-          );
-          return;
-        }
-
-        // POST /api/custom/cameras/:id/diagnose-stream
-        const diagnoseStreamMatch = pathname.match(
-          /\/cameras\/([^/]+)\/diagnose-stream$/,
-        );
-        if (req.method === "POST" && diagnoseStreamMatch) {
-          const cameraId = decodeURIComponent(diagnoseStreamMatch[1]);
-          let bodyStr = "";
-          for await (const chunk of req) bodyStr += chunk.toString();
-          let parsed: any = {};
-          try {
-            parsed = JSON.parse(bodyStr);
-          } catch {}
-
-          const store = await ScryptedStorage.load();
-          const cleanId = cameraId
-            .replace(/^camera\.cameraui_/, "")
-            .replace(/^camera\./, "")
-            .replace(/^cameraui_/, "");
-          const scryptedCam = store.cameras.cameras.find(
-            (c) => c.cameraId === cameraId || c.cameraId === cleanId,
-          );
-
-          const cuiStore = await CameraUiStorage.load();
-          const cuiCam = cuiStore.cameras.find(
-            (c) =>
-              c.id === cameraId ||
-              c.id === cleanId ||
-              `cameraui_${cleanId}` === c.id ||
-              c.name.toLowerCase() === cameraId.toLowerCase(),
-          );
-
-          const haState =
-            this.ha?.hassStates?.get(cameraId) ||
-            this.ha?.hassStates?.get(`camera.${cleanId}`);
-
-          if (!scryptedCam && !cuiCam && !haState) {
-            res.writeHead(404, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ error: "Cámara no encontrada" }));
-            return;
-          }
-
-          const requestedUrl = String(parsed.streamUrl || "").trim();
-          const haEntityId = this.ha?.hassEntities?.has(cameraId)
-            ? cameraId
-            : `camera.${cleanId}`;
-          const isOmniTuyaCamera =
-            haState &&
-            this.ha?.hassEntities?.get(haEntityId)?.platform ===
-              "omni_tuya_local";
-          const relay = CameraSourceResolver.resolveConfiguredRelay(
-            haEntityId,
-            "",
-          );
-          if (relay && !relay.url) {
-            res.writeHead(422, { "Content-Type": "application/json" });
-            res.end(
-              JSON.stringify({
-                error: "Revisa la dirección y el alias configurados de go2rtc.",
-              }),
-            );
-            return;
-          }
-          let targetUrl = relay?.url || "";
-
-          // Diagnostics must exercise the exact renewable source that HAP
-          // uses. This deliberately wins over Camera.UI's saved go2rtc URL.
-          if (
-            !relay &&
-            isOmniTuyaCamera &&
-            this.ha?.requestOmniTuyaCameraStream
-          ) {
-            try {
-              targetUrl =
-                (await this.ha.requestOmniTuyaCameraStream(haEntityId)) || "";
-            } catch {}
-          }
-          if (!targetUrl) {
-            targetUrl =
-              requestedUrl ||
-              scryptedCam?.source.streamReference?.directUrl ||
-              cuiCam?.rtspUrl ||
-              "";
-          }
-          if (!targetUrl) {
-            targetUrl = (haState?.attributes as any)?.stream_source || "";
-          }
-
-          try {
-            if (
-              !relay &&
-              (targetUrl.startsWith("rtsp://localhost") ||
-                targetUrl.startsWith("rtsp://127.0.0.1") ||
-                targetUrl.startsWith("rtsps://localhost") ||
-                targetUrl.startsWith("rtsps://127.0.0.1")) &&
-              store.scrypted?.serverUrl
-            ) {
-              const parsedServer = new URL(store.scrypted.serverUrl);
-              if (
-                parsedServer.hostname &&
-                parsedServer.hostname !== "localhost" &&
-                parsedServer.hostname !== "127.0.0.1"
-              ) {
-                targetUrl = targetUrl
-                  .replace("://localhost", `://${parsedServer.hostname}`)
-                  .replace("://127.0.0.1", `://${parsedServer.hostname}`);
-              }
-            }
-          } catch {}
-
-          if (!targetUrl && haState) {
-            try {
-              if (this.ha?.requestCameraStream) {
-                targetUrl = (await this.ha.requestCameraStream(cameraId)) || "";
-              }
-            } catch {}
-            if (!targetUrl && this.ha?.getCameraProxyStreamUrl) {
-              targetUrl = this.ha.getCameraProxyStreamUrl(cameraId);
-            }
-          }
-
-          const isVimtag =
-            /vimtag/i.test(cameraId) ||
-            /vimtag/i.test(String(cuiCam?.name || "")) ||
-            /vimtag/i.test(String(scryptedCam?.name || "")) ||
-            /vimtag/i.test(String(haState?.attributes?.friendly_name || "")) ||
-            /vimtag/i.test(targetUrl);
-
-          if (!relay && isVimtag && targetUrl.startsWith("rtsp://")) {
-            try {
-              const u = new URL(targetUrl);
-              if (
-                !u.pathname ||
-                u.pathname === "/" ||
-                u.pathname === "/stream1" ||
-                u.pathname === "/stream2"
-              ) {
-                u.pathname = "/live/ch0";
-                targetUrl = u.toString();
-              }
-            } catch {
-              if (targetUrl.endsWith(":554") || targetUrl.endsWith(":554/")) {
-                targetUrl = targetUrl.replace(/\/?$/, "/live/ch0");
-              } else if (targetUrl.includes("/stream1")) {
-                targetUrl = targetUrl.replace("/stream1", "/live/ch0");
-              }
-            }
-          }
-
-          if (!targetUrl) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error:
-                  "La cámara no tiene una URL de stream RTSP configurada ni descubierta. Ingresa una URL o activa el stream en Scrypted.",
-                cause: "missing_stream_url",
-              }),
-            );
-            return;
-          }
-
-          const sanitizedUrl = sanitizeUrlCredentials(targetUrl);
-          this.log.notice(
-            `[DiagnoseStream][${cameraId}] Iniciando diagnóstico de stream RTSP/HTTP: ${sanitizedUrl}`,
-          );
-
-          const transport = parsed.transport === "udp" ? "udp" : "tcp";
-          const timeoutMs = parsed.timeoutMs ? Number(parsed.timeoutMs) : 15000;
-          // HLS URLs returned by Home Assistant's camera/stream websocket are
-          // protected endpoints. The diagnostic must use the same HA token as
-          // the HAP and HKSV FFmpeg pipelines, otherwise it produces a false
-          // 401 even when the freshly-created HLS stream is usable.
-          const httpBearerToken =
-            /^https?:\/\//i.test(targetUrl) && /\/api\/hls\//i.test(targetUrl)
-              ? this.ha?.getAccessToken?.() || this.ha?.wsAccessToken
-              : undefined;
-          ScryptedStreamValidator.clearCache();
-          const metrics = await ScryptedStreamValidator.diagnoseStreamUrl(
-            targetUrl,
-            cameraId,
-            timeoutMs,
-            transport,
-            httpBearerToken,
-          );
-
-          if (scryptedCam) {
-            scryptedCam.capabilities.latencyMetrics = metrics;
-            if (metrics.observedGopSeconds?.value) {
-              if (!scryptedCam.capabilities.observed) {
-                scryptedCam.capabilities.observed = {
-                  videoCodec: "h264",
-                  resolution: { width: 1920, height: 1080 },
-                  hasAudio: true,
-                };
-              }
-              scryptedCam.capabilities.observed.gopSeconds =
-                metrics.observedGopSeconds.value;
-            }
-            await ScryptedStorage.save(store);
-          }
-
-          if (metrics.failureCause || metrics.timeToDescribeMs?.value == null) {
-            const cause = metrics.failureCause || "invalid_stream";
-            const errorMsg =
-              metrics.error ||
-              "No se pudo obtener información del stream RTSP.";
-            this.log.warn(
-              `[DiagnoseStream][${cameraId}] Diagnóstico fallido: causa=${cause} error="${errorMsg}" target=${sanitizedUrl}`,
-            );
-            res.writeHead(422, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error: errorMsg,
-                cause,
-                metrics,
-                camera: scryptedCam ||
-                  cuiCam || { id: cameraId, name: cameraId },
-              }),
-            );
-            return;
-          }
-
-          this.log.notice(
-            `[DiagnoseStream][${cameraId}] Diagnóstico completado con éxito: probeRTSP=${metrics.timeToDescribeMs.value}ms 1erFrame=no medido target=${sanitizedUrl}`,
-          );
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(
-            JSON.stringify({
-              success: true,
-              metrics,
-              camera: scryptedCam || cuiCam || { id: cameraId, name: cameraId },
-            }),
-          );
-          return;
-        }
+        if (await handleHaCameraProbe(this, pathname, req, res)) return;
 
         const previewMatch = pathname.match(
           /\/cameras\/([^/]+)\/preview(?:\/(status))?$/,
@@ -9915,1034 +7740,19 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         }
 
         // POST /api/custom/cameras/:id/select-profile
-        const selectProfileMatch = pathname.match(
-          /\/cameras\/([^/]+)\/select-profile$/,
+        // Legacy external-camera management is retired. HA camera settings use
+        // the inventory-backed export-config endpoint.
+        const retiredCameraOperation = pathname.match(
+          /\/cameras\/[^/]+\/(stream-profile|recording-status|nas-config|stream-url)$/,
         );
-        if (req.method === "POST" && selectProfileMatch) {
-          const cameraId = decodeURIComponent(selectProfileMatch[1]);
-          let bodyStr = "";
-          for await (const chunk of req) bodyStr += chunk.toString();
-          let parsed: any = {};
-          try {
-            parsed = JSON.parse(bodyStr);
-          } catch {}
-
-          const profileId = String(parsed.profileId || "").trim();
-          if (!profileId) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ error: "profileId es requerido" }));
-            return;
-          }
-
-          const ok = await ScryptedStorage.selectCameraStreamProfile(
-            cameraId,
-            profileId,
-          );
-
-          if (!ok) {
-            res.writeHead(404, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({ error: "Perfil o cámara no encontrados" }),
-            );
-            return;
-          }
-
-          const store = await ScryptedStorage.load();
-          const cam = store.cameras.cameras.find(
-            (c) => c.cameraId === cameraId,
-          );
-          if (cam) {
-            try {
-              await ScryptedHomeKitBridge.unmountCamera(cameraId);
-              await ScryptedHomeKitBridge.mountCamera(this, cam);
-            } catch {}
-          }
-
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
+        if (retiredCameraOperation) {
+          res.writeHead(410, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
-              success: true,
-              cameraId,
-              profileId,
-              camera: cam,
+              success: false,
+              error: "External camera management has been retired.",
             }),
           );
-          return;
-        }
-
-        const exportConfigMatch = pathname.match(
-          /\/cameras\/([^/]+)\/export-config$/,
-        );
-        if (req.method === "PUT" && exportConfigMatch) {
-          const cameraId = decodeURIComponent(exportConfigMatch[1]);
-          try {
-            const body = await this.readRequestBody(req);
-            const exportConfig = JSON.parse(body);
-            let updated = await ScryptedStorage.updateCameraExportConfig(
-              cameraId,
-              exportConfig,
-            );
-            let cam: any = null;
-            if (!updated) {
-              const cuiStore = await CameraUiStorage.load();
-              const cleanId = cameraId
-                .replace(/^camera\.cameraui_/, "")
-                .replace(/^camera\./, "")
-                .replace(/^cameraui_/, "");
-              const cuiCam = cuiStore.cameras.find(
-                (c) =>
-                  c.id === cameraId ||
-                  c.id === cleanId ||
-                  `cameraui_${cleanId}` === c.id,
-              );
-              if (cuiCam) {
-                await CameraUiStorage.updateCamera(cuiCam.id, (c) => {
-                  if (exportConfig.rtspUrl) c.rtspUrl = exportConfig.rtspUrl;
-                  if (exportConfig.model) c.model = exportConfig.model;
-                  if (exportConfig.homeKitEnabled !== undefined) {
-                    c.homeKitEnabled = exportConfig.homeKitEnabled;
-                  }
-                  if (exportConfig.lightEntityId !== undefined) {
-                    c.lightEntityId = exportConfig.lightEntityId;
-                  }
-                  if (exportConfig.sirenEntityId !== undefined) {
-                    c.sirenEntityId = exportConfig.sirenEntityId;
-                  }
-                  if (exportConfig.motionEntityId !== undefined) {
-                    c.motionEntityId = exportConfig.motionEntityId;
-                  }
-                  return c;
-                });
-                const updatedStore = await CameraUiStorage.load();
-                const freshCam =
-                  updatedStore.cameras.find((c) => c.id === cuiCam.id) ||
-                  cuiCam;
-                if (freshCam.homeKitEnabled !== false) {
-                  const servicesChanged =
-                    exportConfig.lightEntityId !== undefined ||
-                    exportConfig.sirenEntityId !== undefined ||
-                    exportConfig.motionEntityId !== undefined;
-                  await CameraUiHomeKitBridge.mountCamera(this, freshCam, {
-                    forceRemount: servicesChanged,
-                  });
-                } else {
-                  await CameraUiHomeKitBridge.unmountCamera(freshCam.id);
-                }
-                res.writeHead(200, {
-                  "Content-Type": "application/json; charset=utf-8",
-                });
-                res.end(JSON.stringify({ success: true, camera: freshCam }));
-                return;
-              }
-              res.writeHead(404, {
-                "Content-Type": "application/json; charset=utf-8",
-              });
-              res.end(JSON.stringify({ error: "Cámara no encontrada" }));
-              return;
-            }
-            const store = ScryptedStorage.getStore();
-            cam = store.cameras.cameras.find((c) => c.cameraId === cameraId);
-            if (cam) {
-              if (cam.exportConfig.homeKitEnabled) {
-                await ScryptedHomeKitBridge.mountCamera(this, cam);
-              } else {
-                ScryptedHomeKitBridge.unmountCamera(cameraId);
-              }
-              if (cam.exportConfig.matterEnabled) {
-                await ScryptedMatterBridge.mountCamera(this, cam);
-              } else {
-                await ScryptedMatterBridge.unmountCamera(this, cameraId);
-              }
-            }
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ success: true, camera: cam }));
-          } catch (err: any) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                error: err.message || "Error al actualizar exportConfig",
-              }),
-            );
-          }
-          return;
-        }
-
-        const recordingStatusMatch = pathname.match(
-          /\/cameras\/([^/]+)\/recording-status$/,
-        );
-        if (req.method === "GET" && recordingStatusMatch) {
-          const cameraId = decodeURIComponent(recordingStatusMatch[1]);
-          const store = await ScryptedStorage.load();
-          const camera = store.cameras.cameras.find(
-            (c) => c.cameraId === cameraId,
-          );
-          if (!camera) {
-            res.writeHead(404, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ error: "Cámara no encontrada" }));
-            return;
-          }
-          const hksvActive =
-            camera.exportConfig.hksvEnabledByDefault &&
-            camera.status.connection === "online";
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(
-            JSON.stringify({
-              cameraId,
-              hksv: {
-                enabled: camera.exportConfig.hksvEnabledByDefault,
-                verified: hksvActive,
-                status: hksvActive ? "ready" : "waiting_hub",
-                destination: "iCloud+ vía Apple Home Hub (tvOS 27 / homeOS 27)",
-              },
-              stream: {
-                strategy: "passthrough_h264",
-                videoCodecCopy: true,
-                zeroLocalReencoding: true,
-              },
-            }),
-          );
-          return;
-        }
-
-        const nasConfigMatch = pathname.match(
-          /\/cameras\/([^/]+)\/nas-config$/,
-        );
-        if (req.method === "PUT" && nasConfigMatch) {
-          const cameraId = decodeURIComponent(nasConfigMatch[1]);
-          try {
-            const body = await this.readRequestBody(req);
-            const data = JSON.parse(body);
-            let credentialsEncrypted = undefined;
-            if (
-              data.credentials &&
-              typeof data.credentials === "string" &&
-              data.credentials.trim().length > 0
-            ) {
-              credentialsEncrypted = await ScryptedCrypto.encrypt(
-                data.credentials.trim(),
-                "nas_credentials",
-              );
-            }
-            await ScryptedStorage.updateCameraNasConfig(cameraId, {
-              enabled: Boolean(data.enabled),
-              protocol: data.protocol || "smb",
-              endpoint: data.endpoint || "",
-              credentialsEncrypted,
-              path: data.path || "/",
-              retentionDays: Number(data.retentionDays) || 30,
-              maxSpaceGb: Number(data.maxSpaceGb) || 500,
-              format: data.format || "fmp4",
-            });
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: true,
-                message: "Configuración NAS guardada.",
-              }),
-            );
-          } catch (err: any) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                error: err.message || "Error al guardar configuración NAS",
-              }),
-            );
-          }
-          return;
-        }
-
-        const deleteCamMatch = pathname.match(/\/cameras\/([^/]+)$/);
-        if (req.method === "DELETE" && deleteCamMatch) {
-          const cameraId = decodeURIComponent(deleteCamMatch[1]);
-          ScryptedHomeKitBridge.unmountCamera(cameraId);
-          await ScryptedMatterBridge.unmountCamera(this, cameraId);
-          const removed = await ScryptedStorage.removeCamera(cameraId);
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(JSON.stringify({ success: removed }));
-          return;
-        }
-
-        // ── Camera.UI REST Endpoints ──────────────────────────────────────────
-        if (
-          req.method === "GET" &&
-          (pathname === "/api/cameraui/config" ||
-            pathname === "/api/custom/cameraui/config")
-        ) {
-          const store = await CameraUiStorage.load();
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(
-            JSON.stringify({
-              enabled: store.config.enabled,
-              serverUrl: store.config.serverUrl,
-              username: store.config.username || "",
-              hasPassword: Boolean(store.config.password),
-              rtspUsername: store.config.rtspUsername || "",
-              hasRtspPassword: Boolean(store.config.rtspPassword),
-              mqttEnabled: store.config.mqttEnabled ?? true,
-              mqttTopicPrefix: store.config.mqttTopicPrefix || "camera.ui",
-              allowSelfSignedCertificate:
-                store.config.allowSelfSignedCertificate ?? true,
-              pollIntervalSeconds: store.config.pollIntervalSeconds || 300,
-              lastSyncedAt: store.config.lastSyncedAt || null,
-              lastError: store.config.lastError || null,
-              connectionStatus:
-                store.config.connectionStatus ||
-                (store.config.enabled ? "disconnected" : "disabled"),
-            }),
-          );
-          return;
-        }
-
-        if (
-          (req.method === "POST" || req.method === "PUT") &&
-          (pathname === "/api/cameraui/config" ||
-            pathname === "/api/custom/cameraui/config")
-        ) {
-          try {
-            const body = await this.readRequestBody(req);
-            const data = JSON.parse(body);
-            const store = await CameraUiStorage.load();
-            const previousServerUrl = store.config.serverUrl;
-            const previousRtspUsername = store.config.rtspUsername;
-            const previousRtspPassword = store.config.rtspPassword;
-
-            if (typeof data.enabled === "boolean")
-              store.config.enabled = data.enabled;
-            if (data.serverUrl !== undefined)
-              store.config.serverUrl = String(data.serverUrl).trim();
-            if (data.username !== undefined)
-              store.config.username = String(data.username).trim();
-            if (
-              data.password !== undefined &&
-              String(data.password).length > 0
-            ) {
-              store.config.password = String(data.password);
-            }
-            if (data.clearPassword === true) store.config.password = undefined;
-            if (data.rtspUsername !== undefined)
-              store.config.rtspUsername = String(data.rtspUsername).trim();
-            if (
-              data.rtspPassword !== undefined &&
-              String(data.rtspPassword).length > 0
-            ) {
-              store.config.rtspPassword = String(data.rtspPassword);
-            }
-            if (data.clearRtspPassword === true)
-              store.config.rtspPassword = undefined;
-            if (typeof data.mqttEnabled === "boolean")
-              store.config.mqttEnabled = data.mqttEnabled;
-            if (data.mqttTopicPrefix !== undefined)
-              store.config.mqttTopicPrefix = String(
-                data.mqttTopicPrefix,
-              ).trim();
-            if (typeof data.allowSelfSignedCertificate === "boolean") {
-              store.config.allowSelfSignedCertificate =
-                data.allowSelfSignedCertificate;
-            }
-
-            await CameraUiStorage.save(store);
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            // Never echo stored Camera.UI credentials to the browser.
-            res.end(JSON.stringify({ success: true }));
-
-            // Respond before touching HAP. Previously each persisted camera was
-            // remounted serially here, leaving the UI stuck on “Guardando”.
-            const rtspChanged =
-              previousServerUrl !== store.config.serverUrl ||
-              previousRtspUsername !== store.config.rtspUsername ||
-              previousRtspPassword !== store.config.rtspPassword;
-            if (rtspChanged) {
-              void (async () => {
-                for (const camera of store.cameras) {
-                  if (!camera.homeKitEnabled || !camera.rtspUrl) continue;
-                  try {
-                    await CameraUiHomeKitBridge.mountCamera(this, camera, {
-                      forceRemount: true,
-                    });
-                  } catch (mountErr) {
-                    this.log.warn(
-                      `[Camera.UI] Error applying RTSP configuration to ${camera.name}: ${mountErr}`,
-                    );
-                  }
-                }
-                this.broadcastSseMessage("cameraui_updated", {
-                  connectionStatus: "connecting",
-                });
-              })();
-            }
-          } catch (err: any) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error:
-                  err.message || "Error al guardar configuración de Camera.UI",
-              }),
-            );
-          }
-          return;
-        }
-
-        if (
-          req.method === "GET" &&
-          (pathname === "/api/cameraui/debug-notifications" ||
-            pathname === "/api/custom/cameraui/debug-notifications")
-        ) {
-          try {
-            const store = await CameraUiStorage.load();
-            const client = new CameraUiClient(store.config);
-            await client.login();
-            const rawNotifications = await client.getRecentNotifications();
-            const activeAccessories = CameraUiHomeKitBridge.getAllAccessories();
-            const mountedCameras = [...activeAccessories.entries()].map(
-              ([id, acc]) => ({
-                cuiId: id,
-                name: acc.record?.name,
-                entityId: (acc as any).entityId,
-              }),
-            );
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify(
-                {
-                  lastKnownTimeSec: this.lastCameraUiNotificationTime,
-                  nowSec: Math.floor(Date.now() / 1000),
-                  serverUrl: store.config.serverUrl,
-                  notificationCount: rawNotifications.length,
-                  first5Notifications: rawNotifications.slice(0, 5),
-                  mountedCameras,
-                },
-                null,
-                2,
-              ),
-            );
-          } catch (err: any) {
-            res.writeHead(500, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ error: err.message }));
-          }
-          return;
-        }
-
-        if (
-          req.method === "POST" &&
-          (pathname === "/api/cameraui/motion" ||
-            pathname === "/api/cameraui/webhook" ||
-            pathname === "/api/custom/cameraui/motion")
-        ) {
-          try {
-            const body = await this.readRequestBody(req);
-            let data: any = {};
-            try {
-              if (body) data = JSON.parse(body);
-            } catch {}
-
-            const camIdentifier = String(
-              data.camera ||
-                data.name ||
-                data.id ||
-                data.title ||
-                data.cameraName ||
-                urlObj.searchParams.get("camera") ||
-                urlObj.searchParams.get("name") ||
-                "",
-            ).trim();
-            const isActive =
-              data.state !== false &&
-              data.motion !== false &&
-              data.active !== false;
-            const activeAccessories = CameraUiHomeKitBridge.getAllAccessories();
-            const clean = (s: string) =>
-              s.toLowerCase().replace(/[^a-z0-9]/g, "");
-            const cleanId = clean(camIdentifier);
-
-            let matched = false;
-            for (const [cuiId, acc] of activeAccessories) {
-              const accCleanCuiId = clean(cuiId.replace(/^cameraui_/, ""));
-              const accCleanName = clean(acc.record?.name || "");
-              const accWords = (acc.record?.name || "")
-                .toLowerCase()
-                .split(/[^a-z0-9]+/)
-                .filter((w) => w.length >= 2);
-              const wordsMatch =
-                accWords.length > 0 &&
-                accWords.every((w) => cleanId.includes(w));
-              if (
-                cleanId === accCleanCuiId ||
-                cleanId === accCleanName ||
-                (cleanId.length >= 4 &&
-                  (cleanId.includes(accCleanCuiId) ||
-                    accCleanCuiId.includes(cleanId))) ||
-                (cleanId.length >= 3 &&
-                  (cleanId.includes(accCleanName) ||
-                    accCleanName.includes(cleanId))) ||
-                wordsMatch ||
-                activeAccessories.size === 1
-              ) {
-                CameraUiHomeKitBridge.updateMotion(cuiId, isActive, this);
-                this.broadcastSseMessage("cameraui_motion", {
-                  cameraId: cuiId,
-                  motionOn: isActive,
-                });
-                this.log.notice(
-                  `[Camera.UI][Webhook] Movimiento ${isActive ? "ACTIVADO" : "DESACTIVADO"} para "${acc.record?.name || cuiId}" en HomeKit y Matter`,
-                );
-
-                if (isActive && this.cameraAiDetector) {
-                  const triggerInfo =
-                    data.trigger ||
-                    data.label ||
-                    data.type ||
-                    data.target ||
-                    data.subtitle ||
-                    data.body ||
-                    "webhook";
-                  const allText = [
-                    data.label,
-                    data.trigger,
-                    data.type,
-                    data.target,
-                    data.tag,
-                    data.title,
-                    data.subtitle,
-                    data.body,
-                    data.message,
-                    typeof data.record === "string"
-                      ? data.record
-                      : JSON.stringify(data.record || {}),
-                    typeof data.details === "string"
-                      ? data.details
-                      : JSON.stringify(data.details || {}),
-                  ]
-                    .filter(Boolean)
-                    .join(" ")
-                    .toLowerCase();
-
-                  const isVehicle =
-                    /vehicle|vehiculo|vehículo|car|auto|camion|camión|truck|bus|motorcycle|moto/i.test(
-                      allText,
-                    );
-                  const isPerson =
-                    /person|persona|humano|human|face|cara/i.test(allText);
-                  const isDog = /dog|perro/i.test(allText);
-                  const isCat = /cat|gato/i.test(allText);
-                  const isBird = /bird|ave|pajaro|pájaro/i.test(allText);
-                  const targets: import("./camera/camera-types.js").CameraAiTarget[] =
-                    [];
-                  if (isVehicle) targets.push("vehicle");
-                  if (isPerson) targets.push("person");
-                  if (isDog) targets.push("dog");
-                  if (isCat) targets.push("cat");
-                  if (isBird) targets.push("bird");
-                  if (targets.length > 0) {
-                    this.cameraAiDetector.dispatchDetection(this, cuiId, {
-                      cameraId: cuiId,
-                      timestamp: Date.now(),
-                      targets,
-                      labels: [String(triggerInfo)],
-                      confidence: 0.95,
-                      rawDetails: `Camera.UI webhook: ${triggerInfo}`,
-                    });
-                  }
-
-                  // Auto-reset motion after 10 seconds if Camera.UI only pushes active events
-                  const existingTimer =
-                    this.cameraUiActiveMotionTimers.get(cuiId);
-                  if (existingTimer) clearTimeout(existingTimer);
-                  const resetTimer = setTimeout(() => {
-                    CameraUiHomeKitBridge.updateMotion(cuiId, false, this);
-                    this.broadcastSseMessage("cameraui_motion", {
-                      cameraId: cuiId,
-                      motionOn: false,
-                    });
-                    this.cameraUiActiveMotionTimers.delete(cuiId);
-                  }, 10_000);
-                  this.cameraUiActiveMotionTimers.set(cuiId, resetTimer);
-                }
-                matched = true;
-                break;
-              }
-            }
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ success: true }));
-          } catch (err: any) {
-            res.writeHead(400, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify({ success: false, error: err.message }));
-          }
-          return;
-        }
-
-        if (
-          req.method === "POST" &&
-          (pathname === "/api/cameraui/test-connection" ||
-            pathname === "/api/custom/cameraui/test-connection")
-        ) {
-          try {
-            const body = await this.readRequestBody(req);
-            let data: any = {};
-            try {
-              if (body) data = JSON.parse(body);
-            } catch {}
-
-            const store = await CameraUiStorage.load();
-            const serverUrl = String(
-              data.serverUrl || store.config.serverUrl || "",
-            ).trim();
-            if (!serverUrl) {
-              res.writeHead(400, {
-                "Content-Type": "application/json; charset=utf-8",
-              });
-              res.end(
-                JSON.stringify({
-                  ok: false,
-                  message:
-                    "URL del servidor Camera.UI no configurada. Ingresa la URL completa, por ejemplo http://192.168.1.100:8181.",
-                }),
-              );
-              return;
-            }
-
-            const username =
-              data.username !== undefined &&
-              String(data.username).trim().length > 0
-                ? String(data.username).trim()
-                : store.config.username;
-            const password =
-              data.password !== undefined && String(data.password).length > 0
-                ? String(data.password)
-                : store.config.password;
-            const allowSelfSigned =
-              typeof data.allowSelfSignedCertificate === "boolean"
-                ? data.allowSelfSignedCertificate
-                : (store.config.allowSelfSignedCertificate ?? true);
-
-            const client = new CameraUiClient({
-              enabled: true,
-              serverUrl,
-              username,
-              password,
-              allowSelfSignedCertificate: allowSelfSigned,
-            });
-            const result = await client.testConnection();
-            if (result.ok) {
-              store.config.connectionStatus = "connected";
-              store.config.enabled = true;
-              if (result.activeUrl) {
-                store.config.serverUrl = result.activeUrl;
-              }
-              store.cameras.forEach((cam) => {
-                cam.status = "online";
-              });
-              await CameraUiStorage.save(store);
-              this.broadcastSseMessage("cameraui_updated", {
-                connectionStatus: "connected",
-              });
-            }
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(JSON.stringify(result));
-          } catch (err: any) {
-            res.writeHead(500, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                ok: false,
-                message: err.message || "Error al probar conexión",
-              }),
-            );
-          }
-          return;
-        }
-
-        if (
-          req.method === "POST" &&
-          (pathname === "/api/cameraui/sync" ||
-            pathname === "/api/custom/cameraui/sync")
-        ) {
-          try {
-            const body = await this.readRequestBody(req);
-            let data: any = {};
-            try {
-              if (body) data = JSON.parse(body);
-            } catch {}
-
-            const store = await CameraUiStorage.load();
-            store.config.enabled = true;
-            if (data.serverUrl)
-              store.config.serverUrl = String(data.serverUrl).trim();
-            if (data.username !== undefined)
-              store.config.username = String(data.username).trim();
-            if (
-              data.password !== undefined &&
-              String(data.password).length > 0
-            ) {
-              store.config.password = String(data.password);
-            }
-            if (typeof data.allowSelfSignedCertificate === "boolean") {
-              store.config.allowSelfSignedCertificate =
-                data.allowSelfSignedCertificate;
-            }
-            await CameraUiStorage.save(store);
-
-            const client = new CameraUiClient(store.config);
-            const discovered = await client.fetchCameras();
-            const previousIds = new Set(store.cameras.map((c) => c.id));
-            const previousSources = new Map(
-              store.cameras.map((c) => [c.id, c.rtspUrl]),
-            );
-
-            if (discovered.length === 0) {
-              throw new Error(
-                "Camera.UI no devolvió cámaras ni una fuente RTSP viva. Se conservaron los emparejamientos y no se aplicó ninguna ruta almacenada.",
-              );
-            }
-
-            await CameraUiStorage.mergeDiscoveredCameras(discovered);
-            void this.ensureGo2rtcStreamsRegistered();
-            const updatedStore =
-              await CameraUiStorage.updateConnectionStatus("connected");
-
-            for (const camera of updatedStore.cameras) {
-              if (camera.homeKitEnabled) {
-                try {
-                  await CameraUiHomeKitBridge.mountCamera(this, camera, {
-                    // Preserve the HAP port, UUID and pairing while replacing
-                    // an idle delegate whose Camera.UI source changed.
-                    forceRemount:
-                      previousSources.has(camera.id) &&
-                      previousSources.get(camera.id) !== camera.rtspUrl,
-                  });
-                } catch (mountErr) {
-                  this.log.warn(
-                    `[Camera.UI] Error mounting ${camera.name}: ${mountErr}`,
-                  );
-                }
-              }
-            }
-
-            const currentCameras = updatedStore.cameras.map((cam) => {
-              const acc = CameraUiHomeKitBridge.getAccessory(cam.id);
-              return {
-                ...cam,
-                setupUri: acc?.setupUri || cam.setupUri,
-                isPaired: acc?.isPaired() ?? cam.isPaired ?? false,
-              };
-            });
-
-            const newCameras = currentCameras.filter(
-              (c) => !previousIds.has(c.id),
-            ).length;
-            this.broadcastSseMessage("cameraui_updated", {
-              cameras: currentCameras,
-              connectionStatus: "connected",
-            });
-
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: true,
-                totalCameras: currentCameras.length,
-                newCameras,
-                cameras: currentCameras,
-              }),
-            );
-          } catch (err: any) {
-            await CameraUiStorage.updateConnectionStatus(
-              "disconnected",
-              err.message,
-            );
-            this.broadcastSseMessage("cameraui_updated", {
-              connectionStatus: "disconnected",
-            });
-            res.writeHead(500, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: false,
-                error:
-                  err.message || "Error al sincronizar cámaras de Camera.UI",
-              }),
-            );
-          }
-          return;
-        }
-
-        if (
-          req.method === "GET" &&
-          (pathname === "/api/cameraui/cameras" ||
-            pathname === "/api/custom/cameraui/cameras")
-        ) {
-          const store = await CameraUiStorage.load();
-          const isCameraUiServerConnected =
-            store.config.connectionStatus === "connected";
-          const enriched = store.cameras.map((cam) => {
-            const acc = CameraUiHomeKitBridge.getAccessory(cam.id);
-            const livePaired = acc ? acc.isPaired() : (cam.isPaired ?? false);
-            const isLiveAccessory = Boolean(acc && acc.isPublished);
-
-            // Multi-vector liveness: camera is online if Camera.UI server is connected,
-            // or if its HomeKit accessory is actively published on LAN, or if recorded status is online
-            const effectiveStatus =
-              isCameraUiServerConnected ||
-              isLiveAccessory ||
-              cam.status === "online"
-                ? "online"
-                : "offline";
-
-            const realEntities = this.findLinkedCameraEntities(
-              cam.name,
-              cam.id,
-            );
-            const hasLight = realEntities.some((e) => e.type === "light");
-            const hasSiren = realEntities.some((e) => e.type === "siren");
-            const lightEntity = realEntities.find((e) => e.type === "light");
-            const sirenEntity = realEntities.find((e) => e.type === "siren");
-
-            return {
-              ...cam,
-              status: effectiveStatus,
-              setupUri: acc?.setupUri || cam.setupUri,
-              isPaired: livePaired,
-              firmwareRevision: HAP_FIRMWARE_DISPLAY,
-              port: acc?.record?.port || cam.port,
-              pincode: acc?.record?.pincode || cam.pincode || "031-45-154",
-              setupId: acc?.record?.setupId || cam.setupId,
-              // A live accessory may still hold metadata from before the most
-              // recent explicit RTSP probe. Prefer the probe stored for this
-              // exact source URL in both UI and diagnostics.
-              audioCodec:
-                cam.videoCodecSource === "ffprobe" &&
-                cam.codecProbeUrl === cam.rtspUrl
-                  ? cam.audioCodec
-                  : acc?.capabilities?.audioCodec || cam.audioCodec,
-              audioSampleRate:
-                cam.videoCodecSource === "ffprobe" &&
-                cam.codecProbeUrl === cam.rtspUrl
-                  ? cam.audioSampleRate
-                  : acc?.capabilities?.audioSampleRate || cam.audioSampleRate,
-              audioChannels:
-                cam.videoCodecSource === "ffprobe" &&
-                cam.codecProbeUrl === cam.rtspUrl
-                  ? cam.audioChannels
-                  : acc?.capabilities?.audioChannels || cam.audioChannels,
-              // The UI must never promote stale bridge capabilities to a
-              // measured source codec. A verified ffprobe result wins, then
-              // Camera.UI metadata is shown as metadata rather than proof.
-              videoCodec:
-                cam.videoCodecSource === "ffprobe" &&
-                cam.codecProbeUrl === cam.rtspUrl
-                  ? cam.videoCodec
-                  : cam.videoCodec,
-              strategy: (acc?.capabilities?.strategy as any) || cam.strategy,
-              width:
-                cam.videoCodecSource === "ffprobe" &&
-                cam.codecProbeUrl === cam.rtspUrl
-                  ? cam.width
-                  : acc?.capabilities?.resolution?.width || cam.width,
-              height:
-                cam.videoCodecSource === "ffprobe" &&
-                cam.codecProbeUrl === cam.rtspUrl
-                  ? cam.height
-                  : acc?.capabilities?.resolution?.height || cam.height,
-              fps:
-                cam.videoCodecSource === "ffprobe" &&
-                cam.codecProbeUrl === cam.rtspUrl
-                  ? cam.fps
-                  : acc?.capabilities?.maxFps || cam.fps,
-              activeController:
-                acc?.record?.activeController ||
-                (acc ? "CameraController" : undefined),
-              exportMode: acc?.record?.exportMode,
-              hksvState: acc?.record?.hksvState,
-              hksvVerified: acc?.record?.hksvVerified,
-              audioIncompatibleReason: acc?.record?.audioIncompatibleReason,
-              liveViewCapabilities: acc?.getLiveViewCapabilitiesDiagnostic(),
-              liveViewTelemetry: acc?.delegate?.getLiveViewTelemetry(),
-              hksvConfiguration: acc?.recordingDelegate?.selectedConfiguration
-                ? {
-                    resolution:
-                      acc.recordingDelegate.selectedConfiguration.videoCodec
-                        .resolution,
-                    fragmentLength:
-                      acc.recordingDelegate.selectedConfiguration
-                        .mediaContainerConfiguration.fragmentLength,
-                    prebufferLength:
-                      acc.recordingDelegate.selectedConfiguration
-                        .prebufferLength,
-                    audioSamplerate:
-                      acc.recordingDelegate.selectedConfiguration.audioCodec
-                        .samplerate,
-                  }
-                : undefined,
-              recordingCapabilities: acc
-                ? acc.buildRecordingResolutions()
-                : undefined,
-              hasLight,
-              lightActive: lightEntity ? lightEntity.state : false,
-              hasSiren,
-              sirenActive: sirenEntity ? sirenEntity.state : false,
-              realEntities,
-            };
-          });
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(JSON.stringify(enriched));
-          return;
-        }
-
-        const cuiToggleMatch = pathname.match(
-          /\/api\/(?:custom\/)?cameraui\/cameras\/([^/]+)\/toggle-homekit$/,
-        );
-        const camToggleMatch = pathname.match(
-          /\/api\/(?:custom\/)?cameras\/([^/]+)\/toggle-homekit$/,
-        );
-        if (req.method === "POST" && (cuiToggleMatch || camToggleMatch)) {
-          const rawId = (cuiToggleMatch || camToggleMatch)![1];
-          const cameraId = decodeURIComponent(rawId);
-
-          // 1. Try CameraUiStorage first
-          const store = await CameraUiStorage.load();
-          const cam = store.cameras.find((c) => c.id === cameraId);
-          if (cam) {
-            cam.homeKitEnabled = !cam.homeKitEnabled;
-            if (cam.homeKitEnabled) {
-              await CameraUiHomeKitBridge.mountCamera(this, cam);
-            } else {
-              await CameraUiHomeKitBridge.unmountCamera(cameraId);
-            }
-            await CameraUiStorage.save(store);
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: true,
-                homeKitEnabled: cam.homeKitEnabled,
-                camera: cam,
-              }),
-            );
-            return;
-          }
-
-          // 2. Try ScryptedStorage
-          const scryptedStore = await ScryptedStorage.load();
-          const scryptedCam = scryptedStore.cameras.cameras.find(
-            (c) => c.cameraId === cameraId,
-          );
-          if (scryptedCam) {
-            const nextState = !scryptedCam.exportConfig.homeKitEnabled;
-            scryptedCam.exportConfig.homeKitEnabled = nextState;
-            if (nextState) {
-              await ScryptedHomeKitBridge.mountCamera(this, scryptedCam);
-            } else {
-              await ScryptedHomeKitBridge.unmountCamera(cameraId);
-            }
-            await ScryptedStorage.save(scryptedStore);
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: true,
-                homeKitEnabled: nextState,
-                camera: scryptedCam,
-              }),
-            );
-            return;
-          }
-
-          // 3. Try Home Assistant camera entities (e.g. camera.tapo_c120, etc.)
-          if (cameraId.startsWith("camera.") || this.entities.has(cameraId)) {
-            const isCurrentlyExported =
-              this.exportedDevices.has(cameraId) ||
-              Boolean(this.homekitCameraRecords.get(cameraId)?.published);
-            if (isCurrentlyExported) {
-              await this.manualUnregister(cameraId);
-            } else {
-              const result = await this.manualRegister(cameraId);
-              if (!result.success) {
-                res.writeHead(409, {
-                  "Content-Type": "application/json; charset=utf-8",
-                });
-                res.end(JSON.stringify(result));
-                return;
-              }
-            }
-            const record = this.homekitCameraRecords.get(cameraId);
-            res.writeHead(200, {
-              "Content-Type": "application/json; charset=utf-8",
-            });
-            res.end(
-              JSON.stringify({
-                success: true,
-                homeKitEnabled: !isCurrentlyExported,
-                record,
-              }),
-            );
-            return;
-          }
-
-          res.writeHead(404, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(
-            JSON.stringify({ success: false, error: "Cámara no encontrada" }),
-          );
-          return;
-        }
-
-        const cuiResetMatch = pathname.match(
-          /\/api\/(?:custom\/)?cameraui\/cameras\/([^/]+)\/reset-pairing$/,
-        );
-        if (req.method === "POST" && cuiResetMatch) {
-          const cameraId = decodeURIComponent(cuiResetMatch[1]);
-          const success = await CameraUiHomeKitBridge.resetPairing(
-            this,
-            cameraId,
-          );
-          res.writeHead(success ? 200 : 400, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(JSON.stringify({ success }));
           return;
         }
 
@@ -11293,35 +8103,20 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       } catch {}
     }
 
-    // 2. Resolve source stream URL from Scrypted or CameraUI
     let sourceUrl: string | undefined;
     let snapshotHttpUrl: string | undefined;
-
-    try {
-      const scStore = await ScryptedStorage.load();
-      const scCam = scStore.cameras.cameras.find(
-        (c) => c.cameraId === cameraId || c.cameraId === cleanId,
+    const haEntityId = cameraId.startsWith("camera.")
+      ? cameraId
+      : "camera." + cameraId;
+    const haState = this.ha?.hassStates?.get(haEntityId);
+    if (haState) {
+      const source = await CameraSourceResolver.resolve(
+        this,
+        haEntityId,
+        haState,
       );
-      if (scCam) {
-        snapshotHttpUrl = scCam.source.snapshotReference?.directUrl;
-        sourceUrl = scCam.source.streamReference?.directUrl;
-      }
-    } catch {}
-
-    if (!sourceUrl && !snapshotHttpUrl) {
-      try {
-        const cuiStore = await CameraUiStorage.load();
-        const cuiCam = cuiStore.cameras.find(
-          (c) =>
-            c.id === cameraId ||
-            c.id === cleanId ||
-            `cameraui_${cleanId}` === c.id,
-        );
-        if (cuiCam) {
-          snapshotHttpUrl = cuiCam.snapshotUrl;
-          sourceUrl = cuiCam.rtspUrl;
-        }
-      } catch {}
+      sourceUrl = source.url;
+      snapshotHttpUrl = source.snapshotUrl;
     }
 
     // 3. If HTTP snapshot URL available, try fetching it
@@ -11421,5 +8216,180 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     } catch {}
 
     return null;
+  }
+
+  public recentLogs(limit = 50): string[] {
+    return getLogs()
+      .slice(-Math.max(1, Math.min(200, limit)))
+      .map((line) => redactDiagnosticLine(line));
+  }
+
+  public deviceDiagnostics(): Array<Record<string, unknown>> {
+    const out: Array<Record<string, unknown>> = [];
+    for (const [entityId, entity] of this.entities.entries()) {
+      const hap = this.hapAccessoryRecords.get(entityId);
+      const endpoint = this.matterbridgeDevices.get(entityId);
+      const conn = this.getMatterConnectionInfo(endpoint);
+      const domain = entityId.split(".")[0];
+      const rec = recommendProtocolAndProfile({
+        domain,
+        attributes: entity.state?.attributes,
+      });
+      const entry: Record<string, unknown> = {
+        entityId,
+        name:
+          (entity.state?.attributes?.friendly_name as string | undefined) ??
+          entity.endpoint?.deviceName ??
+          entityId,
+        domain,
+        exported: this.isEntityExported(entityId),
+        protocol: hap?.published ? "hap" : "matter",
+        commissioned: conn.commissioned,
+        fabricCount: conn.fabricCount,
+        hapPublished: Boolean(hap?.published),
+        hapPaired: Boolean(hap?.isPaired),
+        recommendedProtocol: rec.recommendedProtocol,
+        recommendedProfile: rec.matterProfileId ?? rec.hapProfileId ?? null,
+        hasIssue: this.entityProblems.has(entityId),
+      };
+      if (entity instanceof CameraEntity) {
+        entry.camera = {
+          activeMatterSessions:
+            entity.sessionManager.getActiveSessions().length,
+          hapStreamingReady: Boolean(entity.homekitAccessory?.delegate),
+          hksvReady: Boolean(entity.homekitAccessory?.recordingDelegate),
+          webrtcSupported: true,
+          talkSupported: Boolean(entity.homekitAccessory),
+        };
+      }
+      out.push(entry);
+    }
+    return out;
+  }
+
+  public troubleshootProposals(): Array<{
+    action: RepairActionName;
+    reason: string;
+    targetEntityId?: string;
+  }> {
+    const proposals: Array<{
+      action: RepairActionName;
+      reason: string;
+      targetEntityId?: string;
+    }> = [];
+    if (!this.ha?.connected) {
+      proposals.push({
+        action: "ha_reconnect",
+        reason: "La conexión WebSocket con Home Assistant no está activa.",
+      });
+    }
+    if (this.pendingRestore.size > 0) {
+      proposals.push({
+        action: "accessory_recover",
+        reason: `${this.pendingRestore.size} accesorio(s) exportado(s) pendiente(s) de restauración.`,
+      });
+    }
+    if (this.entityProblems.size > 0) {
+      const firstIssue = Array.from(this.entityProblems)[0];
+      proposals.push({
+        action: firstIssue.startsWith("camera.")
+          ? "media_recover"
+          : "state_refresh",
+        reason: `Incidencia detectada en ${firstIssue}.`,
+        targetEntityId: firstIssue,
+      });
+    }
+    return proposals;
+  }
+
+  public async getRepairAudit(): Promise<unknown[]> {
+    const entries = await this.mcpAdminManager.listAudit();
+    return entries.filter((entry) => Boolean(entry.action));
+  }
+
+  public async recordRepairAudit(entry: {
+    action: string;
+    targetEntityId?: string | null;
+    result?: unknown;
+  }): Promise<void> {
+    await this.mcpAdminManager.appendAudit({
+      type: "repair_applied",
+      actor: "mcp",
+      action: entry.action,
+      target: entry.targetEntityId ?? null,
+      ok: true,
+      detail: `Reparación ${entry.action} ejecutada vía MCP`,
+    });
+  }
+
+  public async applySafeRepair(
+    action: string,
+    targetEntityId?: string | null,
+  ): Promise<Record<string, unknown>> {
+    switch (action) {
+      case "ha_reconnect": {
+        await this.ha?.connect?.();
+        return {
+          ok: true,
+          action,
+          haConnected: Boolean(this.ha?.connected),
+        };
+      }
+      case "state_refresh": {
+        const res = await this.refreshHomeAssistantDevices();
+        return {
+          ok: true,
+          action,
+          ...res,
+        };
+      }
+      case "device_sync": {
+        await this.refreshDiscoveryCatalog();
+        this.buildInventoryIndex();
+        return {
+          ok: true,
+          action,
+          discoveredEntities: this.entities.size,
+        };
+      }
+      case "accessory_recover": {
+        await this.restoreExportedDevices();
+        return {
+          ok: true,
+          action,
+          exportedCount: this.exportedDevices.size,
+          pendingRestoreCount: this.pendingRestore.size,
+        };
+      }
+      case "media_recover": {
+        let clearedCameras = 0;
+        for (const [id, ent] of this.entities.entries()) {
+          if (
+            ent instanceof CameraEntity &&
+            (!targetEntityId || targetEntityId === id)
+          ) {
+            await ent.sessionManager.cleanupAllSessions();
+            clearedCameras++;
+          }
+        }
+        return {
+          ok: true,
+          action,
+          targetEntityId: targetEntityId ?? null,
+          clearedCameras,
+        };
+      }
+      case "service_restart": {
+        await this.refreshHomeAssistantDevices();
+        await this.restoreExportedDevices();
+        return {
+          ok: true,
+          action,
+          softRecovered: true,
+        };
+      }
+      default:
+        throw new Error(`Acción de reparación no soportada: ${action}`);
+    }
   }
 }

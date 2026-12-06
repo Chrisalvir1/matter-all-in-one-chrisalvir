@@ -1,0 +1,4205 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "3695f5ab539e75c2cea0e581a5ea020b6ac2ecfe",
+  "scope": "Static export inventory. Optional references and registry fallbacks do not guarantee capability, Apple iOS27 support, conformance or physical validation.",
+  "sourceHashes": {
+    "src/device-registry.ts": "ae5114ad494d87817b2f50c4701c3489817554de2149840d2dcff9ee53c1e3a3",
+    "src/device-profiles.ts": "6674868ceb047f927223e4f467b71c5b899113ac55470c4dc6fe5d17f8c4fcea",
+    "src/homekit.compat.ts": "f558d2acc1a1ef13d052e373f4a8a276b91a47395e72fcb2368148a232975ea6",
+    "src/hap/hap-generic-accessory.ts": "ac376bcf9128b7530d57690902185d1938338735edf8b397f2e6202320054d4d"
+  },
+  "counts": {
+    "matter": 97,
+    "hap": 37
+  },
+  "profiles": [
+    {
+      "protocol": "matter",
+      "domain": "light",
+      "deviceClass": null,
+      "profileId": "onOffLight",
+      "selectionLabel": "Encendido y apagado.",
+      "deviceType": {
+        "code": 256,
+        "name": "OnOffLight",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "light",
+      "deviceClass": null,
+      "profileId": "dimmableLight",
+      "selectionLabel": "Encendido, apagado y brillo.",
+      "deviceType": {
+        "code": 257,
+        "name": "DimmableLight",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6,
+          8
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "light",
+      "deviceClass": null,
+      "profileId": "colorTemperatureLight",
+      "selectionLabel": "Brillo y blanco cálido/frío.",
+      "deviceType": {
+        "code": 268,
+        "name": "ColorTemperatureLight",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6,
+          8,
+          768
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "light",
+      "deviceClass": null,
+      "profileId": "extendedColorLight",
+      "selectionLabel": "Brillo, color y temperatura de color.",
+      "deviceType": {
+        "code": 269,
+        "name": "ExtendedColorLight",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6,
+          8,
+          768
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "light",
+      "deviceClass": null,
+      "profileId": "dimmablePlugInUnit",
+      "selectionLabel": "Interruptor o enchufe con control de brillo.",
+      "deviceType": {
+        "code": 267,
+        "name": "DimmablePlugInUnit",
+        "revision": 6,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6,
+          8
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "switch",
+      "deviceClass": null,
+      "profileId": "onOffPlugInUnit",
+      "selectionLabel": "Interruptor mostrado como toma de corriente.",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "switch",
+      "deviceClass": null,
+      "profileId": "onOffLight",
+      "selectionLabel": "Interruptor mostrado como luz.",
+      "deviceType": {
+        "code": 256,
+        "name": "OnOffLight",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "switch",
+      "deviceClass": null,
+      "profileId": "fan",
+      "selectionLabel": "Interruptor mostrado como ventilador en Apple Home.",
+      "deviceType": {
+        "code": 43,
+        "name": "Fan",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          514
+        ],
+        "optionalServerClusters": [
+          6
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "switch",
+      "deviceClass": null,
+      "profileId": "roboticVacuumCleaner",
+      "selectionLabel": "Tipo Matter RVC oficial con controles nativos en Apple Home.",
+      "deviceType": {
+        "code": 116,
+        "name": "RoboticVacuumCleaner",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          84,
+          97
+        ],
+        "optionalServerClusters": [
+          85,
+          336
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "fan",
+      "deviceClass": null,
+      "profileId": "fan",
+      "selectionLabel": "Control de ventilador Matter.",
+      "deviceType": {
+        "code": 43,
+        "name": "Fan",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          514
+        ],
+        "optionalServerClusters": [
+          6
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "fan",
+      "deviceClass": null,
+      "profileId": "onOffPlugInUnit",
+      "selectionLabel": "Alternativa de máxima compatibilidad.",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "fan",
+      "deviceClass": null,
+      "profileId": "onOffLight",
+      "selectionLabel": "Ventilador mostrado como luz en Apple Home.",
+      "deviceType": {
+        "code": 256,
+        "name": "OnOffLight",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "cover",
+      "deviceClass": null,
+      "profileId": "windowCovering",
+      "selectionLabel": "Posición de apertura/cierre.",
+      "deviceType": {
+        "code": 514,
+        "name": "WindowCovering",
+        "revision": 7,
+        "requiredServerClusters": [
+          3,
+          258
+        ],
+        "optionalServerClusters": [
+          4
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "cover",
+      "deviceClass": null,
+      "profileId": "closure",
+      "selectionLabel": "Puerta, portón o garaje.",
+      "deviceType": {
+        "code": 13,
+        "name": "Closure",
+        "revision": 1,
+        "requiredServerClusters": [],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "lock",
+      "deviceClass": null,
+      "profileId": "doorLock",
+      "selectionLabel": "Estado y control de bloqueo.",
+      "deviceType": {
+        "code": 10,
+        "name": "DoorLock",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          257
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "climate",
+      "deviceClass": null,
+      "profileId": "thermostat",
+      "selectionLabel": "Control HVAC de temperatura, modos y climatización.",
+      "deviceType": {
+        "code": 769,
+        "name": "Thermostat",
+        "revision": 7,
+        "requiredServerClusters": [
+          3,
+          513
+        ],
+        "optionalServerClusters": [
+          4,
+          516,
+          155
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "vacuum",
+      "deviceClass": null,
+      "profileId": "onOffPlugInUnit",
+      "selectionLabel": "Alternativa de máxima compatibilidad.",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "vacuum",
+      "deviceClass": null,
+      "profileId": "roboticVacuumCleaner",
+      "selectionLabel": "Tipo Matter RVC oficial con controles nativos en Apple Home.",
+      "deviceType": {
+        "code": 116,
+        "name": "RoboticVacuumCleaner",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          84,
+          97
+        ],
+        "optionalServerClusters": [
+          85,
+          336
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "media_player",
+      "deviceClass": null,
+      "profileId": "basicVideoPlayer",
+      "selectionLabel": "Tipo Matter Basic Video Player oficial.",
+      "deviceType": {
+        "code": 40,
+        "name": "BasicVideoPlayer",
+        "revision": 2,
+        "requiredServerClusters": [
+          6,
+          1286,
+          1289
+        ],
+        "optionalServerClusters": [
+          1283,
+          1284,
+          1285,
+          1287,
+          1288,
+          1291,
+          1295,
+          151
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "media_player",
+      "deviceClass": null,
+      "profileId": "onOffPlugInUnit",
+      "selectionLabel": "Control de energía básico.",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "humidifier",
+      "deviceClass": null,
+      "profileId": "fan",
+      "selectionLabel": "Control de encendido y deslizador de vapor/niebla en Apple Home.",
+      "deviceType": {
+        "code": 43,
+        "name": "Fan",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          514
+        ],
+        "optionalServerClusters": [
+          6
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "humidifier",
+      "deviceClass": null,
+      "profileId": "onOffPlugInUnit",
+      "selectionLabel": "Control de energía básico.",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "button",
+      "deviceClass": null,
+      "profileId": "onOffPlugInUnit",
+      "selectionLabel": "Botón expuesto como interruptor On/Off.",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "button",
+      "deviceClass": null,
+      "profileId": "onOffLight",
+      "selectionLabel": "Botón expuesto como luz.",
+      "deviceType": {
+        "code": 256,
+        "name": "OnOffLight",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": null,
+      "profileId": "contactSensor",
+      "selectionLabel": "Puerta, ventana o estado binario.",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": null,
+      "profileId": "occupancySensor",
+      "selectionLabel": "Detección de presencia o movimiento.",
+      "deviceType": {
+        "code": 263,
+        "name": "OccupancySensor",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          1030
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "pressure",
+      "profileId": "pressureSensor",
+      "selectionLabel": "Presión normalizada; Apple Home no documenta este tipo como compatible.",
+      "deviceType": {
+        "code": 773,
+        "name": "PressureSensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1027
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "atmospheric_pressure",
+      "profileId": "pressureSensor",
+      "selectionLabel": "Presión normalizada; Apple Home no documenta este tipo como compatible.",
+      "deviceType": {
+        "code": 773,
+        "name": "PressureSensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1027
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "volume_flow_rate",
+      "profileId": "flowSensor",
+      "selectionLabel": "Caudal medido; Apple Home no documenta este tipo como compatible.",
+      "deviceType": {
+        "code": 774,
+        "name": "FlowSensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1028
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "carbon_dioxide",
+      "profileId": "airQualitySensor",
+      "selectionLabel": "Mediciones de calidad de aire; disponibilidad según el controlador.",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "co2",
+      "profileId": "airQualitySensor",
+      "selectionLabel": "Mediciones de calidad de aire; disponibilidad según el controlador.",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "pm1",
+      "profileId": "airQualitySensor",
+      "selectionLabel": "Mediciones de calidad de aire; disponibilidad según el controlador.",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "pm25",
+      "profileId": "airQualitySensor",
+      "selectionLabel": "Mediciones de calidad de aire; disponibilidad según el controlador.",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "pm10",
+      "profileId": "airQualitySensor",
+      "selectionLabel": "Mediciones de calidad de aire; disponibilidad según el controlador.",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "volatile_organic_compounds",
+      "profileId": "airQualitySensor",
+      "selectionLabel": "Mediciones de calidad de aire; disponibilidad según el controlador.",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "voc",
+      "profileId": "airQualitySensor",
+      "selectionLabel": "Mediciones de calidad de aire; disponibilidad según el controlador.",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "aqi",
+      "profileId": "airQualitySensor",
+      "selectionLabel": "Mediciones de calidad de aire; disponibilidad según el controlador.",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "air_quality",
+      "profileId": "airQualitySensor",
+      "selectionLabel": "Mediciones de calidad de aire; disponibilidad según el controlador.",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "temperature",
+      "profileId": "temperatureSensor",
+      "selectionLabel": "Medición de temperatura.",
+      "deviceType": {
+        "code": 770,
+        "name": "TemperatureSensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1026
+        ],
+        "optionalServerClusters": [
+          516
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "moisture",
+      "profileId": "humiditySensor",
+      "selectionLabel": "Medición de humedad relativa.",
+      "deviceType": {
+        "code": 775,
+        "name": "HumiditySensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1029
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "humidity",
+      "profileId": "humiditySensor",
+      "selectionLabel": "Medición de humedad relativa.",
+      "deviceType": {
+        "code": 775,
+        "name": "HumiditySensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1029
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "illuminance",
+      "profileId": "lightSensor",
+      "selectionLabel": "Medición de iluminancia (lux).",
+      "deviceType": {
+        "code": 262,
+        "name": "LightSensor",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          1024
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "power",
+      "profileId": "electricalSensor",
+      "selectionLabel": "Potencia, energía o voltaje con clusters Matter de medición. Apple Home no documenta este tipo como sensor compatible.",
+      "deviceType": {
+        "code": 1296,
+        "name": "ElectricalSensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          156
+        ],
+        "optionalServerClusters": [
+          144,
+          145
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "energy",
+      "profileId": "electricalSensor",
+      "selectionLabel": "Potencia, energía o voltaje con clusters Matter de medición. Apple Home no documenta este tipo como sensor compatible.",
+      "deviceType": {
+        "code": 1296,
+        "name": "ElectricalSensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          156
+        ],
+        "optionalServerClusters": [
+          144,
+          145
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "voltage",
+      "profileId": "electricalSensor",
+      "selectionLabel": "Potencia, energía o voltaje con clusters Matter de medición. Apple Home no documenta este tipo como sensor compatible.",
+      "deviceType": {
+        "code": 1296,
+        "name": "ElectricalSensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          156
+        ],
+        "optionalServerClusters": [
+          144,
+          145
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": "camera",
+      "deviceClass": null,
+      "profileId": "camera",
+      "selectionLabel": "Exporta la cámara a Apple Home vía HomeKit (HAP) con streaming de video H.264 sin transcodificación, snapshots periódicos y audio opcional.",
+      "deviceType": null,
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "camera",
+      "deviceClass": null,
+      "profileId": "matterCamera",
+      "selectionLabel": "Cámara Matter oficial usando clusters Camera AV Stream Management (0x0551) y WebRTC Transport Provider (0x0553).",
+      "deviceType": null,
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "camera",
+      "deviceClass": null,
+      "profileId": "matterCameraPtz",
+      "selectionLabel": "Cámara Matter 1.6.1 con soporte de Digital PTZ (DPTZ), presets y hasta 5 zonas de vigilancia activables.",
+      "deviceType": null,
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "camera",
+      "deviceClass": null,
+      "profileId": "cameraZoneSwitch",
+      "selectionLabel": "Exporta un interruptor Matter para activar las zonas de vigilancia DPTZ y mover la cámara con flechas desde Apple Home y Google Home.",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "camera",
+      "deviceClass": null,
+      "profileId": "occupancySensor",
+      "selectionLabel": "Exportar eventos de detección de movimiento de la cámara.",
+      "deviceType": {
+        "code": 263,
+        "name": "OccupancySensor",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          1030
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "camera",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 322,
+        "name": "Camera",
+        "revision": 1,
+        "requiredServerClusters": [
+          1361,
+          1363
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "cover",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 514,
+        "name": "WindowCovering",
+        "revision": 7,
+        "requiredServerClusters": [
+          3,
+          258
+        ],
+        "optionalServerClusters": [
+          4
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "climate",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 769,
+        "name": "Thermostat",
+        "revision": 7,
+        "requiredServerClusters": [
+          3,
+          513
+        ],
+        "optionalServerClusters": [
+          4,
+          516,
+          155
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "lock",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 10,
+        "name": "DoorLock",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          257
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "light",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 257,
+        "name": "DimmableLight",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6,
+          8
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "switch",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "vacuum",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 116,
+        "name": "RoboticVacuumCleaner",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          84,
+          97
+        ],
+        "optionalServerClusters": [
+          85,
+          336
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "media_player",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "button",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 266,
+        "name": "OnOffPlugInUnit",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          98,
+          6
+        ],
+        "optionalServerClusters": [
+          8
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "fan",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 43,
+        "name": "Fan",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          514
+        ],
+        "optionalServerClusters": [
+          6
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "humidifier",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 43,
+        "name": "Fan",
+        "revision": 5,
+        "requiredServerClusters": [
+          3,
+          4,
+          514
+        ],
+        "optionalServerClusters": [
+          6
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "valve",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 66,
+        "name": "WaterValve",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          129
+        ],
+        "optionalServerClusters": [
+          1028
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "air_quality",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "doorbell",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 328,
+        "name": "Doorbell",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          59,
+          30
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": null,
+      "profileId": "registry-fallback",
+      "selectionLabel": "Domain fallback; explicit capability/profile selection takes precedence",
+      "deviceType": {
+        "code": 770,
+        "name": "TemperatureSensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1026
+        ],
+        "optionalServerClusters": [
+          516
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "motion",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 263,
+        "name": "OccupancySensor",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          1030
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "occupancy",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 263,
+        "name": "OccupancySensor",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          1030
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "door",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "window",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "opening",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "smoke",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "gas",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "carbon_monoxide",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "moisture",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "safety",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "binary_sensor",
+      "deviceClass": "tamper",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 21,
+        "name": "ContactSensor",
+        "revision": 2,
+        "requiredServerClusters": [
+          3,
+          69
+        ],
+        "optionalServerClusters": [
+          128
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "pressure",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 773,
+        "name": "PressureSensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1027
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "atmospheric_pressure",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 773,
+        "name": "PressureSensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1027
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "volume_flow_rate",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 774,
+        "name": "FlowSensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1028
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "temperature",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 770,
+        "name": "TemperatureSensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1026
+        ],
+        "optionalServerClusters": [
+          516
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "humidity",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 775,
+        "name": "HumiditySensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1029
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "illuminance",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 262,
+        "name": "LightSensor",
+        "revision": 4,
+        "requiredServerClusters": [
+          3,
+          1024
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "moisture",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 775,
+        "name": "HumiditySensor",
+        "revision": 3,
+        "requiredServerClusters": [
+          3,
+          1029
+        ],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "monetary",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 14,
+        "name": "EnergyTariff",
+        "revision": 1,
+        "requiredServerClusters": [],
+        "optionalServerClusters": []
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "power",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 1296,
+        "name": "ElectricalSensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          156
+        ],
+        "optionalServerClusters": [
+          144,
+          145
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "voltage",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 1296,
+        "name": "ElectricalSensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          156
+        ],
+        "optionalServerClusters": [
+          144,
+          145
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "energy",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 1296,
+        "name": "ElectricalSensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          156
+        ],
+        "optionalServerClusters": [
+          144,
+          145
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "carbon_dioxide",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "co2",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "pm1",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "pm25",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "pm10",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "volatile_organic_compounds",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "voc",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "aqi",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "air_quality",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 44,
+        "name": "AirQualitySensor",
+        "revision": 1,
+        "requiredServerClusters": [
+          3,
+          91
+        ],
+        "optionalServerClusters": [
+          1026,
+          1029,
+          1036,
+          1037,
+          1043,
+          1045,
+          1067,
+          1068,
+          1066,
+          1069,
+          1071,
+          1070
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "matter",
+      "domain": "sensor",
+      "deviceClass": "battery",
+      "profileId": "registry-device-class",
+      "selectionLabel": "Device-class fallback",
+      "deviceType": {
+        "code": 24,
+        "name": "BatteryStorage",
+        "revision": 2,
+        "requiredServerClusters": [],
+        "optionalServerClusters": [
+          3
+        ]
+      },
+      "capabilityValidation": "src/device-profiles.ts and entity implementation; validate actual HA attributes/services before registration",
+      "hapCategory": null,
+      "hapServiceReferences": [],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-profile",
+      "sources": [
+        "src/device-registry.ts",
+        "src/device-profiles.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "humidifier",
+      "selectionLabel": "Humidificador",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "AIR_HUMIDIFIER",
+      "hapServiceReferences": [
+        "HumidifierDehumidifier"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "CurrentHumidifierDehumidifierState",
+        "CurrentRelativeHumidity",
+        "RelativeHumidityDehumidifierThreshold",
+        "RelativeHumidityHumidifierThreshold",
+        "TargetHumidifierDehumidifierState"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "dehumidifier",
+      "selectionLabel": "Deshumidificador",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "AIR_DEHUMIDIFIER",
+      "hapServiceReferences": [
+        "HumidifierDehumidifier"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "CurrentHumidifierDehumidifierState",
+        "CurrentRelativeHumidity",
+        "RelativeHumidityDehumidifierThreshold",
+        "RelativeHumidityHumidifierThreshold",
+        "TargetHumidifierDehumidifierState"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "air_purifier",
+      "selectionLabel": "Purificador de Aire",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "AIR_PURIFIER",
+      "hapServiceReferences": [
+        "AirPurifier"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "CurrentAirPurifierState",
+        "TargetAirPurifierState"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [
+        "button",
+        "media_player",
+        "remote",
+        "switch"
+      ],
+      "deviceClass": null,
+      "profileId": "television",
+      "selectionLabel": "Televisor",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "TELEVISION",
+      "hapServiceReferences": [
+        "InputSource",
+        "Television",
+        "TelevisionSpeaker"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "ActiveIdentifier",
+        "ConfiguredName",
+        "Identifier",
+        "InputSourceType",
+        "IsConfigured",
+        "Mute",
+        "RemoteKey",
+        "SleepDiscoveryMode",
+        "Volume",
+        "VolumeControlType",
+        "VolumeSelector"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "television_speaker",
+      "selectionLabel": "Altavoz TV",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SPEAKER",
+      "hapServiceReferences": [
+        "Speaker",
+        "TelevisionSpeaker"
+      ],
+      "hapCharacteristicReferences": [
+        "Mute",
+        "Volume",
+        "VolumeControlType"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "valve_irrigation",
+      "selectionLabel": "Válvula Irrigación",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SPRINKLER",
+      "hapServiceReferences": [
+        "Valve"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "InUse",
+        "RemainingDuration",
+        "SetDuration",
+        "ValveType"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "valve_faucet",
+      "selectionLabel": "Válvula Grifo",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "FAUCET",
+      "hapServiceReferences": [
+        "Valve"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "InUse",
+        "RemainingDuration",
+        "SetDuration",
+        "ValveType"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "valve_shower",
+      "selectionLabel": "Alcachofa / Ducha",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SHOWER_HEAD",
+      "hapServiceReferences": [
+        "Valve"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "InUse",
+        "RemainingDuration",
+        "SetDuration",
+        "ValveType"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "security_system",
+      "selectionLabel": "Panel de Alarma",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SECURITY_SYSTEM",
+      "hapServiceReferences": [
+        "SecuritySystem"
+      ],
+      "hapCharacteristicReferences": [
+        "SecuritySystemCurrentState",
+        "SecuritySystemTargetState"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "garage_door",
+      "selectionLabel": "Puerta de Garaje",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "GARAGE_DOOR_OPENER",
+      "hapServiceReferences": [
+        "GarageDoorOpener"
+      ],
+      "hapCharacteristicReferences": [
+        "CurrentDoorState",
+        "ObstructionDetected",
+        "TargetDoorState"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "doorbell",
+      "selectionLabel": "Videoportero / Timbre",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "VIDEO_DOORBELL",
+      "hapServiceReferences": [
+        "Doorbell"
+      ],
+      "hapCharacteristicReferences": [
+        "ProgrammableSwitchEvent"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "fan_hap",
+      "selectionLabel": "Ventilador (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "FAN",
+      "hapServiceReferences": [
+        "Fanv2"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "RotationSpeed"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [
+        "climate"
+      ],
+      "deviceClass": null,
+      "profileId": "heater_cooler",
+      "selectionLabel": "Aire Acondicionado (HeaterCooler)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "AIR_CONDITIONER",
+      "hapServiceReferences": [
+        "HeaterCooler"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "CoolingThresholdTemperature",
+        "CurrentHeaterCoolerState",
+        "CurrentTemperature",
+        "HeatingThresholdTemperature",
+        "RotationSpeed",
+        "SwingMode",
+        "TargetHeaterCoolerState",
+        "TemperatureDisplayUnits"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [
+        "climate"
+      ],
+      "deviceClass": null,
+      "profileId": "thermostat_hap",
+      "selectionLabel": "Termostato (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "THERMOSTAT",
+      "hapServiceReferences": [
+        "Thermostat"
+      ],
+      "hapCharacteristicReferences": [
+        "CurrentHeatingCoolingState",
+        "CurrentTemperature",
+        "TargetHeatingCoolingState",
+        "TargetTemperature",
+        "TemperatureDisplayUnits"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "outlet_hap",
+      "selectionLabel": "Enchufe (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "OUTLET",
+      "hapServiceReferences": [
+        "Outlet"
+      ],
+      "hapCharacteristicReferences": [
+        "On",
+        "OutletInUse"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "switch_hap",
+      "selectionLabel": "Interruptor (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SWITCH",
+      "hapServiceReferences": [
+        "Switch"
+      ],
+      "hapCharacteristicReferences": [
+        "On"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [
+        "light"
+      ],
+      "deviceClass": null,
+      "profileId": "lightbulb_hap",
+      "selectionLabel": "Bombilla (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "LIGHTBULB",
+      "hapServiceReferences": [
+        "Lightbulb"
+      ],
+      "hapCharacteristicReferences": [
+        "Brightness",
+        "ColorTemperature",
+        "Hue",
+        "On",
+        "Saturation"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "number_hap",
+      "selectionLabel": "Control numérico (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "LIGHTBULB",
+      "hapServiceReferences": [
+        "Lightbulb"
+      ],
+      "hapCharacteristicReferences": [
+        "Brightness",
+        "On"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "lock_hap",
+      "selectionLabel": "Cerradura (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "DOOR_LOCK",
+      "hapServiceReferences": [
+        "LockMechanism"
+      ],
+      "hapCharacteristicReferences": [
+        "LockCurrentState",
+        "LockTargetState"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "window_covering_hap",
+      "selectionLabel": "Persiana / Cubierta (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "WINDOW_COVERING",
+      "hapServiceReferences": [
+        "Door",
+        "Window",
+        "WindowCovering"
+      ],
+      "hapCharacteristicReferences": [
+        "CurrentPosition",
+        "HoldPosition",
+        "PositionState",
+        "TargetPosition"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "door_hap",
+      "selectionLabel": "Puerta (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "DOOR",
+      "hapServiceReferences": [
+        "Door",
+        "Window",
+        "WindowCovering"
+      ],
+      "hapCharacteristicReferences": [
+        "CurrentPosition",
+        "HoldPosition",
+        "PositionState",
+        "TargetPosition"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "window_hap",
+      "selectionLabel": "Ventana (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "WINDOW",
+      "hapServiceReferences": [
+        "Door",
+        "Window",
+        "WindowCovering"
+      ],
+      "hapCharacteristicReferences": [
+        "CurrentPosition",
+        "HoldPosition",
+        "PositionState",
+        "TargetPosition"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "motion_sensor_hap",
+      "selectionLabel": "Sensor de Movimiento (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "MotionSensor"
+      ],
+      "hapCharacteristicReferences": [
+        "MotionDetected"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "contact_sensor_hap",
+      "selectionLabel": "Sensor de Contacto (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "ContactSensor"
+      ],
+      "hapCharacteristicReferences": [
+        "ContactSensorState"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "smoke_sensor_hap",
+      "selectionLabel": "Sensor de Humo (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "SmokeSensor"
+      ],
+      "hapCharacteristicReferences": [
+        "SmokeDetected"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "carbon_monoxide_sensor_hap",
+      "selectionLabel": "Sensor de CO (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "CarbonMonoxideSensor"
+      ],
+      "hapCharacteristicReferences": [
+        "CarbonMonoxideDetected"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "carbon_dioxide_sensor_hap",
+      "selectionLabel": "Sensor de CO₂ (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "CarbonDioxideSensor"
+      ],
+      "hapCharacteristicReferences": [
+        "CarbonDioxideDetected",
+        "CarbonDioxideLevel"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "leak_sensor_hap",
+      "selectionLabel": "Sensor de Fuga (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "LeakSensor"
+      ],
+      "hapCharacteristicReferences": [
+        "LeakDetected"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "occupancy_sensor_hap",
+      "selectionLabel": "Sensor de Ocupación (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "OccupancySensor"
+      ],
+      "hapCharacteristicReferences": [
+        "OccupancyDetected"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "temperature_sensor_hap",
+      "selectionLabel": "Sensor de Temperatura (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "TemperatureSensor"
+      ],
+      "hapCharacteristicReferences": [
+        "CurrentTemperature"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "humidity_sensor_hap",
+      "selectionLabel": "Sensor de Humedad (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "HumiditySensor"
+      ],
+      "hapCharacteristicReferences": [
+        "CurrentRelativeHumidity"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "light_sensor_hap",
+      "selectionLabel": "Sensor de Luz (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "LightSensor"
+      ],
+      "hapCharacteristicReferences": [
+        "CurrentAmbientLightLevel"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "air_quality_sensor_hap",
+      "selectionLabel": "Sensor de Calidad de Aire (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "AirQualitySensor"
+      ],
+      "hapCharacteristicReferences": [
+        "AirQuality"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "battery_hap",
+      "selectionLabel": "Batería (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SENSOR",
+      "hapServiceReferences": [
+        "Battery"
+      ],
+      "hapCharacteristicReferences": [
+        "BatteryLevel",
+        "ChargingState",
+        "StatusLowBattery"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "speaker_hap",
+      "selectionLabel": "Altavoz (HAP)",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SPEAKER",
+      "hapServiceReferences": [
+        "Speaker",
+        "TelevisionSpeaker"
+      ],
+      "hapCharacteristicReferences": [
+        "Mute",
+        "Volume"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    },
+    {
+      "protocol": "hap",
+      "domain": [],
+      "deviceClass": null,
+      "profileId": "irrigation_system",
+      "selectionLabel": "Sistema de Irrigación",
+      "deviceType": null,
+      "capabilityValidation": "Conditional HA attributes, state and service checks in hap-generic-accessory.ts; references below are a union, not unconditional requirements",
+      "hapCategory": "SPRINKLER",
+      "hapServiceReferences": [
+        "IrrigationSystem"
+      ],
+      "hapCharacteristicReferences": [
+        "Active",
+        "InUse",
+        "ProgramMode"
+      ],
+      "appleCompatibility": {
+        "status": "requires-controller-validation",
+        "versionSpecificEvidence": null
+      },
+      "identityPolicy": "preserve-existing-service-and-characteristic-topology",
+      "sources": [
+        "src/hap/hap-generic-accessory.ts"
+      ]
+    }
+  ]
+}

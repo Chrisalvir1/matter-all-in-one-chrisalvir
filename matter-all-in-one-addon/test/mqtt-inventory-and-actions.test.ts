@@ -9,6 +9,10 @@ describe("HA IoT Restoration, Camera Filtering, Retired Camera.UI/Scrypted, and 
   let platform: HomeAssistantPlatform;
 
   beforeEach(() => {
+    vi.stubEnv(
+      "MATTER_AIO_ADMIN_TOKEN",
+      "synthetic-admin-test-token-".repeat(2),
+    );
     vi.clearAllMocks();
     platform = new HomeAssistantPlatform(
       mockMatterbridge as any,
@@ -196,11 +200,48 @@ describe("HA IoT Restoration, Camera Filtering, Retired Camera.UI/Scrypted, and 
     expect(mqttMeta.origin).toBe("mqtt");
   });
 
-  it("disables Scrypted and Camera.UI initialization", async () => {
+  it("retires direct consumers and configuration mutations while preserving HA inventory", async () => {
     await platform.initScrypted();
     await platform.initCameraUi();
+    await platform.initMqtt();
     expect((platform as any).scryptedInitialized).toBe(true);
     expect((platform as any).cameraUiInitialized).toBe(true);
+    expect(platform.mqttManager).toBeUndefined();
+    expect(platform.ptzMqttPublisher).toBeNull();
+    expect(platform.mqttEntities.size).toBe(0);
+    await (platform as any).startUiServer();
+    const base = `http://127.0.0.1:${(platform as any).uiServer.address().port}`;
+    const headers = {
+      "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2),
+    };
+    for (const retired of ["scrypted", "cameraui"]) {
+      const config = await fetch(`${base}/api/custom/${retired}/config`);
+      expect(config.status).toBe(200);
+      expect(await config.json()).toMatchObject({
+        enabled: false,
+        connectionStatus: "disabled",
+      });
+      const mutation = await fetch(`${base}/api/custom/${retired}/config`, {
+        method: "POST",
+        headers,
+      });
+      expect(mutation.status).toBe(410);
+      expect((await mutation.json()).success).toBe(false);
+    }
+    const mqttConfig = await fetch(`${base}/api/custom/mqtt-config`);
+    expect(mqttConfig.status).toBe(200);
+    expect(await mqttConfig.json()).toMatchObject({
+      enabled: false,
+      mode: "ha_mqtt_registry",
+      hasPassword: false,
+    });
+    const brokerMutation = await fetch(`${base}/api/custom/mqtt-config`, {
+      method: "POST",
+      headers,
+    });
+    expect(brokerMutation.status).toBe(410);
+    expect((await brokerMutation.json()).success).toBe(false);
+    expect(platform.mqttManager).toBeUndefined();
   });
 
   it("calls Supervisor POST /addons/self/restart and surfaces Supervisor HTTP errors", async () => {
@@ -234,6 +275,9 @@ describe("HA IoT Restoration, Camera Filtering, Retired Camera.UI/Scrypted, and 
             port,
             path: "/api/custom/restart",
             method: "POST",
+            headers: {
+              "x-matter-aio-token": "synthetic-admin-test-token-".repeat(2),
+            },
           },
           (res) => {
             let data = "";

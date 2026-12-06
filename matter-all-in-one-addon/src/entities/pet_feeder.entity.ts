@@ -18,7 +18,10 @@
  * Compatible HA domains: `button`, `switch`
  */
 
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "matterbridge";
+import {
+  MatterbridgeEndpoint,
+  DeviceTypeDefinition,
+} from "@miao/native-endpoints";
 import { BaseEntity } from "./base.entity.js";
 import type { HassState } from "../utils/ha-state.js";
 import { safeUpdateAttribute } from "../utils/matter-attributes.js";

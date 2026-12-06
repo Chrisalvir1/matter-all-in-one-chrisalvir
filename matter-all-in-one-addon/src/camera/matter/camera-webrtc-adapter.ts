@@ -88,6 +88,8 @@ export class CameraWebRtcAdapter {
       this.platform?.log?.error?.(
         `[MatterCameraWebRtc][${this.entityId}] Pipeline setup error in provideOffer: ${err.message || err}`,
       );
+      await this.sessionManager.cleanupSession(session.sessionId);
+      throw err;
     }
 
     return {
@@ -145,6 +147,8 @@ export class CameraWebRtcAdapter {
       this.platform?.log?.error?.(
         `[MatterCameraWebRtc][${this.entityId}] Pipeline setup error in solicitOffer: ${err.message || err}`,
       );
+      await this.sessionManager.cleanupSession(session.sessionId);
+      throw err;
     }
 
     return {
@@ -281,27 +285,26 @@ export class CameraWebRtcAdapter {
     remoteSdp: string,
     isInitiator: boolean,
   ): Promise<void> {
-    // 1. Allocate local loopback UDP ports
-    const videoPort = 37000 + Math.floor(Math.random() * 5000);
-    const audioPort = videoPort + 2;
-
-    const videoSocket = dgram.createSocket("udp4");
-    const audioSocket = dgram.createSocket("udp4");
-
-    await new Promise<void>((resolve) =>
-      videoSocket.bind(videoPort, "127.0.0.1", () => resolve()),
-    );
-    await new Promise<void>((resolve) =>
-      audioSocket.bind(audioPort, "127.0.0.1", () => resolve()),
-    );
-
-    session.videoSocket = videoSocket;
-    session.audioSocket = audioSocket;
-    session.videoPort = videoPort;
-    session.audioPort = audioPort;
-
-    // 2. Setup Werift RTCPeerConnection
+    // Keep each OS-assigned socket bound until the session closes.
+    // A probe followed by a second bind would leave a port-allocation race.
     const hasAudio = Boolean(this.capabilities.hasAudio);
+    const videoSocket = await this.bindRtpSocket(session);
+    session.videoSocket = videoSocket;
+    session.videoPort = videoSocket.address().port;
+    const audioSocket = hasAudio
+      ? await this.bindRtpSocket(session)
+      : undefined;
+    session.audioSocket = audioSocket;
+    session.audioPort = audioSocket?.address().port;
+    if (session.state !== "active") {
+      try {
+        videoSocket.close();
+      } catch {}
+      try {
+        audioSocket?.close();
+      } catch {}
+      throw new Error("Camera session ended during socket allocation");
+    }
 
     const pc = new RTCPeerConnection({
       dtls: { protocolVersions: ["1.2"] },
@@ -339,7 +342,7 @@ export class CameraWebRtcAdapter {
     const videoTrack = new MediaStreamTrack({ kind: "video" });
     const videoSender = pc.addTrack(videoTrack);
 
-    // Audio Track if available (sendonly - talkback not supported by Scrypted backend)
+    // Enable return audio only when the HA-provided source exposes it.
     let audioTrack: MediaStreamTrack | undefined;
     if (hasAudio) {
       audioTrack = new MediaStreamTrack({ kind: "audio" });
@@ -390,7 +393,7 @@ export class CameraWebRtcAdapter {
       } catch {}
     });
 
-    if (hasAudio && audioTrack) {
+    if (audioSocket && audioTrack) {
       audioSocket.on("message", (buf) => {
         try {
           audioTrack!.writeRtp(buf);
@@ -427,8 +430,43 @@ export class CameraWebRtcAdapter {
       session.offerSdp = offer.sdp;
     }
 
-    // 4. Start FFmpeg source process
+    // 4. Start FFmpeg only if negotiation still owns an active session.
+    if (session.state !== "active")
+      throw new Error("Camera session ended during SDP negotiation");
     this.startFfmpegStream(session);
+  }
+
+  private async bindRtpSocket(
+    session: MatterActiveSession,
+  ): Promise<dgram.Socket> {
+    const socket = dgram.createSocket("udp4");
+    const onError = () => {
+      void this.sessionManager.cleanupSession(session.sessionId);
+    };
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const failed = (error: Error) => {
+          socket.removeListener("listening", ready);
+          reject(error);
+        };
+        const ready = () => {
+          socket.removeListener("error", failed);
+          resolve();
+        };
+        socket.once("error", failed);
+        socket.once("listening", ready);
+        socket.bind(0, "127.0.0.1");
+      });
+      if (session.state !== "active")
+        throw new Error("Camera session ended during bind");
+      socket.on("error", onError);
+      return socket;
+    } catch (error) {
+      try {
+        socket.close();
+      } catch {}
+      throw error;
+    }
   }
 
   /**
@@ -442,7 +480,7 @@ export class CameraWebRtcAdapter {
       this.platform?.log?.warn?.(
         `[MatterCameraWebRtc][${this.entityId}] No valid direct stream URL found for session ${session.sessionId}`,
       );
-      return;
+      throw new Error("Camera source URL is unavailable");
     }
 
     const ffmpegBinary = resolveFfmpegPath() || "ffmpeg";
@@ -538,6 +576,12 @@ export class CameraWebRtcAdapter {
       });
 
       session.ffmpegProcess = proc;
+      proc.once("error", (error) => {
+        this.platform?.log?.error?.(
+          `[MatterCameraWebRtc][${this.entityId}] FFmpeg process error: ${error.message}`,
+        );
+        void this.sessionManager.cleanupSession(session.sessionId);
+      });
 
       proc.stderr?.on("data", (chunk) => {
         const msg = chunk.toString().trim();
@@ -552,11 +596,14 @@ export class CameraWebRtcAdapter {
         this.platform?.log?.debug?.(
           `[MatterCameraWebRtc][${this.entityId}] FFmpeg exited with code ${code}, signal ${signal}`,
         );
+        if (session.state === "active")
+          void this.sessionManager.cleanupSession(session.sessionId);
       });
     } catch (err: any) {
       this.platform?.log?.error?.(
         `[MatterCameraWebRtc][${this.entityId}] Failed to spawn FFmpeg: ${err.message || err}`,
       );
+      throw err;
     }
   }
 }

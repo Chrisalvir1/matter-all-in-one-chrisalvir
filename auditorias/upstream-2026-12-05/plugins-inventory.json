@@ -1,0 +1,442 @@
+{
+  "retrievedAt": "2026-12-05T21:13:29.224451+00:00",
+  "scope": "Official repository package manifests and npm latest tags only. Profiles/source/test semantic review is pending. No package installed.",
+  "plugins": [
+    {
+      "repository": "Luligu/matterbridge-hass",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-hass",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-hass",
+      "repositoryHeadVersion": "1.7.1",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3",
+        "ws": "8.23.1"
+      },
+      "npmLatest": "1.7.1",
+      "npmPublishedAt": "2026-11-28T18:53:20.329Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-hass",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "Luligu/matterbridge-example-camera",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-example-camera",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-example-camera",
+      "repositoryHeadVersion": "1.0.2",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3"
+      },
+      "npmLatest": "1.0.1",
+      "npmPublishedAt": "2026-11-28T14:29:04.995Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-example-camera",
+      "repositoryHeadIsStable": false
+    },
+    {
+      "repository": "Luligu/matterbridge-example-webcam",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-example-webcam",
+      "sourceReview": "pending",
+      "installed": false,
+      "lookupError": "HTTP Error 404: Not Found"
+    },
+    {
+      "repository": "Luligu/matterbridge-zigbee2mqtt",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-zigbee2mqtt",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-zigbee2mqtt",
+      "repositoryHeadVersion": "3.3.3",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "moment": "2.31.0",
+        "mqtt": "5.16.1",
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3"
+      },
+      "npmLatest": "3.3.3",
+      "npmPublishedAt": "2026-11-29T08:53:57.959Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-zigbee2mqtt",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "Luligu/matterbridge-shelly",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-shelly",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-shelly",
+      "repositoryHeadVersion": "2.8.3",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "coap": "1.6.0",
+        "multicast-dns": "7.2.5",
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3",
+        "ws": "8.23.1"
+      },
+      "npmLatest": "2.8.3",
+      "npmPublishedAt": "2026-11-29T12:25:23.717Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-shelly",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "Luligu/matterbridge-security",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-security",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-security",
+      "repositoryHeadVersion": "1.3.2",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3"
+      },
+      "npmLatest": "1.3.2",
+      "npmPublishedAt": "2026-11-28T22:38:48.063Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-security",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "Luligu/matterbridge-mqtt",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-mqtt",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-mqtt",
+      "repositoryHeadVersion": "1.0.1",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "mqtt": "5.16.1",
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3"
+      },
+      "npmLatest": "1.0.1",
+      "npmPublishedAt": "2026-11-28T18:18:50.039Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-mqtt",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "Luligu/matterbridge-webhooks",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-webhooks",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-webhooks",
+      "repositoryHeadVersion": "1.4.1",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3"
+      },
+      "npmLatest": "1.4.1",
+      "npmPublishedAt": "2026-11-28T22:38:32.448Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-webhooks",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "Luligu/matterbridge-bthome",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-bthome",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-bthome",
+      "repositoryHeadVersion": "1.3.1",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "@stoprocent/noble": "2.8.0",
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3"
+      },
+      "npmLatest": "1.3.1",
+      "npmPublishedAt": "2026-11-29T15:39:34.273Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-bthome",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "Luligu/matterbridge-somfy-tahoma",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-somfy-tahoma",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-somfy-tahoma",
+      "repositoryHeadVersion": "1.7.4",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3",
+        "overkiz-client": "1.0.23"
+      },
+      "npmLatest": "1.7.4",
+      "npmPublishedAt": "2026-11-29T12:48:45.335Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-somfy-tahoma",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "Luligu/matterbridge-irobot",
+      "repositoryUrl": "https://github.com/Luligu/matterbridge-irobot",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-irobot",
+      "repositoryHeadVersion": "0.4.1",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "mqtt": "5.16.1",
+        "node-ansi-logger": "3.3.3",
+        "node-persist-manager": "2.1.3"
+      },
+      "npmLatest": "0.4.1",
+      "npmPublishedAt": "2026-11-29T15:24:57.585Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-irobot",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "RinDevJunior/matterbridge-roborock-vacuum-plugin",
+      "repositoryUrl": "https://github.com/RinDevJunior/matterbridge-roborock-vacuum-plugin",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-roborock-vacuum-plugin",
+      "repositoryHeadVersion": "1.1.9",
+      "license": "MIT",
+      "dependencies": {
+        "axios": "^1.18.1",
+        "axios-logger": "2.8.1",
+        "axios-retry": "4.5.0",
+        "binary-parser": "2.3.0",
+        "crc-32": "1.2.2",
+        "mqtt": "^5.15.2",
+        "node-persist": "^4.0.4",
+        "nodemailer": "^9.0.5",
+        "protobufjs": "^8.7.2",
+        "semver": "^7.8.5"
+      },
+      "npmLatest": "1.1.9",
+      "npmPublishedAt": "2026-09-20T01:58:08.712Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-roborock-vacuum-plugin",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "thoukydides/matterbridge-dyson-robot",
+      "repositoryUrl": "https://github.com/thoukydides/matterbridge-dyson-robot",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-dyson-robot",
+      "repositoryHeadVersion": "1.14.5",
+      "license": "ISC",
+      "dependencies": {
+        "@types/pngjs": "^6.0.5",
+        "cbor2": "^2.4.2",
+        "mqtt": "^5.17.0",
+        "node-persist": "^4.0.4",
+        "pngjs": "^7.0.0",
+        "semver": "^7.8.6",
+        "ts-interface-checker": "^1.0.2",
+        "undici": "^8.14.0"
+      },
+      "npmLatest": "1.14.5",
+      "npmPublishedAt": "2026-12-04T11:56:02.683Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-dyson-robot",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "Rashed97/matterbridge-roomba",
+      "repositoryUrl": "https://github.com/Rashed97/matterbridge-roomba",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-roomba",
+      "repositoryHeadVersion": "1.7.1",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "dorita980": "npm:@karlvr/dorita980@^3.2.1"
+      },
+      "npmLatest": "1.7.1",
+      "npmPublishedAt": "2026-06-24T05:30:04.448Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-roomba",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "RMCob/matterbridge-wyze-robovac",
+      "repositoryUrl": "https://github.com/RMCob/matterbridge-wyze-robovac",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-wyze-robovac",
+      "repositoryHeadVersion": "1.0.1",
+      "license": "Apache-2.0",
+      "dependencies": {
+        "jest": "^29.7.0",
+        "js-yaml": "^4.1.1",
+        "node-ansi-logger": "3.1.1",
+        "node-persist-manager": "2.0.0",
+        "rimraf": "^6.1.0"
+      },
+      "npmLatest": "1.0.0",
+      "npmPublishedAt": "2025-11-22T19:55:31.926Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-wyze-robovac",
+      "repositoryHeadIsStable": false
+    },
+    {
+      "repository": "thoukydides/matterbridge-aeg-robot",
+      "repositoryUrl": "https://github.com/thoukydides/matterbridge-aeg-robot",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-aeg-robot",
+      "repositoryHeadVersion": "1.3.5",
+      "license": "ISC",
+      "dependencies": {
+        "node-persist": "^4.0.4",
+        "semver": "^7.7.3",
+        "ts-interface-checker": "^1.0.2",
+        "undici": "^7.16.0"
+      },
+      "npmLatest": "1.3.5",
+      "npmPublishedAt": "2025-11-23T09:58:32.986Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-aeg-robot",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "andrasg/matterbridge-daikin-ac",
+      "repositoryUrl": "https://github.com/andrasg/matterbridge-daikin-ac",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-daikin-ac",
+      "repositoryHeadVersion": "2.0.0",
+      "license": "MIT",
+      "dependencies": {
+        "daikin-controller": "^2.2.2",
+        "node-ansi-logger": "^3.3.0",
+        "node-persist-manager": "^2.1.0"
+      },
+      "npmLatest": "2.0.0",
+      "npmPublishedAt": "2026-08-09T10:04:17.554Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-daikin-ac",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "michaelahern/matterbridge-airthings",
+      "repositoryUrl": "https://github.com/michaelahern/matterbridge-airthings",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-airthings",
+      "repositoryHeadVersion": "1.5.0",
+      "license": "ISC",
+      "dependencies": {
+        "airthings-consumer-api": "^1"
+      },
+      "npmLatest": "1.5.0",
+      "npmPublishedAt": "2026-11-25T06:51:33.400Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-airthings",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "ambientika-eu/matterbridge-ambientika",
+      "repositoryUrl": "https://github.com/ambientika-eu/matterbridge-ambientika",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-ambientika",
+      "repositoryHeadVersion": "1.1.0",
+      "license": "MIT",
+      "dependencies": {},
+      "npmLatest": "1.1.0",
+      "npmPublishedAt": "2026-11-25T10:41:45.081Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-ambientika",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "passtas/matterbridge-elgato",
+      "repositoryUrl": "https://github.com/passtas/matterbridge-elgato",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-elgato",
+      "repositoryHeadVersion": "0.2.0",
+      "license": "MIT",
+      "dependencies": {
+        "bonjour-service": "1.4.4"
+      },
+      "npmLatest": "0.2.0",
+      "npmPublishedAt": "2026-10-03T20:31:28.334Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-elgato",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "andrasg/matterbridge-loxone",
+      "repositoryUrl": "https://github.com/andrasg/matterbridge-loxone",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-loxone",
+      "repositoryHeadVersion": "2.2.0",
+      "license": "MIT",
+      "dependencies": {
+        "loxone-ts-api": "^3.0.0",
+        "node-persist-manager": "^2.0.2"
+      },
+      "npmLatest": "2.2.0",
+      "npmPublishedAt": "2026-12-02T22:54:16.160Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-loxone",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "SmarthomeNinja/matterbridge-myio",
+      "repositoryUrl": "https://github.com/SmarthomeNinja/matterbridge-myio",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-myio",
+      "repositoryHeadVersion": "0.1.4",
+      "license": "Apache-2.0",
+      "dependencies": {},
+      "npmLatest": "0.1.4",
+      "npmPublishedAt": "2026-11-17T10:54:09.413Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-myio",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "repository": "signal15/matterbridge-litetouch",
+      "repositoryUrl": "https://github.com/signal15/matterbridge-litetouch",
+      "sourceReview": "pending",
+      "installed": false,
+      "package": "matterbridge-litetouch",
+      "repositoryHeadVersion": "1.0.2",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "dependencies": {
+        "@serialport/parser-readline": "^12.0.0",
+        "serialport": "^12.0.0"
+      },
+      "npmLatest": "1.0.2",
+      "npmPublishedAt": "2026-01-23T03:14:48.933Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-litetouch",
+      "repositoryHeadIsStable": true
+    },
+    {
+      "package": "matterbridge-camera",
+      "npmLatest": "1.0.1",
+      "npmPublishedAt": "2026-10-23T11:41:14.688Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-camera",
+      "repository": {
+        "url": "git+https://github.com/Luligu/matterbridge-camera.git",
+        "type": "git"
+      },
+      "license": "Apache-2.0",
+      "dependencies": {
+        "node-ansi-logger": "3.3.1",
+        "node-persist-manager": "2.1.1"
+      },
+      "sourceReview": "pending",
+      "installed": false
+    },
+    {
+      "package": "matterbridge-webcam",
+      "npmLatest": "1.0.1",
+      "npmPublishedAt": "2026-10-23T11:45:06.577Z",
+      "npmSource": "https://registry.npmjs.org/matterbridge-webcam",
+      "repository": {
+        "url": "git+https://github.com/Luligu/matterbridge-webcam.git",
+        "type": "git"
+      },
+      "license": "Apache-2.0",
+      "dependencies": {
+        "node-ansi-logger": "3.3.1",
+        "node-persist-manager": "2.1.1"
+      },
+      "sourceReview": "pending",
+      "installed": false
+    }
+  ]
+}

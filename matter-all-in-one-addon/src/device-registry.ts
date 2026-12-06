@@ -1,4 +1,4 @@
-import { DeviceTypeDefinition } from "matterbridge";
+import { DeviceTypeDefinition } from "@miao/native-endpoints";
 import { homekitSupported } from "./homekit.compat.js";
 
 // We import the MatterDeviceTypes we exported previously, or we redefine them here
@@ -32,7 +32,7 @@ import {
   batteryStorage,
   solarPower,
   doorbell,
-} from "matterbridge";
+} from "@miao/native-endpoints";
 
 export const MatterDeviceTypes = {
   onOffLight,

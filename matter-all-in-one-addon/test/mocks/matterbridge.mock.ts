@@ -244,7 +244,7 @@ export const mockLog = {
   logLevel: 0,
 };
 
-vi.mock("matterbridge", () => {
+vi.mock("@miao/native-endpoints", () => {
   const makeMockDeviceType = (
     code: number,
     name: string,
@@ -380,7 +380,7 @@ vi.mock("matterbridge", () => {
 // Keep entity imports from initializing the real Matter runtime during unit
 // tests. Some sandboxed CI environments deny uv_uptime before tests can skip
 // network-only cases.
-vi.mock("matterbridge/devices", () => ({
+vi.mock("@miao/native-endpoints/devices", () => ({
   RoboticVacuumCleaner: class extends MockMatterbridgeEndpoint {
     constructor(
       name: string,

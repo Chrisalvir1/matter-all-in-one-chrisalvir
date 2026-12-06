@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CommandHandler } from "matterbridge";
+import { CommandHandler } from "@miao/native-endpoints";
 import {
   installMatterCommandResponsePolicy,
   MATTER_COMMAND_ACK_BUDGET_MS,

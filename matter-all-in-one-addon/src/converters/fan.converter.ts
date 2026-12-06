@@ -21,7 +21,7 @@
  * 5. AirflowDirection: `forward` → Forward (0), `reverse` → Reverse (1).
  *    Only use `last_direction` for restoration, never as the current direction.
  */
-import { FanControl } from "matterbridge/matter/clusters";
+import { FanControl } from "@matter/types/clusters";
 import type { HassState } from "../utils/ha-state.js";
 
 // ── HA Fan Entity Features (Authoritative bitmask from Home Assistant) ─────────

@@ -1,11 +1,4 @@
-import {
-  CameraRecord,
-  CameraUiCameraItem,
-  CameraUiConfigResponse,
-  EntityRecord,
-  ScryptedConfigResponse,
-  StatusResponse,
-} from "../types";
+import { CameraRecord, EntityRecord, StatusResponse } from "../types";
 
 const API_BASE = "./api/custom";
 
@@ -51,59 +44,11 @@ export const api = {
       method: "POST",
       signal: AbortSignal.timeout(45000),
     }),
-  getCameras: () => request<CameraRecord[]>("/cameras"),
-  getScryptedConfig: () => request<ScryptedConfigResponse>("/scrypted/config"),
-  saveScryptedConfig: (data: any) =>
-    request("/scrypted/config", { method: "POST", body: JSON.stringify(data) }),
-  deleteScryptedConfig: () => request("/scrypted/config", { method: "DELETE" }),
-  testScryptedConnection: (data: any) =>
-    request("/scrypted/connection-test", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-  syncCameras: () =>
-    request<CameraRecord[]>("/scrypted/load-cameras", { method: "POST" }),
-
-  // Camera.UI endpoints
-  getCameraUiConfig: () => request<CameraUiConfigResponse>("/cameraui/config"),
-  saveCameraUiConfig: (data: any) =>
-    request("/cameraui/config", { method: "POST", body: JSON.stringify(data) }),
-  testCameraUiConnection: (data: any) =>
-    request("/cameraui/test-connection", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-  syncCameraUiCameras: (data?: any) =>
-    request<{
-      success: boolean;
-      totalCameras: number;
-      newCameras: number;
-      cameras: CameraUiCameraItem[];
-    }>(
-      "/cameraui/sync",
-      data
-        ? { method: "POST", body: JSON.stringify(data) }
-        : { method: "POST" },
-    ),
-  getCameraUiCameras: () => request<CameraUiCameraItem[]>("/cameraui/cameras"),
-  toggleCameraUiHomeKit: (cameraId: string) =>
-    request(
-      `/cameraui/cameras/${encodeURIComponent(cameraId)}/toggle-homekit`,
-      { method: "POST" },
-    ),
   toggleCameraHomeKit: (cameraId: string) =>
     request<{ success: boolean; homeKitEnabled?: boolean; error?: string }>(
       `/cameras/${encodeURIComponent(cameraId)}/toggle-homekit`,
       { method: "POST" },
     ),
-  resetCameraUiPairing: (cameraId: string) =>
-    request<{ success: boolean }>(
-      `/cameraui/cameras/${encodeURIComponent(cameraId)}/reset-pairing`,
-      {
-        method: "POST",
-      },
-    ),
-
   verifyCameraStream: (
     cameraId: string,
     streamUrl: string,
@@ -251,14 +196,6 @@ export const api = {
       },
     ),
 
-  getMqttConfig: () => request<any>("/mqtt-config"),
-
-  saveMqttConfig: (data: any) =>
-    request("/mqtt-config", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-
   restartService: () => request("/restart", { method: "POST" }),
 
   factoryReset: () => request("/factoryreset", { method: "POST" }),
@@ -338,6 +275,110 @@ export const api = {
       "/cameras/generate-matter-export",
       {
         method: "POST",
+      },
+    ),
+
+  getMcpState: () => request<import("../types").McpStateResponse>("/mcp/state"),
+
+  createMcpCredential: (payload: {
+    id: string;
+    label?: string;
+    tools: string[];
+    expiresInDays?: number;
+    expiresAt?: string;
+  }) =>
+    request<{
+      success: boolean;
+      credential: import("../types").McpCredentialRecord;
+      token: string;
+    }>("/mcp/credentials", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  renewMcpCredential: (
+    id: string,
+    payload: {
+      expiresInDays?: number;
+      expiresAt?: string;
+      tools?: string[];
+    } = {},
+  ) =>
+    request<{
+      success: boolean;
+      credential: import("../types").McpCredentialRecord;
+      token: string;
+    }>(`/mcp/credentials/${encodeURIComponent(id)}/renew`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  revokeMcpCredential: (id: string) =>
+    request<{
+      success: boolean;
+      credential: import("../types").McpCredentialRecord;
+    }>(`/mcp/credentials/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+
+  testMcpConnection: (token?: string) =>
+    request<{
+      success: boolean;
+      haConnected: boolean;
+      apiLoopbackOk: boolean;
+      mcpEnabled?: boolean;
+      mcpPort?: number;
+      mcpListenerReachable?: boolean;
+      mcpListenerStatus?: number | null;
+      mcpListenerError?: string | null;
+      mcpToolsReturned?: number | null;
+      activeCredentials: number;
+      totalCredentials: number;
+      verifiedCredential?: import("../types").McpCredentialRecord | null;
+      deviceDiagnosticsCount: number;
+      testedAt: string;
+    }>("/mcp/test", {
+      method: "POST",
+      body: JSON.stringify(token ? { token } : {}),
+    }),
+
+  authorizeMcpRepair: (payload: {
+    action: string;
+    targetEntityId?: string | null;
+    reason?: string;
+  }) =>
+    request<{
+      success: boolean;
+      approvalToken: string;
+      action: string;
+      targetEntityId: string | null;
+      expiresAt: string;
+    }>("/mcp/repairs/authorize", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  rejectMcpRepair: (payload: {
+    approvalToken?: string;
+    action?: string;
+    targetEntityId?: string | null;
+    reason?: string;
+  }) =>
+    request<{ success: boolean }>("/mcp/repairs/reject", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  applyMcpRepair: (payload: {
+    action: string;
+    targetEntityId?: string | null;
+    approvalToken: string;
+  }) =>
+    request<{ success: boolean; result: Record<string, unknown> }>(
+      "/mcp/repairs/apply",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
       },
     ),
 };

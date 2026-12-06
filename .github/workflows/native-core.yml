@@ -85,3 +85,4 @@ jobs:
           npm ci --ignore-scripts --no-fund --no-audit
           npm audit --audit-level=high
           npm test
+          node --test ../native-mcp-service.test.mjs

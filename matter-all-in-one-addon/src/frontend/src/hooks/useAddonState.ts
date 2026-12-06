@@ -1,19 +1,7 @@
-import {
-  cameraUiNeedsAttention,
-  deviceNeedsAttention,
-  scryptedNeedsAttention,
-} from "../utils/accessory-issues";
+import { deviceNeedsAttention } from "../utils/accessory-issues";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { api } from "../api/client";
-import {
-  CameraRecord,
-  CameraUiCameraItem,
-  CameraUiConfigResponse,
-  DeviceRecord,
-  EntityRecord,
-  ScryptedConfigResponse,
-  StatusResponse,
-} from "../types";
+import { DeviceRecord, EntityRecord, StatusResponse } from "../types";
 
 export type FilterType =
   | "all"
@@ -40,14 +28,6 @@ function isCameraEntity(entity: EntityRecord) {
 export function useAddonState() {
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [entities, setEntities] = useState<EntityRecord[]>([]);
-  const [cameras, setCameras] = useState<CameraRecord[]>([]);
-  const [cameraUiCameras, setCameraUiCameras] = useState<CameraUiCameraItem[]>(
-    [],
-  );
-  const [scryptedConfig, setScryptedConfig] =
-    useState<ScryptedConfigResponse | null>(null);
-  const [cameraUiConfig, setCameraUiConfig] =
-    useState<CameraUiConfigResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
@@ -109,6 +89,7 @@ export function useAddonState() {
                       : item;
                   }),
                 );
+                inventoryLoaded = true;
                 setLoadError(null);
               })
               .catch((error) => {
@@ -119,28 +100,9 @@ export function useAddonState() {
                 throw error;
               })
               .finally(() => setLoading(false)),
-            api
-              .getCameras()
-              .then((raw) =>
-                setCameras(
-                  Array.isArray(raw) ? raw : (raw as any)?.cameras || [],
-                ),
-              ),
-            api.getScryptedConfig().then(setScryptedConfig),
-            api.getCameraUiConfig().then(setCameraUiConfig),
-            api
-              .getCameraUiCameras()
-              .then((raw) => setCameraUiCameras(Array.isArray(raw) ? raw : [])),
           ];
           const results = await Promise.allSettled(jobs);
-          const labels = [
-            "Estado de Home Assistant",
-            "Dispositivos",
-            "Cámaras",
-            "Configuración Scrypted",
-            "Configuración Camera.UI",
-            "Cámaras Camera.UI",
-          ];
+          const labels = ["Estado de Home Assistant", "Dispositivos"];
           setPartialLoadErrors(
             labels.filter((_, index) => results[index].status === "rejected"),
           );
@@ -233,9 +195,7 @@ export function useAddonState() {
                 "camera_update",
                 "cameras_updated",
                 "state_change",
-                "scrypted_status",
                 "camera_pairing_updated",
-                "cameraui_updated",
                 "entity_state_changed",
               ].includes(data.type)
             ) {
@@ -292,44 +252,10 @@ export function useAddonState() {
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [entities]);
 
-  // Only suppress duplicate HA cameras if Scrypted is actively connected and reachable
-  const isScryptedConnected =
-    scryptedConfig?.connectionStatus === "connected" ||
-    (status as any)?.scrypted?.connected === true;
-
-  const scryptedIds = useMemo(
-    () =>
-      new Set(
-        isScryptedConnected
-          ? cameras.map((camera) =>
-              String(camera.cameraId).toLowerCase().trim(),
-            )
-          : [],
-      ),
-    [cameras, isScryptedConnected],
+  const realHaCameraDevices = useMemo(
+    () => allDevices.filter(hasCameraEntity),
+    [allDevices],
   );
-
-  // Real HA Camera devices (deduplicated against both Scrypted and Camera.UI cameras)
-  const realHaCameraDevices = useMemo(() => {
-    const cuiEntityIds = new Set<string>();
-    for (const cam of cameraUiCameras) {
-      if (Array.isArray(cam.realEntities)) {
-        for (const re of cam.realEntities) {
-          if (re.id) cuiEntityIds.add(re.id.toLowerCase().trim());
-        }
-      }
-    }
-
-    return allDevices.filter((device) =>
-      device.entities.some(
-        (entity) =>
-          isCameraEntity(entity) &&
-          !scryptedIds.has(entity.entityId.toLowerCase().trim()) &&
-          !cuiEntityIds.has(entity.entityId.toLowerCase().trim()) &&
-          !cuiEntityIds.has(device.id.toLowerCase().trim()),
-      ),
-    );
-  }, [allDevices, scryptedIds, cameraUiCameras]);
 
   const iotDevices = useMemo(
     () => allDevices.filter((device) => !hasCameraEntity(device)),
@@ -363,30 +289,18 @@ export function useAddonState() {
       ),
     ).length;
 
-    const scryptedTotal = cameras.length;
     const haCamsTotal = realHaCameraDevices.length;
-    const camerauiTotal = cameraUiCameras.length;
-    const totalCameras = scryptedTotal + haCamsTotal + camerauiTotal;
-
-    const scryptedMatterPaired = cameras.filter(
-      (c) => c.bindingState?.matterCommissioned === true,
-    ).length;
-    // HA camera entities are already included in pairedNodes above.
-    const pairedMatterTotal = pairedNodes + scryptedMatterPaired;
+    const totalCameras = haCamsTotal;
+    const pairedMatterTotal = pairedNodes;
 
     // Keep HAP accessories separate from Matter, including non-camera HAP profiles.
     const genericHapPaired = entities.filter(
       (e) => e.hapAccessory?.published && e.hapAccessory?.isPaired,
     ).length;
-    const scryptedHapPaired = cameras.filter(
-      (c) => c.identity?.homeKitPairingState === "paired",
-    ).length;
     const haCamsHapPaired = realHaCameraDevices.filter((d) =>
       d.entities.some((e) => e.homekitCamera?.isPaired),
     ).length;
-    const camerauiPaired = cameraUiCameras.filter((c) => c.isPaired).length;
-    const pairedHapTotal =
-      genericHapPaired + scryptedHapPaired + haCamsHapPaired + camerauiPaired;
+    const pairedHapTotal = genericHapPaired + haCamsHapPaired;
     const pairedTotal = pairedMatterTotal + pairedHapTotal;
 
     // Unpaired total represents accessories actively exported for Matter/HomeKit but waiting to be commissioned
@@ -401,19 +315,7 @@ export function useAddonState() {
           !e.commissioned,
       ),
     ).length;
-    const scryptedPending = cameras.filter(
-      (c) =>
-        Boolean(c.identity?.matterPairingCode) &&
-        !(
-          c.identity?.homeKitPairingState === "paired" ||
-          c.bindingState?.matterCommissioned === true
-        ),
-    ).length;
-    const camerauiPending = cameraUiCameras.filter(
-      (c) => c.homeKitEnabled && !c.isPaired,
-    ).length;
-    const unpairedTotal =
-      iotPending + scryptedPending + camerauiPending + haCamsPending;
+    const unpairedTotal = iotPending + haCamsPending;
 
     // Unactivated devices: discovered devices and cameras that are neither exported nor commissioned
     const unactivatedIotDevices = allDevices.filter(
@@ -431,27 +333,11 @@ export function useAddonState() {
             e.homekitCamera?.published,
         ),
     ).length;
-    const unactivatedScrypted = cameras.filter(
-      (c) =>
-        !(
-          c.identity?.homeKitPairingState === "paired" ||
-          c.bindingState?.matterCommissioned === true
-        ) && !Boolean(c.identity?.matterPairingCode),
-    ).length;
-    const unactivatedCameraUi = cameraUiCameras.filter(
-      (c) => !c.homeKitEnabled,
-    ).length;
-    const unactivatedTotal =
-      unactivatedIotDevices +
-      unactivatedHaCameras +
-      unactivatedScrypted +
-      unactivatedCameraUi;
+    const unactivatedTotal = unactivatedIotDevices + unactivatedHaCameras;
 
     const issues =
       iotDevices.filter(deviceNeedsAttention).length +
-      realHaCameraDevices.filter(deviceNeedsAttention).length +
-      cameras.filter(scryptedNeedsAttention).length +
-      cameraUiCameras.filter(cameraUiNeedsAttention).length;
+      realHaCameraDevices.filter(deviceNeedsAttention).length;
 
     return {
       totalDevices: iotDevices.length + totalCameras,
@@ -469,34 +355,19 @@ export function useAddonState() {
       unactivatedTotal,
       issues,
       mqttCount,
-      scryptedTotal,
-      scryptedPaired: scryptedMatterPaired + scryptedHapPaired,
-      camerauiTotal,
-      camerauiPaired,
       totalHapPaired: pairedHapTotal,
       haCamsTotal,
       haCamsPaired: haCamsHapPaired,
       totalCameras,
     };
-  }, [
-    entities,
-    allDevices,
-    cameras,
-    realHaCameraDevices,
-    cameraUiCameras,
-    iotDevices,
-  ]);
+  }, [entities, allDevices, realHaCameraDevices, iotDevices]);
 
   return {
     status,
     entities,
-    cameras,
-    cameraUiCameras,
     allDevices,
     iotDevices,
     realHaCameraDevices,
-    scryptedConfig,
-    cameraUiConfig,
     loading,
     loadError,
     partialLoadErrors,

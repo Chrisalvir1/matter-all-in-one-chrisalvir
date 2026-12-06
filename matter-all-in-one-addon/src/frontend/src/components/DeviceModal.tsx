@@ -369,6 +369,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
 
   // Recommendations calculated once based on device properties
   const hapRecDetails = useMemo(() => detectHapRecommendation(device), [device]);
+  const backendRecommendation = useMemo(() => {
+    if (!device?.entities?.length) return undefined;
+    const preferred =
+      device.entities.find((e) => e.entityId === targetEntity?.entityId && e.recommendation) ||
+      device.entities.find((e) => e.recommendation?.recommendedProtocol === "hap") ||
+      device.entities.find((e) => e.recommendation);
+    return preferred?.recommendation;
+  }, [device, targetEntity]);
 
   // Initial props extraction
   const activeHapFromProps =
@@ -607,6 +615,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   // Optimistic, instantaneous toggle for Composite Matter
   const handleToggleCompositeExport = async () => {
     if (!compositePrimary || isBusy) return;
+    if (!isCompositeExported && isDeviceHapPublished) {
+      showToast("Este accesorio ya está publicado por HAP. El cambio de protocolo requiere revisar su migración.", true);
+      return;
+    }
     setIsBusy(true);
     const nextState = !isCompositeExported;
     setLocalCompositeExported(nextState);
@@ -653,6 +665,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   // Optimistic, instantaneous toggle for Individual Matter entity
   const handleToggleExport = async (entity: EntityRecord) => {
     if (isBusy) return;
+    if (!entity.exported && isDeviceHapPublished) {
+      showToast("Este accesorio ya está publicado por HAP. El cambio de protocolo requiere revisar su migración.", true);
+      return;
+    }
     setIsBusy(true);
     const nextState = !entity.exported;
     entity.exported = nextState;
@@ -706,6 +722,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
 
   // Direct HAP publish handler with 0ms optimistic UI update
   const handlePublishHapDirect = async () => {
+    if (isExported) {
+      showToast("Este accesorio ya está publicado por Matter. El cambio de protocolo requiere revisar su migración.", true);
+      return;
+    }
     const mediaEntity = device.entities.find((e) => e.domain === "media_player");
     const climateEntity = device.entities.find((e) => e.domain === "climate");
     const targetId =
@@ -1171,8 +1191,8 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           </div>
         </div>
 
-        {/* ── Smart Recommendation Banner (Apple Home) ── */}
-        {hapRecDetails.isRecommended && selectedProtocol === "matter" && !isExported && (
+        {/* ── Smart Recommendation Banner (Apple Home: HAP or Matter) ── */}
+        {(hapRecDetails.isRecommended || backendRecommendation?.recommendedProtocol === "hap") && selectedProtocol === "matter" && !isExported && (
           <div
             style={{
               background: "linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.05))",
@@ -1190,8 +1210,12 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ fontSize: 20 }}>⭐</span>
               <div style={{ fontSize: 12, color: "#fef3c7", lineHeight: 1.4 }}>
-                <strong style={{ color: "#fcd34d" }}>Recomendación para Apple Home ({hapRecDetails.categoryName}):</strong>{" "}
-                {hapRecDetails.reason}{" "}
+                <strong style={{ color: "#fcd34d" }}>
+                  Recomendación para Apple Home ({hapRecDetails.categoryName || backendRecommendation?.hapProfileId || "HomeKit HAP"}):
+                </strong>{" "}
+                {backendRecommendation?.recommendedProtocol === "hap"
+                  ? backendRecommendation.reason
+                  : hapRecDetails.reason}{" "}
                 {hapRecDetails.appleAdvantage}
               </div>
             </div>
@@ -1199,8 +1223,11 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
               type="button"
               onClick={() => {
                 setSelectedProtocol("hap");
-                if (hapRecDetails.recommendedProfile) {
-                  setSelectedHapProfile(hapRecDetails.recommendedProfile);
+                const targetHapProfile =
+                  (hapRecDetails.isRecommended ? hapRecDetails.recommendedProfile : undefined) ||
+                  (backendRecommendation?.hapProfileId as HapProfile | undefined);
+                if (targetHapProfile) {
+                  setSelectedHapProfile(targetHapProfile);
                 }
               }}
               style={{
@@ -1218,6 +1245,21 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
             >
               Cambiar a HomeKit HAP →
             </button>
+          </div>
+        )}
+        {backendRecommendation?.recommendedProtocol === "matter" && selectedProtocol === "matter" && !hapRecDetails.isRecommended && (
+          <div
+            style={{
+              background: "rgba(16, 185, 129, 0.08)",
+              border: "1px solid rgba(16, 185, 129, 0.25)",
+              borderRadius: 10,
+              padding: "8px 12px",
+              marginBottom: 10,
+              fontSize: 12,
+              color: "#a7f3d0",
+            }}
+          >
+            <strong>Perfil recomendado (Matter):</strong> {backendRecommendation.reason}
           </div>
         )}
 
@@ -1241,10 +1283,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           >
             <span style={{ fontSize: 18 }}>🌐</span>
             <div>
-              <strong style={{ color: "#60a5fa" }}>Modo Coexistencia HAP + Matter Multi-Admin:</strong>{" "}
-              Accesorio activo en <strong>HomeKit HAP (Apple Home)</strong>. Puedes publicar y escanear este código QR de Matter en <strong>Google Home</strong>, <strong>Alexa</strong> o <strong>SmartThings</strong> para controlarlo en todas tus plataformas.
+              <strong style={{ color: "#60a5fa" }}>Exclusividad de Protocolo (HAP activo):</strong>{" "}
+              Este accesorio está exportado actualmente mediante <strong>HomeKit HAP (Apple Home)</strong>. Para evitar duplicados e interferencias, un accesorio se exporta exclusivamente por <strong>Matter</strong> o por <strong>HomeKit HAP</strong> (nunca ambos simultáneamente).
               <span style={{ display: "block", fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
-                💡 Importante: Como ya lo tienes en Apple Casa vía HAP, escanea este código Matter exclusivamente en Google Home, Alexa o SmartThings para evitar duplicados en tu iPhone.
+                💡 Si deseas compartirlo con varias plataformas (Apple Home, Google Home, Alexa, SmartThings) mediante Matter Multi-Admin, retira primero la exportación HAP tras confirmar tu respaldo.
               </span>
             </div>
           </div>
@@ -1390,7 +1432,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     }}
                   >
                     {isDeviceHapPublished
-                      ? "Activar Matter Multi-Admin (Google, Alexa, SmartThings)"
+                      ? "Matter bloqueado mientras HAP esté activo"
                       : "Activar Matter (Multi-plataforma)"}
                   </div>
                   <div
@@ -1401,11 +1443,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     }}
                   >
                     {isExported
-                      ? isDeviceHapPublished
-                        ? "✓ Matter activo para Google Home, Alexa o SmartThings"
-                        : "✓ Accesorio publicado en Matter"
+                      ? "✓ Accesorio publicado en Matter"
                       : isDeviceHapPublished
-                      ? "HAP está activo en Apple Casa. Activa aquí para compartir con Google/Alexa"
+                      ? "HAP activo en Apple Casa (exclusividad Matter/HAP)"
                       : "Apagado (activa el switch para publicar en Matter)"}
                   </div>
                 </div>
@@ -1416,7 +1456,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     onChange={() => {
                       void handleToggleCompositeExport();
                     }}
-                    disabled={isBusy}
+                    disabled={isBusy || (isDeviceHapPublished && !isExported)}
                   />
                   <span />
                 </label>
@@ -1937,6 +1977,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                       {activeEntity.profiles.map((p: any) => (
                         <option key={p.id} value={p.id}>
                           {p.label}
+                          {p.id === activeEntity.recommendation?.matterProfileId
+                            ? " ⭐ recomendado"
+                            : ""}
                           {p.appleHome === "supported"
                             ? ""
                             : p.appleHome === "experimental"

@@ -19,3 +19,11 @@ MatterController, MatterStorage and runner service modules. Retaining the endpoi
 and behavior algorithms preserves upstream conformance fixes and optional cluster
 support during migration. This is a compatibility component, not the complete
 MIAO native host, nor proof of full functional or production-storage parity.
+
+The additional `vendor/utils/dist/port.js` and declaration are taken from the
+same 3.11.6 package with the same attribution/import relocation policy.
+`port-transports.js` is MIAO code outside the imported closure. It explicitly
+checks the TCP IPv4 wildcard before accepting a combined TCP/UDP candidate,
+because an unspecified TCP listen may cover only IPv6 on some kernels.
+Candidate probes release their sockets before returning. The caller must still
+handle the final bind failure and preserve existing identities.

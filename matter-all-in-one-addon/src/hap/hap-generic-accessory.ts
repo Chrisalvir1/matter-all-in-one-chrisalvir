@@ -2982,6 +2982,7 @@ export class HapGenericAccessory {
         return Characteristic.SecuritySystemCurrentState.DISARMED;
       case "armed_home":
         return Characteristic.SecuritySystemCurrentState.STAY_ARM;
+      case "armed_vacation":
       case "armed_away":
         return Characteristic.SecuritySystemCurrentState.AWAY_ARM;
       case "armed_night":
@@ -2999,6 +3000,7 @@ export class HapGenericAccessory {
         return Characteristic.SecuritySystemTargetState.DISARM;
       case "armed_home":
         return Characteristic.SecuritySystemTargetState.STAY_ARM;
+      case "armed_vacation":
       case "armed_away":
         return Characteristic.SecuritySystemTargetState.AWAY_ARM;
       case "armed_night":
@@ -3079,7 +3081,7 @@ export class HapGenericAccessory {
     const target =
       status === "armed_night"
         ? Characteristic.SecuritySystemTargetState.NIGHT_ARM
-        : status === "armed_away"
+        : status === "armed_away" || status === "armed_vacation"
           ? Characteristic.SecuritySystemTargetState.AWAY_ARM
           : status === "armed_home"
             ? Characteristic.SecuritySystemTargetState.STAY_ARM

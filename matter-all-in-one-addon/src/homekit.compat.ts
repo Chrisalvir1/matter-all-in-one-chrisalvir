@@ -1,13 +1,8 @@
 /**
- * Matter 1.6 HomeKit compatibility map.
- *
- * Matter 1.6 (CSA, 17 Jun 2026) introduces: NFC commissioning, Joint Fabric,
- * Thermostat Suggestions and security sensor event history improvements.
- * These features are implemented by the Matter controller (Apple Home, Google, Amazon);
- * this bridge benefits automatically via matterbridge@3.9.3 which bundles the updated SDK.
- *
- * Device types marked `false` below are NOT enabled until transport/cluster
- * mappings have been implemented and interoperably tested with Matter 1.6 controllers.
+ * Historical export capability flags consumed by the device registry.
+ * These flags retain existing selections and do not certify a controller version.
+ * Matter and HAP representation, Apple Home support and physical validation
+ * require separate evidence. See auditorias/homekit-2026-12-05/MATRIX.md.
  */
 export const homekitSupported = {
   // Camera: Fully supported in Apple Home via HomeKit/HAP Camera Streaming (RTP/SRTP)
@@ -18,7 +13,7 @@ export const homekitSupported = {
   waterHeater: false,
   evse: false,
   solarPanel: false,
-  // Fully supported — Matter 1.4+ and Apple Home verified
+  // Existing profiles retained for compatibility with persisted selections
   onOffLight: true,
   dimmableLight: true,
   colorTemperatureLight: true,
@@ -50,3 +45,45 @@ export const homekitSupported = {
 } as const;
 
 export type HomeKitSupportedDeviceType = keyof typeof homekitSupported;
+
+export interface HomeKitCompatibilityEvidence {
+  representation: "matter" | "hap" | "profile-dependent";
+  appleCategoryDocumented: boolean;
+  controllerValidation: "requires-controller-validation";
+  identityPolicy: "preserve-existing-profile";
+  source: string;
+}
+
+/**
+ * Category evidence is deliberately separate from historical export flags.
+ * A controller document listing a category does not validate every optional
+ * cluster or the behavior of a particular Apple Home software version.
+ */
+export function getHomeKitCompatibilityEvidence(
+  type: HomeKitSupportedDeviceType,
+): HomeKitCompatibilityEvidence {
+  const documentedMatterCategories: ReadonlySet<HomeKitSupportedDeviceType> =
+    new Set([
+      "onOffLight",
+      "dimmableLight",
+      "colorTemperatureLight",
+      "extendedColorLight",
+      "onOffPlugInUnit",
+      "dimmablePlugInUnit",
+      "doorLock",
+      "thermostat",
+      "windowCovering",
+      "contactSensor",
+      "occupancySensor",
+      "temperatureSensor",
+      "humiditySensor",
+      "illuminanceSensor",
+    ]);
+  return {
+    representation: type === "camera" ? "hap" : "profile-dependent",
+    appleCategoryDocumented: documentedMatterCategories.has(type),
+    controllerValidation: "requires-controller-validation",
+    identityPolicy: "preserve-existing-profile",
+    source: "https://support.apple.com/en-us/102135",
+  };
+}

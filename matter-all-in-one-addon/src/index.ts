@@ -3,8 +3,8 @@
  */
 import fs from "fs";
 import { HAPStorage } from "@homebridge/hap-nodejs";
-import { PlatformMatterbridge } from "matterbridge";
-import { AnsiLogger } from "matterbridge/logger";
+import { PlatformMatterbridge } from "@miao/native-endpoints";
+import { AnsiLogger } from "node-ansi-logger";
 import {
   HomeAssistantPlatform,
   HomeAssistantPlatformConfig,

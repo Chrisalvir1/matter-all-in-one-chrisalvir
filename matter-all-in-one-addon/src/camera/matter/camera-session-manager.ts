@@ -42,6 +42,7 @@ export class CameraSessionManager {
   private nextSessionId = 1;
   private nextStreamId = 1;
   private sessions = new Map<number, MatterActiveSession>();
+  private cleanups = new Map<number, Promise<void>>();
   private maxConcurrentSessions = 2;
   private inactivityTimeoutMs = 30000; // 30 seconds
 
@@ -109,63 +110,89 @@ export class CameraSessionManager {
     }, this.inactivityTimeoutMs);
   }
 
-  public async cleanupSession(sessionId: number): Promise<void> {
+  public cleanupSession(sessionId: number): Promise<void> {
+    const pending = this.cleanups.get(sessionId);
+    if (pending) return pending;
     const session = this.sessions.get(sessionId);
-    if (!session) return;
+    if (!session) return Promise.resolve();
 
     session.state = "ended";
-    session.returnAudioCleanup?.();
-    session.returnAudioCleanup = undefined;
     this.sessions.delete(sessionId);
-
     if (session.inactivityTimer) {
       clearTimeout(session.inactivityTimer);
       session.inactivityTimer = undefined;
     }
+    const cleanup = this.releaseResources(session).finally(() => {
+      this.cleanups.delete(sessionId);
+    });
+    this.cleanups.set(sessionId, cleanup);
+    return cleanup;
+  }
 
-    // 1. Terminate FFmpeg process safely
-    if (session.ffmpegProcess) {
-      try {
-        session.ffmpegProcess.kill("SIGTERM");
-        const proc = session.ffmpegProcess;
-        setTimeout(() => {
-          try {
-            if (proc.exitCode === null && !proc.killed) {
-              proc.kill("SIGKILL");
+  private async releaseResources(session: MatterActiveSession): Promise<void> {
+    const tasks: Promise<unknown>[] = [];
+    try {
+      session.returnAudioCleanup?.();
+    } catch {}
+    session.returnAudioCleanup = undefined;
+
+    const proc = session.ffmpegProcess;
+    session.ffmpegProcess = undefined;
+    if (proc && proc.exitCode === null && proc.signalCode === null) {
+      tasks.push(
+        new Promise<void>((resolve) => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const finished = () => {
+            if (timer) clearTimeout(timer);
+            proc.removeListener("exit", finished);
+            proc.removeListener("error", finished);
+            resolve();
+          };
+          proc.once("exit", finished);
+          proc.once("error", finished);
+          timer = setTimeout(() => {
+            // killed means a signal was sent, not that the process exited.
+            if (proc.exitCode === null && proc.signalCode === null) {
+              try {
+                proc.kill("SIGKILL");
+              } catch {
+                finished();
+              }
             }
-          } catch {}
-        }, 300);
-      } catch {}
-      session.ffmpegProcess = undefined;
+          }, 300);
+          try {
+            proc.kill("SIGTERM");
+          } catch {
+            finished();
+          }
+        }),
+      );
     }
 
-    // 2. Close local UDP sockets
-    if (session.videoSocket) {
-      try {
-        session.videoSocket.close();
-      } catch {}
-      session.videoSocket = undefined;
+    for (const key of ["videoSocket", "audioSocket"] as const) {
+      const socket = session[key];
+      session[key] = undefined;
+      if (!socket) continue;
+      tasks.push(
+        new Promise<void>((resolve) => {
+          try {
+            socket.close(() => resolve());
+          } catch {
+            resolve();
+          }
+        }),
+      );
     }
-
-    if (session.audioSocket) {
-      try {
-        session.audioSocket.close();
-      } catch {}
-      session.audioSocket = undefined;
-    }
-
-    // 3. Close WebRTC PeerConnection
-    if (session.peerConnection) {
-      try {
-        await session.peerConnection.close();
-      } catch {}
-      session.peerConnection = undefined;
-    }
+    const peer = session.peerConnection;
+    session.peerConnection = undefined;
+    if (peer) tasks.push(Promise.resolve().then(() => peer.close()));
+    await Promise.allSettled(tasks);
   }
 
   public async cleanupAllSessions(): Promise<void> {
     const activeIds = Array.from(this.sessions.keys());
     await Promise.all(activeIds.map((id) => this.cleanupSession(id)));
+    await Promise.all(this.cleanups.values());
   }
 
   public endSession(sessionId: number): void {

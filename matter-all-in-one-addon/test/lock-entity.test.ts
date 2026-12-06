@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import "./mocks/matterbridge.mock.js";
 import { LockEntity } from "../src/entities/lock.entity.js";
 import { MatterDeviceTypes } from "../src/device-registry.js";
-import { DoorLock } from "matterbridge/matter/clusters";
+import { DoorLock } from "@matter/types/clusters";
 
 const platform = {
   matterbridge: { matterbridgeVersion: "3.10.7" },

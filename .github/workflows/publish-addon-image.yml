@@ -61,6 +61,7 @@ jobs:
         run: |
           test "$(docker image inspect matter-native:ci --format '{{.Architecture}}')" = '${{ matrix.arch }}'
           docker run --rm --network none --entrypoint node matter-native:ci scripts/verify-runtime.mjs
+          (docker run --rm --network none matter-native:ci; test $? -eq 78)
           docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg matter-native:ci -version
           docker run --rm --network none --entrypoint ffprobe matter-native:ci -version
 
@@ -159,13 +160,4 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --title "Matter All-in-One $GITHUB_REF_NAME" --notes-file "$NOTES"
           else
             gh release create "$GITHUB_REF_NAME" --title "Matter All-in-One $GITHUB_REF_NAME" --generate-notes
-          fi
-
-      - name: Dispatch npm publication for the verified release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          if ! npm view "matter-all-in-one-addon@${version}" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
-            gh workflow run publish.yml --ref "$GITHUB_REF_NAME"
           fi
