@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ManualPairingCodeCodec, QrPairingCodeCodec } from "@matter/types";
+import { formatMatterSoftwareVersionString } from "./firmware-metadata.mjs";
+
+const EXPECTED_MAIOC_SW_STR = formatMatterSoftwareVersionString();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const V2335_IMAGE = process.env.MAIOC_V2335_IMAGE || "maio-v2335-authentic:test";
@@ -401,7 +404,7 @@ try {
     "verify",
   ]);
   const c1V240 = JSON.parse(c1V240Out.trim().split("\n").pop());
-  assert.equal(c1V240.softwareVersionString, "Matter 1.6.1 MAIOC v2.4.0");
+  assert.equal(c1V240.softwareVersionString, EXPECTED_MAIOC_SW_STR);
   assert.ok(c1V240.softwareVersion >= 10_204_000);
   assert.equal(c1V240.uniqueId, c1First.uniqueId);
   assert.equal(c1V240.serialNumber, c1First.serialNumber);
@@ -434,7 +437,7 @@ try {
     "verify",
   ]);
   const c2V240 = JSON.parse(c2V240Out.trim().split("\n").pop());
-  assert.equal(c2V240.softwareVersionString, "Matter 1.6.1 MAIOC v2.4.0");
+  assert.equal(c2V240.softwareVersionString, EXPECTED_MAIOC_SW_STR);
 
   const callsAfterV240 = (await (await fetch(`${haSimBase}/__sim/calls`)).json()).calls;
   assert.ok(callsAfterV240.length >= callsBeforeV240 + 2, "HA simulator must receive both Multi-Admin commands from MAIOC v2.4.0");

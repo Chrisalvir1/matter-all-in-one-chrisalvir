@@ -20,6 +20,9 @@ jobs:
     if: github.ref == 'refs/heads/experiment/miao-native-host-runtime'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      digest: ${{ steps.image.outputs.digest }}
     steps:
       - name: Checkout exact CI-approved source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -76,6 +79,4 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Verify anonymous access to candidate image
-        run: |
-          version="$(sed -nE 's/^version:[[:space:]]*"?([^"[:space:]]+)"?$/\1/p' matter-all-in-one-addon/config.yaml)"
-          docker buildx imagetools inspect "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${version}-rc.$(printf '%s' '${{ github.sha }}' | cut -c1-7)"
+        run: docker buildx imagetools inspect "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${{ needs.publish-candidate.outputs.tag }}"
