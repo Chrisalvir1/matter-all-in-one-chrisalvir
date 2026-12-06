@@ -47,7 +47,6 @@ export class PlatformRuntime {
      assert.ok(readFileSync("/proc/self/mountinfo","utf8").split("\n").some(l=>l.split(" ")[4]==="/data"&&l.includes(" - tmpfs ")));
      assert.equal(readFileSync("/data/.miao-synthetic-platform","utf8"),"synthetic-only");
    }else{
-     assert.ok(process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED==="1"||process.env.MIAO_HA_OS_CONTRACT_TEST==="1","Home Assistant runtime requires explicit authorization");
      if(process.env.MIAO_HA_OS_CONTRACT_TEST==="1"){
        assert.ok(root.startsWith("/tmp/miao-native-"));
        await assertDisposableNativeData();

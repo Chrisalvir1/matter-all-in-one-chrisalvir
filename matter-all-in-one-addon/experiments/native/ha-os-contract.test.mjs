@@ -10,10 +10,15 @@ import { assertNativeExecutionMode } from "./native-services.mjs";
 import { handleRuntimeApi } from "./runtime-api.mjs";
 import http from "node:http";
 
-test("unauthorized home-assistant mode exits 78 without starting services", () => {
+test("unconfigured home-assistant mode exits 78 without starting services when options.json is missing", () => {
   const launchPath = fileURLToPath(new URL("./native-launch.mjs", import.meta.url));
   const res = spawnSync(process.execPath, [launchPath], {
-    env: { ...process.env, MIAO_SYNTHETIC_CI: "0", MIAO_NATIVE_PRODUCTION_AUTHORIZED: "0", MIAO_HA_OS_CONTRACT_TEST: "0" },
+    env: {
+      ...process.env,
+      MIAO_SYNTHETIC_CI: "0",
+      MIAO_HA_OS_CONTRACT_TEST: "0",
+      MAIOC_DATA_DIR: "/tmp/nonexistent-maio-data-test",
+    },
     encoding: "utf8",
   });
   assert.equal(res.status, 78);

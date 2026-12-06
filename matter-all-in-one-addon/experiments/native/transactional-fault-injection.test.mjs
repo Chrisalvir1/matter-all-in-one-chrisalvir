@@ -22,10 +22,10 @@ function makeEndpoint(id, name, serial) {
   return ep;
 }
 
-test("production guard exits 78 without synthetic marker", () => {
+test("unconfigured launch exits 78 without options.json or synthetic marker", () => {
   const res = spawnSync("node", ["native-launch.mjs"], {
     cwd: process.cwd(),
-    env: { PATH: process.env.PATH },
+    env: { PATH: process.env.PATH, MAIOC_DATA_DIR: "/tmp/nonexistent-maio-data-test" },
     encoding: "utf8",
   });
   assert.equal(res.status, 78);

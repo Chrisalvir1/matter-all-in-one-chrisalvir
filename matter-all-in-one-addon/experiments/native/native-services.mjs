@@ -11,17 +11,12 @@ export function assertNativeExecutionMode(mode) {
     ["laboratory", "home-assistant"].includes(mode),
     "Unknown Native execution mode",
   );
-  if (mode === "home-assistant") {
-    const authorized =
-      process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED === "1" ||
-      process.env.MIAO_HA_OS_CONTRACT_TEST === "1";
-    if (!authorized) {
-      const err = new Error(
-        "Home Assistant production runtime requires explicit owner authorization (deployment lock active)",
-      );
-      err.exitCode = 78;
-      throw err;
-    }
+  if (mode === "laboratory") {
+    assert.equal(
+      process.env.MIAO_SYNTHETIC_CI,
+      "1",
+      "Laboratory mode requires MIAO_SYNTHETIC_CI=1",
+    );
   }
 }
 

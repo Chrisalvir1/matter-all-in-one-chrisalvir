@@ -75,15 +75,13 @@ test("resolveBindableNetworkOptions drops unbindable IPv4 while preserving IPv4 
   assert.equal(opts.ipv6LinkLocalAvailable, false);
 });
 
-test("home-assistant production mode remains locked (exit 78) without explicit authorization", () => {
-  const prevAuth = process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED;
-  const prevTest = process.env.MIAO_HA_OS_CONTRACT_TEST;
-  delete process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED;
-  delete process.env.MIAO_HA_OS_CONTRACT_TEST;
+test("home-assistant mode is permitted while laboratory mode requires synthetic marker", () => {
+  const prevCi = process.env.MIAO_SYNTHETIC_CI;
+  delete process.env.MIAO_SYNTHETIC_CI;
   try {
-    assert.throws(() => assertNativeExecutionMode("home-assistant"), (err) => err.exitCode === 78);
+    assert.doesNotThrow(() => assertNativeExecutionMode("home-assistant"));
+    assert.throws(() => assertNativeExecutionMode("laboratory"));
   } finally {
-    if (prevAuth !== undefined) process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED = prevAuth;
-    if (prevTest !== undefined) process.env.MIAO_HA_OS_CONTRACT_TEST = prevTest;
+    if (prevCi !== undefined) process.env.MIAO_SYNTHETIC_CI = prevCi;
   }
 });

@@ -1,4 +1,4 @@
-import { readFile, realpath } from "node:fs/promises";
+import { access, mkdir, readFile, realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
@@ -38,40 +38,60 @@ export async function startNativeLab(
 
 async function main() {
   const isLab = process.env.MIAO_SYNTHETIC_CI === "1";
-  const isHaAuthorized =
-    process.env.MIAO_NATIVE_PRODUCTION_AUTHORIZED === "1" ||
-    process.env.MIAO_HA_OS_CONTRACT_TEST === "1";
-  if (
-    (!isLab && !isHaAuthorized) ||
-    (process.argv.length !== 2 && process.argv.length !== 3)
-  ) {
+  const isContractTest = process.env.MIAO_HA_OS_CONTRACT_TEST === "1";
+  if (process.argv.length !== 2 && process.argv.length !== 3) {
     console.error(
-      "MIAO Native: production deployment lock active (exit 78) or missing laboratory configuration.",
+      "MAIOC Native: invalid launch arguments (exit 78).",
     );
     process.exitCode = 78;
     return;
   }
 
   const mode = isLab ? "laboratory" : "home-assistant";
-  if (isLab || process.env.MIAO_HA_OS_CONTRACT_TEST === "1") {
+  if (isLab || isContractTest) {
     const { assertDisposableNativeData } = await import("./native-services.mjs");
     await assertDisposableNativeData();
   }
   let config;
   if (process.argv.length === 3) {
+    if (!isLab) {
+      console.error(
+        "MAIOC Native: explicit launch config path is only permitted in laboratory mode (exit 78).",
+      );
+      process.exitCode = 78;
+      return;
+    }
     const configPath = await realpath(process.argv[2]);
     assert.ok(configPath.startsWith("/tmp/miao-native-"));
     config = JSON.parse(await readFile(configPath, "utf8"));
   } else {
-    const root = await realpath(
-      process.env.MATTER_STORAGE_PATH ||
-        (mode === "home-assistant" ? "/data/.matterbridge/matterstorage" : ""),
-    );
-    if (mode === "laboratory" || process.env.MIAO_HA_OS_CONTRACT_TEST === "1") {
-      assert.ok(root.startsWith("/tmp/miao-native-"));
-    }
     const dataDir = process.env.MAIOC_DATA_DIR || "/data";
     const optionsPath = `${dataDir}/options.json`;
+    if (mode === "home-assistant" && !isContractTest) {
+      try {
+        await access(optionsPath);
+      } catch {
+        console.error(
+          `MAIOC Native: missing Home Assistant configuration ${optionsPath} (exit 78).`,
+        );
+        process.exitCode = 78;
+        return;
+      }
+    }
+    const storagePath =
+      process.env.MATTER_STORAGE_PATH ||
+      (mode === "home-assistant" ? `${dataDir}/.matterbridge/matterstorage` : "");
+    if (mode === "home-assistant" && !isContractTest && storagePath) {
+      await mkdir(storagePath, { recursive: true });
+    }
+    const root = await realpath(storagePath);
+    if (mode === "laboratory" || isContractTest) {
+      assert.ok(root.startsWith("/tmp/miao-native-"));
+    }
+    if (mode === "home-assistant") {
+      process.env.MATTER_STORAGE_PATH = root;
+      process.env.MATTER_PATH_ROOT = root;
+    }
     const options = JSON.parse(await readFile(optionsPath, "utf8"));
     let plans = [];
     let needsPreflight = false;
