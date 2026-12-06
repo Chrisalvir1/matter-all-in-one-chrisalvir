@@ -191,7 +191,7 @@ test("real v2.3.35 -> MAIOC v2.4.0 migration, Multi-Admin reconnection, dynamic 
     // 5. Boot MAIOC v2.4.0 node from migrated plan & verify firmware + Multi-Admin reconnection
     const v240Version = getMaiocVersion();
     const v240SwStr = formatMatterSoftwareVersionString(v240Version);
-    assert.equal(v240SwStr, "Matter 1.6.1 MAIOC v2.4.0");
+    assert.equal(v240SwStr, `Matter 1.6.1 MAIOC v${v240Version}`);
     const v240SwNum = computeMonotonicMatterSoftwareVersion(v240Version, 3_011_006);
     assert.ok(v240SwNum > 3_011_006);
 
@@ -264,7 +264,7 @@ test("real v2.3.35 -> MAIOC v2.4.0 migration, Multi-Admin reconnection, dynamic 
     await until(() => v240Ep.state.onOff.onOff === false, "bidirectional OnOff false from ctrl2");
 
     assert.equal(v240Node.state.basicInformation.softwareVersion, v240SwNum);
-    assert.equal(v240Node.state.basicInformation.softwareVersionString, "Matter 1.6.1 MAIOC v2.4.0");
+    assert.equal(v240Node.state.basicInformation.softwareVersionString, v240SwStr);
 
     // Verify HAP & HKSV files untouched
     assert.equal(
@@ -280,12 +280,12 @@ test("real v2.3.35 -> MAIOC v2.4.0 migration, Multi-Admin reconnection, dynamic 
     await ctrl2After.close();
     await v240Node.close();
 
-    // 6. Simulate future version upgrade (v2.4.1) and verify dynamic update without identity change
-    process.env.MAIOC_VERSION_OVERRIDE = "2.4.1";
+    // 6. Simulate future version upgrade (v2.4.2) and verify dynamic update without identity change
+    process.env.MAIOC_VERSION_OVERRIDE = "2.4.2";
     const v241Version = getMaiocVersion();
     const v241SwStr = formatMatterSoftwareVersionString(v241Version);
     const v241SwNum = computeMonotonicMatterSoftwareVersion(v241Version, v240SwNum);
-    assert.equal(v241SwStr, "Matter 1.6.1 MAIOC v2.4.1");
+    assert.equal(v241SwStr, "Matter 1.6.1 MAIOC v2.4.2");
     assert.ok(v241SwNum > v240SwNum);
 
     const v241Node = await ServerNode.create({

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import "./mocks/matterbridge.mock.js";
 import { ColorControl, LevelControl } from "@matter/types/clusters";
@@ -262,7 +263,12 @@ describe("BaseEntity fan devices (On/Off vs MultiSpeed)", () => {
 
     entity.adoptEndpoint(endpoint);
 
-    expect(endpoint.softwareVersionString).toBe("Matter 1.6.1 MAIOC v2.4.0");
+    const pkgVersion = JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    ).version;
+    expect(endpoint.softwareVersionString).toBe(
+      `Matter 1.6.1 MAIOC v${pkgVersion}`,
+    );
     expect(endpoint.softwareVersion).toBeGreaterThanOrEqual(10_204_000);
 
     // Verify toggle handler is available and functions
