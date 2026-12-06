@@ -70,31 +70,33 @@ async function main() {
     if (mode === "laboratory" || process.env.MIAO_HA_OS_CONTRACT_TEST === "1") {
       assert.ok(root.startsWith("/tmp/miao-native-"));
     }
-    const options = JSON.parse(await readFile("/data/options.json", "utf8"));
+    const dataDir = process.env.MAIOC_DATA_DIR || "/data";
+    const optionsPath = `${dataDir}/options.json`;
+    const options = JSON.parse(await readFile(optionsPath, "utf8"));
     let plans = [];
+    let needsPreflight = false;
     try {
       plans =
         JSON.parse(await readFile(`${root}/native-topology.json`, "utf8"))
           .plans ?? [];
     } catch {
       try {
-        plans = JSON.parse(await readFile("/data/native-plans.json", "utf8"));
+        plans = JSON.parse(await readFile(`${dataDir}/native-plans.json`, "utf8"));
       } catch {
-        if (mode === "home-assistant" && process.env.MIAO_HA_OS_CONTRACT_TEST !== "1") {
-          const { prepareStorageMigrationPreflight } = await import("./storage-migration-preflight.mjs");
-          const preflight = await prepareStorageMigrationPreflight({ dataDir: "/data", storageRoot: root });
-          plans = preflight.plans ?? [];
-        } else {
-          plans = [];
-        }
+        plans = [];
+        needsPreflight =
+          mode === "home-assistant" &&
+          process.env.MIAO_HA_OS_CONTRACT_TEST !== "1";
       }
     }
     config = {
       root,
+      dataDir,
       mode,
-      optionsPath: "/data/options.json",
+      optionsPath,
       diagnosticToken: options.diagnostics_token,
       plans,
+      needsPreflight,
     };
   }
   const { assertNativeExecutionMode } = await import("./native-services.mjs");
@@ -108,7 +110,19 @@ async function main() {
       mode: config.mode || mode,
     });
     config.platformConfig = services.platformConfig;
-    config.prepareStorage = services.prepareStorage;
+    config.prepareStorage = async () => {
+      await services.prepareStorage?.();
+      if (config.needsPreflight) {
+        const { prepareStorageMigrationPreflight } = await import(
+          "./storage-migration-preflight.mjs"
+        );
+        await prepareStorageMigrationPreflight({
+          dataDir: config.dataDir || "/data",
+          storageRoot: config.root,
+          writeManifest: true,
+        });
+      }
+    };
   }
   let shutdown;
   const stopping = new Promise((resolve) => {

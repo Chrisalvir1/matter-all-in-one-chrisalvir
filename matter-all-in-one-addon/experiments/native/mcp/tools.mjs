@@ -27,12 +27,12 @@ export function createDiagnosticServer(read, allowedTools = toolNames){
   for(const name of allowedTools){
     const isRepair=name==="miao_apply_repair";
     server.registerTool(name,{
-      description:descriptions[name]??"MIAO tool",
+      description:descriptions[name]??"MAIOC tool",
       ...(inputSchemas[name]?{inputSchema:inputSchemas[name]}:{}),
       annotations:{readOnlyHint:!isRepair,destructiveHint:false,idempotentHint:!isRepair,openWorldHint:false},
     },async(args)=>{
       try{return {content:[{type:"text",text:JSON.stringify(await read(name,args))}]};}
-      catch(error){return {isError:true,content:[{type:"text",text:String(error?.message||"MIAO diagnostic API unavailable or not authorized.")}]};}
+      catch(error){return {isError:true,content:[{type:"text",text:String(error?.message||"MAIOC diagnostic API unavailable or not authorized.")}]};}
     });
   }
   return server;

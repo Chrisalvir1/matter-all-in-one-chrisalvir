@@ -1,4 +1,4 @@
-# MIAO Native — Candidato Congelado y Validación Física Controlada
+# MAIOC v2.4.0 — Candidato Congelado y Validación Física Controlada
 
 > **Estado:** Candidato de laboratorio congelado en `experiment/miao-native-host-runtime` (PR #45 en borrador).  
 > **Bloqueo de producción activo:** El guard `exit 78` en `native-entry-guard.mjs` y `native-launch.mjs` permanece activo. **No** desplegar, fusionar, publicar imágenes ni modificar el Home Assistant real sin autorización explícita del propietario.
@@ -9,9 +9,9 @@
 
 - **Rama / PR:** `experiment/miao-native-host-runtime` (PR #45 en borrador)
 - **Candidato RC previo auditado (`068d553`):** `48/48` jobs CI aprobados entre push (`47593252395` `22/22`, `47593252440` `2/2`) y PR (`47593255950` `2/2`, `47593255938` `22/22`), `667/667` pruebas Vitest (`79/79` archivos) y `22/22` pruebas nativas.
-- **Digests `v2.4.0` verificados (etapa A):**
-  - `linux/arm64`: `sha256:c8b3deddba4456cb8073c05f8d22fe5098a44f255f71528618816615904c813c` (`592,744,483` bytes)
-  - `linux/amd64`: `sha256:7b925266a16b54dd9adfa732ed048729bf905e4c1bbee634c2b0f5c28087a746` (`154,374,715` bytes comprimidos)
+- **Digests `v2.4.0` verificados (MAIOC v2.4.0 — Etapa A final):**
+  - `linux/arm64`: `sha256:ef05a891283d22132cb77b7115c8eafe7858ba76a14e12b52bd89896c2a5eadf` (`592,768,288` bytes)
+  - `linux/amd64`: `sha256:28897cabc5a6852e7ae3c2411fe835e615ecb80dc30b99d2f9f8995ea5709eb3` (`154,378,012` bytes comprimidos)
 - **Digests de referencia previos (`068d553`):**
   - `linux/arm64`: `sha256:975529b6aaeff09bbe2db47449579bdc244072b945e8a0a57dc9e4594e4640fe` (`592,734,625` bytes)
   - `linux/amd64`: `sha256:72099591230ce74d11db0afd36aada5a3fe56d94c1adccd980465ac71db59284` (`154,373,566` bytes comprimidos)
@@ -26,14 +26,13 @@
 Antes de cualquier prueba física sobre un entorno real:
 
 1. **Detener el add-on actual** en Home Assistant Supervisor (nunca ejecutar dos motores sobre el mismo `/data`).
-2. **Crear respaldo íntegro de `/data` con verificación SHA-256:**
-   - Snapshot completo del add-on en Home Assistant **y** copia local en frío:
+2. **Crear respaldo real compatible con Home Assistant OS (sin asumir `/data` de Terminal & SSH):**
+   - Obtener `slug` real e imagen previa desde Supervisor:
      ```sh
-     tar -czf miao-data-backup-$(date +%Y%m%d-%H%M%S).tar.gz /data
-     sha256sum miao-data-backup-*.tar.gz > miao-data-backup.sha256
+     ha addons --raw-json | jq -r '.data.addons[] | select(.slug | endswith("matter_all_in_one_bridge")) | {slug, version, image}'
      ```
-   - Registrar también el digest `sha256` de la imagen estable actual (`main`) antes de cambiar de versión.
-   - Verificar que el respaldo contiene:
+   - Crear respaldo oficial del add-on mediante Supervisor (`ha backups new --name "maio-pre-v2.4.0" --addons <slug_real>`) y descargarlo fuera de la Raspberry Pi 5 con verificación `sha256sum` (o si se accede al host HA OS, respaldar `/mnt/data/supervisor/addons/data/<slug_real>/`).
+   - Verificar sobre copia desechable (`/tmp/maio-audit-copy`) que el respaldo contiene:
      - `/data/.matterbridge/matterstorage/` (fabrics, certificados, Node IDs, Endpoint IDs)
      - `/data/node-identities.json`
      - `/data/exported-devices.json`, `/data/device-overrides.json`, `/data/hap-accessories.json`

@@ -60,7 +60,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </span>
           )}
           <span className="version-pill" title="Motor autónomo Matter.js">
-            MIAO Native
+            MAIOC Native Engine
           </span>
           {status?.version && (
             <span

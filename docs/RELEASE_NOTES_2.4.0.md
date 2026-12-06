@@ -1,6 +1,6 @@
-# MIAO v2.4.0 — Native Engine (Notas de Versión — Preparadas, Sin Publicar)
+# MAIOC v2.4.0 — Native Engine (Notas de Versión — Preparadas, Sin Publicar)
 
-> **Estado:** Candidato RC en `experiment/miao-native-host-runtime` (PR #45 en borrador). El guard de producción (`exit 78`) permanece activo hasta completar la validación física autorizada por el propietario.
+> **Estado:** Candidato RC de **Matter All In One Chrisalvir (MAIOC)** en `experiment/miao-native-host-runtime` (PR #45 en borrador). El guard de producción (`exit 78`) permanece activo hasta completar la validación física autorizada por el propietario.
 
 ## Novedades principales
 

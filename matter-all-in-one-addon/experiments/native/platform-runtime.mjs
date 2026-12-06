@@ -12,6 +12,7 @@ import {canBindIpv4, canBindIpv6LinkLocal, resolveBindableNetworkOptions} from "
 import {assertDisposableNativeData} from "./native-services.mjs";
 import {acquireNativeLease} from "./native-lease.mjs";
 import {handleRuntimeApi} from "./runtime-api.mjs";
+import {computeMonotonicMatterSoftwareVersion,formatMatterSoftwareVersionString,getMaiocVersion} from "./firmware-metadata.mjs";
 async function ensureNodeNetworkBindable(node){
   const net=node?.state?.network;
   if(!net)return;
@@ -222,9 +223,12 @@ export class PlatformRuntime {
    await this.#persist();
    await this.#checkpoint("registration-reserved");
    const netOpts=await resolveBindableNetworkOptions();
+   const maiocVersion=getMaiocVersion();
+   const softwareVersionString=formatMatterSoftwareVersionString(maiocVersion);
+   const initialSoftwareVersion=computeMonotonicMatterSoftwareVersion(maiocVersion);
    const node=await ServerNode.create({id:p.storeId,network:{ipv4:netOpts.ipv4,...(netOpts.listeningAddressIpv6?{listeningAddressIpv6:netOpts.listeningAddressIpv6}:{}),...(netOpts.listeningAddressIpv4?{listeningAddressIpv4:netOpts.listeningAddressIpv4}:{}),port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
      productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
-     basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId}});
+     basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId,softwareVersion:initialSoftwareVersion,softwareVersionString}});
    createdNode=node;
    await this.#checkpoint("registration-node-created");
    this.#nodes.set(ep.id,{node,endpoint:ep});
@@ -236,6 +240,10 @@ export class PlatformRuntime {
       p.previous=actual;
     }else assert.deepEqual(actual,p.previous,"Stored identity mismatch; no start");
   }
+   const targetSoftwareVersion=computeMonotonicMatterSoftwareVersion(maiocVersion,node.state?.basicInformation?.softwareVersion);
+   if(node.state?.basicInformation?.softwareVersion!==targetSoftwareVersion||node.state?.basicInformation?.softwareVersionString!==softwareVersionString){
+     await node.set({basicInformation:{softwareVersion:targetSoftwareVersion,softwareVersionString}});
+   }
    verifiedIdentity=true;
    await this.#checkpoint("registration-identity-verified");
    ep.serverNode=node;

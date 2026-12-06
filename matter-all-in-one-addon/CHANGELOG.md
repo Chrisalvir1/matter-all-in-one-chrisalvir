@@ -1,4 +1,4 @@
-## [2.4.0] - 2026-12-05 — MIAO v2.4.0 — Native Engine (Preparado)
+## [2.4.0] - 2026-12-05 — MAIOC v2.4.0 — Native Engine (Preparado)
 
 - **Nuevo motor autónomo basado directamente en Matter.js (`0.18.1`):** elimina la dependencia del motor Matterbridge externo, conservando la arquitectura autónoma con Home Assistant como única fuente de inventario y control.
 - **Mejoras aplicables Matterbridge 3.11.6 y conformidad CHIP interna:** `ExecuteIfOff` en `LevelControl` y `ColorControl`, `OnOff.onWithTimedOff`/`offWithEffect`, `Thermostat` y `ClosureEntity`, junto con validación de `Descriptor.deviceTypeList` y clusters obligatorios (la validación interna no sustituye la certificación oficial de CSA).

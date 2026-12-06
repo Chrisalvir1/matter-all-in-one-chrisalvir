@@ -4273,6 +4273,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
               nodeLabel: endpoint.deviceName,
               productLabel:
                 (endpoint as any).productLabel ?? endpoint.deviceName,
+              ...(typeof endpoint.softwareVersion === "number"
+                ? { softwareVersion: endpoint.softwareVersion }
+                : {}),
+              ...(typeof endpoint.softwareVersionString === "string" &&
+              endpoint.softwareVersionString
+                ? { softwareVersionString: endpoint.softwareVersionString }
+                : {}),
             });
           } catch (e) {
             this.log.debug(

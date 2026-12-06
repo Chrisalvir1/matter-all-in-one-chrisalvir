@@ -256,3 +256,23 @@ PayPal oficial en ajustes y README. QR local generado con el qrcode de desarroll
      - `linux/arm64` (`miao-native:v2.4.0-rc-arm64`): `sha256:c8b3deddba4456cb8073c05f8d22fe5098a44f255f71528618816615904c813c` (`592,744,483` bytes).
      - `linux/amd64` (`miao-native:v2.4.0-rc-amd64`): `sha256:7b925266a16b54dd9adfa732ed048729bf905e4c1bbee634c2b0f5c28087a746` (`154,374,715` bytes comprimidos).
    - PR #45 sigue en borrador con bloqueo `exit 78` activo; sin merge, tag, release ni cambios en producción.
+
+## Verificación Final MAIOC v2.4.0 antes de Etapa B (2026-12-06)
+
+1. **Marca oficial `Matter All In One Chrisalvir` (`MAIOC`):**
+   - Actualizada la UI (`TopBar.tsx`, `DevelopmentSupport.tsx`, `index.html`), `config.yaml` (`name`, conservando `slug: "matter_all_in_one_bridge"`), logs/descripciones MCP, `README.md`, `CHANGELOG.md`, `RELEASE_NOTES_2.4.0.md`, `MIGRATION_ROLLBACK.md` y `CONTROLLED_PHYSICAL_VALIDATION.md`, conservando PayPal (`AUYWXZAGZ9GY8`), QR, `MIAO_*` env vars, herramientas `miao_*`, rutas `/data/*` e identidades Matter/HAP.
+2. **Firmware dinámico Matter y HAP (`src/utils/app-metadata.ts`, `experiments/native/firmware-metadata.mjs`):**
+   - Matter `BasicInformation` y `BridgedDeviceBasicInformation`: lee dinámicamente la versión instalada de MAIOC (`2.4.0`) y la versión de especificación Matter (`1.6.1`, distinta de `@matter/main`), publicando **`Matter 1.6.1 MAIOC v2.4.0`** con `SoftwareVersion` monotónico (`>= 10_204_000 > 3_011_006` histórico de Matterbridge 3.11.6), aplicado en `applyMatterFirmware()`, `src/platform.ts` y `platform-runtime.mjs`.
+   - HAP `AccessoryInformation`: `FirmwareRevision = "2.4.0"` y `SoftwareRevision = "MAIOC 2.4.0 · HAP-NodeJS ..."` (<= 64 caracteres, sin cadena Matter).
+3. **Corrección del contrato de migración y lease exclusivo (`storage-migration-preflight.mjs`, `native-launch.mjs`):**
+   - Recuperación real de `number` desde `root.parts.<endpointId>.__number__` (sin inventar valores, fallo cerrado si falta), decodificación de BigInt de Matter.js (`{"__object__":"BigInt",...}`) y lectura prioritaria de `fabrics.fabrics` para coincidencia estricta `assert.deepEqual` con `nodeIdentity(node, ep)`.
+   - `native-launch.mjs` ejecuta `prepareStorageMigrationPreflight` dentro del callback `prepareStorage` de `PlatformRuntime.create`, bajo el mismo bloqueo exclusivo `acquireNativeLease` antes de leer/escribir `native-topology.json`.
+4. **Prueba real `v2.3.35 → MAIOC v2.4.0` y respaldo HA OS (`v2335-migration-e2e.test.mjs`):**
+   - Validada migración sin `native-plans.json`, reconexión Multi-Admin sin re-emparejar, comandos bidireccionales, lectura de `Matter 1.6.1 MAIOC v2.4.0`, actualización simulada `v2.4.1` (`10204001`), preservación HAP/HKSV, fallo cerrado ante almacén incompatible y rollback a snapshot en frío sin factory reset.
+   - Corregido procedimiento de respaldo HA OS mediante Supervisor (`ha addons` / `ha backups new` / `/mnt/data/supervisor/addons/data/<slug_real>/`), sin asumir `/data` de Terminal & SSH.
+5. **Validación final host y Docker ARM64/AMD64:**
+   - Host: `npm run format && npm run typecheck && npm run build && npx vitest run` (**79/79 archivos, 667/667 pruebas**) + `node --test` nativos (**30/30** + **3/3** `mcp/`).
+   - Contenedor `linux/arm64`: **5/5** (`storage-migration-preflight.test.mjs` + `v2335-migration-e2e.test.mjs`) + `exit 78`.
+   - Digests finales MAIOC `v2.4.0` (Etapa A):
+     - `linux/arm64`: `sha256:ef05a891283d22132cb77b7115c8eafe7858ba76a14e12b52bd89896c2a5eadf` (`592,768,288` bytes)
+     - `linux/amd64`: `sha256:28897cabc5a6852e7ae3c2411fe835e615ecb80dc30b99d2f9f8995ea5709eb3` (`154,378,012` bytes comprimidos)

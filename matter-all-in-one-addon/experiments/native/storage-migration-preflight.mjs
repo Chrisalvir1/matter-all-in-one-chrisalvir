@@ -1,13 +1,14 @@
 /**
- * Non-destructive, transactional preflight migration from MIAO v2.3.x
+ * Non-destructive, transactional preflight migration from MAIOC v2.3.x
  * (/data/node-identities.json + /data/exported-devices.json + /data/.matterbridge/matterstorage)
- * to MIAO v2.4.0 native-topology.json.
+ * to MAIOC v2.4.0 native-topology.json.
  *
+ * - Must execute under PlatformRuntime's exclusive storage lease.
  * - Never deletes, renames, or overwrites historical Matter/HAP storage.
- * - Fails closed if any pinned store is missing, symlinked, or has conflicting uniqueId/serial.
+ * - Fails closed if any pinned store, endpoint number, or uniqueId/serial is missing, symlinked, or conflicting.
  * - Repeatable/idempotent: if native-topology.json already exists, returns it untouched.
  */
-import { lstat, open, readFile, realpath, rename } from "node:fs/promises";
+import { lstat, open, readdir, readFile, realpath, rename } from "node:fs/promises";
 import { join } from "node:path";
 
 async function readJsonOptional(filePath) {
@@ -35,14 +36,29 @@ function normalizeEndpointId(exportId) {
   return exportId.replace(/[^a-zA-Z0-9_-]/g, "_");
 }
 
+function decodeMatterId(val) {
+  if (typeof val === "string" && val.startsWith('{"__object__":"BigInt"')) {
+    try {
+      const parsed = JSON.parse(val);
+      if (parsed && typeof parsed.__value__ === "string") return parsed.__value__;
+    } catch {
+      // fall through
+    }
+  }
+  if (val && typeof val === "object" && val.__object__ === "BigInt" && typeof val.__value__ === "string") {
+    return val.__value__;
+  }
+  return String(val ?? "");
+}
+
 function extractFabrics(raw) {
   if (!raw || typeof raw !== "object") return [];
   return Object.values(raw)
     .filter((f) => f && f.fabricId !== undefined)
     .map((f) => ({
-      fabricId: String(f.fabricId),
-      nodeId: String(f.nodeId ?? ""),
-      rootNodeId: String(f.rootNodeId ?? ""),
+      fabricId: decodeMatterId(f.fabricId),
+      nodeId: decodeMatterId(f.nodeId),
+      rootNodeId: decodeMatterId(f.rootNodeId),
     }))
     .sort((a, b) => a.fabricId.localeCompare(b.fabricId));
 }
@@ -134,8 +150,9 @@ export async function prepareStorageMigrationPreflight({
     seenSerials.add(serialNumber);
 
     const rawFabrics = await readStorageValue(folder, [
-      "root.operationalCredentials.fabrics",
+      "fabrics.fabrics",
       "root.commissioning.fabrics",
+      "root.operationalCredentials.fabrics",
     ]);
     const fabrics = extractFabrics(rawFabrics);
 
@@ -158,6 +175,28 @@ export async function prepareStorageMigrationPreflight({
     nextDiscriminator = (discriminator + 1) % 4096;
 
     const endpointId = normalizeEndpointId(exportId);
+    const storedNumber = await readStorageValue(folder, [
+      `root.parts.${endpointId}.__number__`,
+      `root.parts.aggregator.parts.${endpointId}.__number__`,
+    ]);
+    let endpointNumber = Number.isInteger(storedNumber) && storedNumber >= 1 ? storedNumber : undefined;
+    if (endpointNumber === undefined) {
+      const files = await readdir(folder).catch(() => []);
+      const partMatches = files
+        .map((f) => /^root\.parts\.(?:aggregator\.parts\.)?([^.]+)\.__number__$/.exec(f))
+        .filter(Boolean);
+      const exact = partMatches.find((m) => m[1] === endpointId);
+      const targetFile = exact ? exact[0] : partMatches.length === 1 ? partMatches[0][0] : undefined;
+      if (targetFile) {
+        const fallbackNum = await readJsonOptional(join(folder, targetFile));
+        if (Number.isInteger(fallbackNum) && fallbackNum >= 1) {
+          endpointNumber = fallbackNum;
+        }
+      }
+    }
+    if (endpointNumber === undefined) {
+      throw new Error(`Missing historical Matter endpoint number for ${exportId} (${storeId})`);
+    }
     const active = exportedSet.has(exportId);
 
     plans.push({
@@ -171,6 +210,7 @@ export async function prepareStorageMigrationPreflight({
       previous: {
         storeId,
         endpointId,
+        number: endpointNumber,
         uniqueId,
         serialNumber,
         nodeLabel,

@@ -9,11 +9,11 @@ const donationUrl =
 export function DevelopmentSupport() {
   return (
     <details style={{ marginTop: 20 }}>
-      <summary>Apoya el desarrollo de MIAO</summary>
+      <summary>Apoya el desarrollo de MAIOC</summary>
       <p>
-        MIAO es gratuito y de código abierto. Tu contribución voluntaria ayuda a
-        mantener el proyecto, desarrollar nuevas funcionalidades y mejorar su
-        estabilidad.
+        MAIOC (Matter All In One Chrisalvir) es gratuito y de código abierto. Tu
+        contribución voluntaria ayuda a mantener el proyecto, desarrollar nuevas
+        funcionalidades y mejorar su estabilidad.
       </p>
       <p>
         <a href={donationUrl} target="_blank" rel="noreferrer">
@@ -22,7 +22,7 @@ export function DevelopmentSupport() {
       </p>
       <img
         src={paypalQr}
-        alt="Código QR para donar a MIAO mediante PayPal"
+        alt="Código QR para donar a MAIOC mediante PayPal"
         width={180}
         height={180}
       />
@@ -41,7 +41,7 @@ export function DevelopmentSupport() {
       </p>
       <p>
         Todas las funcionalidades son gratuitas. Gracias a quienes colaboran con
-        MIAO.
+        MAIOC.
       </p>
     </details>
   );

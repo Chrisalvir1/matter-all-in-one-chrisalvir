@@ -1,7 +1,12 @@
 import type { MatterbridgeEndpoint } from "@miao/native-endpoints";
+import {
+  MATTER_PROTOCOL_VERSION,
+  computeMonotonicMatterSoftwareVersion,
+  formatMatterSoftwareVersionString,
+  getMaiocVersion,
+} from "./app-metadata.js";
 
-/** Matter protocol version implemented by this build of the add-on. */
-export const MATTER_PROTOCOL_VERSION = "1.6.1";
+export { MATTER_PROTOCOL_VERSION };
 
 export function getMatterbridgeVersion(platform: any): string {
   const version = platform?.matterbridge?.matterbridgeVersion;
@@ -10,19 +15,21 @@ export function getMatterbridgeVersion(platform: any): string {
     : "unknown";
 }
 
-/** Keep every Matter endpoint's Basic Information firmware metadata aligned. */
+/** Keep every Matter endpoint's Basic Information firmware metadata aligned to MAIOC. */
 export function applyMatterFirmware(
   endpoint: MatterbridgeEndpoint,
-  platform: any,
+  _platform?: any,
 ): void {
-  const matterbridgeVersion = getMatterbridgeVersion(platform);
-  const [major = 0, minor = 0, patch = 0] = matterbridgeVersion
-    .split(/[-+.]/)
-    .map((part) => Number.parseInt(part, 10) || 0);
+  const maiocVersion = getMaiocVersion();
+  const existing =
+    typeof endpoint.softwareVersion === "number"
+      ? endpoint.softwareVersion
+      : undefined;
 
-  endpoint.softwareVersion = Math.min(
-    0xffffffff,
-    major * 1_000_000 + minor * 1_000 + patch,
+  endpoint.softwareVersion = computeMonotonicMatterSoftwareVersion(
+    maiocVersion,
+    existing,
   );
-  endpoint.softwareVersionString = `Matter ${MATTER_PROTOCOL_VERSION} · Matterbridge ${matterbridgeVersion}`;
+  endpoint.softwareVersionString =
+    formatMatterSoftwareVersionString(maiocVersion);
 }
