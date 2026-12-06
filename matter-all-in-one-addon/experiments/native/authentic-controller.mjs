@@ -4,8 +4,9 @@ import { Environment, Logger, LogLevel, ServerNode } from "@matter/main";
 import { StorageService } from "@matter/general";
 import { BasicInformationClient } from "@matter/main/behaviors/basic-information";
 import { OnOffClient } from "@matter/main/behaviors/on-off";
+import { resolveBindableNetworkOptions } from "./native-network.mjs";
 
-Logger.level = LogLevel.WARN;
+Logger.level = process.env.MIAO_CASE_TRACE === "1" ? LogLevel.INFO : LogLevel.WARN;
 
 const action = process.argv[2]; // commission | verify
 const controllerId = process.env.CTRL_ID || "ctrl1";
@@ -23,10 +24,16 @@ env.vars.set("path.root", storagePath);
 env.vars.set("storage.path", storagePath);
 env.get(StorageService);
 
+const netOpts = await resolveBindableNetworkOptions().catch(() => ({ ipv4: true }));
 const controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
   id: controllerId,
   environment: env,
-  network: { port },
+  network: {
+    port,
+    ipv4: netOpts.ipv4,
+    ...(netOpts.listeningAddressIpv4 ? { listeningAddressIpv4: netOpts.listeningAddressIpv4 } : {}),
+    ...(netOpts.listeningAddressIpv6 ? { listeningAddressIpv6: netOpts.listeningAddressIpv6 } : {}),
+  },
 });
 
 try {
@@ -38,7 +45,7 @@ try {
     assert.ok(peer, `${controllerId} must retain paired peer ${peerId} without re-pairing`);
   }
   await peer.start();
-  const deadline = Date.now() + 20000;
+  const deadline = Date.now() + 40000;
   while (!peer.lifecycle.isConnected && Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 100));
   }

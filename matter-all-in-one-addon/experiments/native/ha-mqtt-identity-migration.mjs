@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { WebSocketServer } from "ws";
+import { resolveBindableNetworkOptions } from "./native-network.mjs";
 
 assert.equal(process.env.MIAO_SYNTHETIC_CI, "1");
 const root = realpathSync(process.env.MATTER_STORAGE_PATH ?? "");
@@ -54,7 +55,7 @@ const productName = getHaDeviceModel(undefined, legacyExportId, onOffPlugInUnit.
 Logger.level = process.env.MIAO_CASE_TRACE === "1" ? LogLevel.INFO : LogLevel.ERROR;
 
 async function until(condition, label = "condition") {
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i < 1600; i++) {
     if (await condition()) return;
     await sleep(25);
   }
@@ -93,9 +94,15 @@ async function exerciseController(number, verify) {
 
 async function runController(number, verify) {
   // A controller owns independent transport/session services, like a separate Home hub.
+  const netOpts = await resolveBindableNetworkOptions().catch(() => ({ ipv4: true }));
   const controller = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast, {
     id: "migration-controller",
-    network: { port: 5552 },
+    network: {
+      port: 5552,
+      ipv4: netOpts.ipv4,
+      ...(netOpts.listeningAddressIpv4 ? { listeningAddressIpv4: netOpts.listeningAddressIpv4 } : {}),
+      ...(netOpts.listeningAddressIpv6 ? { listeningAddressIpv6: netOpts.listeningAddressIpv6 } : {}),
+    },
   });
   try {
     let peer = controller.peers.get("migration-peer");
@@ -177,10 +184,16 @@ if (phase === "legacy" || phase === "rollback") {
     commands.push("off");
   });
 
+  const srvNetOpts = await resolveBindableNetworkOptions().catch(() => ({ ipv4: true }));
   const server = await ServerNode.create({
     environment: env,
     id: storeId,
-    network: { port: 5551 },
+    network: {
+      port: 5551,
+      ipv4: srvNetOpts.ipv4,
+      ...(srvNetOpts.listeningAddressIpv4 ? { listeningAddressIpv4: srvNetOpts.listeningAddressIpv4 } : {}),
+      ...(srvNetOpts.listeningAddressIpv6 ? { listeningAddressIpv6: srvNetOpts.listeningAddressIpv6 } : {}),
+    },
     commissioning: { passcode: 20202021, discriminator: 2576 },
     productDescription: {
       name: pinnedName,

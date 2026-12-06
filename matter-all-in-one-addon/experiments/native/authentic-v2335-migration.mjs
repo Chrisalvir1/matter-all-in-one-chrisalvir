@@ -468,39 +468,47 @@ try {
   await until(() => {
     const raw = docker(["exec", rbName, "curl", "-sf", "http://127.0.0.1:8285/api/custom/status"]);
     const s = JSON.parse(raw);
-    return Boolean(s?.inventoryReady === true && s?.haStatus === "conectado");
-  }, "Rollback v2.3.35 API ready and HA inventory loaded", 45000);
-  await new Promise((r) => setTimeout(r, 2000));
+    return Boolean(s?.inventoryReady === true && s?.haStatus === "conectado" && s?.commissioned === true);
+  }, "Rollback v2.3.35 API ready and LuzSala commissioned", 45000);
+  await new Promise((r) => setTimeout(r, 1500));
 
   const callsBeforeRb = (await (await fetch(`${haSimBase}/__sim/calls`)).json()).calls.length;
-  const rbOut = docker([
-    "run",
-    "--rm",
-    "--network",
-    netName,
-    "--ip",
-    "172.30.79.21",
-    "--entrypoint",
-    "node",
-    "-v",
-    `${CTRL_PATH}:/app/authentic-controller.mjs:ro`,
-    "-v",
-    `${ctrl1Dir}:/ctrl-data`,
-    "-e",
-    "CTRL_ID=ctrl1",
-    "-e",
-    "CTRL_STORAGE=/ctrl-data",
-    "-e",
-    "CTRL_PORT=5891",
-    "-e",
-    `ENDPOINT_NUMBER=${epNumber}`,
-    "-e",
-    "CTRL_COMMAND=on",
-    V240_IMAGE,
-    "/app/authentic-controller.mjs",
-    "verify",
-  ]);
-  const c1Rb = JSON.parse(rbOut.trim().split("\n").pop());
+  let rbOut;
+  try {
+    rbOut = docker([
+      "run",
+      "--rm",
+      "--network",
+      netName,
+      "--ip",
+      "172.30.79.21",
+      "--entrypoint",
+      "node",
+      "-v",
+      `${CTRL_PATH}:/app/authentic-controller.mjs:ro`,
+      "-v",
+      `${ctrl1Dir}:/ctrl-data`,
+      "-e",
+      "CTRL_ID=ctrl1",
+      "-e",
+      "CTRL_STORAGE=/ctrl-data",
+      "-e",
+      "CTRL_PORT=5891",
+      "-e",
+      `ENDPOINT_NUMBER=${epNumber}`,
+      "-e",
+      "CTRL_COMMAND=on",
+      V240_IMAGE,
+      "/app/authentic-controller.mjs",
+      "verify",
+    ]);
+  } catch (err) {
+    console.error("=== ROLLBACK SERVER LOGS ===");
+    console.error(docker(["logs", "--tail", "40", rbName]));
+    throw err;
+  }
+  const rbLine = rbOut.trim().split("\n").reverse().find((l) => l.startsWith("{"));
+  const c1Rb = JSON.parse(rbLine);
   assert.equal(c1Rb.ok, true);
   assert.equal(c1Rb.uniqueId, c1First.uniqueId);
   const callsAfterRb = (await (await fetch(`${haSimBase}/__sim/calls`)).json()).calls;
