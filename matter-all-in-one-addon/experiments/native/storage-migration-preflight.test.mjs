@@ -88,3 +88,25 @@ test("storage migration preflight fails closed when historical endpoint number i
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("storage migration preflight preserves accented Unicode storeId directories from v2.3.35", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "miao-preflight-unicode-"));
+  const storageRoot = path.join(dir, ".matterbridge", "matterstorage");
+  try {
+    await mkdir(path.join(storageRoot, "DimmerCaféLuz1"), { recursive: true });
+    await writeFile(path.join(dir, "node-identities.json"), JSON.stringify({ "light.dimmer_cafe": "Dimmer Café Luz 1" }));
+    await writeFile(path.join(dir, "exported-devices.json"), JSON.stringify(["light.dimmer_cafe"]));
+    await writeFile(path.join(storageRoot, "DimmerCaféLuz1", "matterbridge.uniqueId"), JSON.stringify("uid-cafe-1"));
+    await writeFile(path.join(storageRoot, "DimmerCaféLuz1", "matterbridge.serialNumber"), JSON.stringify("sn-cafe-1"));
+    await writeFile(path.join(storageRoot, "DimmerCaféLuz1", "root.parts.light_dimmer_cafe.__number__"), JSON.stringify(7));
+
+    const res = await prepareStorageMigrationPreflight({ dataDir: dir, storageRoot, writeManifest: true });
+    assert.equal(res.status, "migrated");
+    assert.equal(res.plans.length, 1);
+    assert.equal(res.plans[0].storeId, "DimmerCaféLuz1");
+    assert.equal(res.plans[0].endpointId, "light_dimmer_cafe");
+    assert.equal(res.plans[0].previous.number, 7);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
