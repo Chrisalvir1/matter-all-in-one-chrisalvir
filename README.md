@@ -6,6 +6,23 @@
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
 </div>
 
+<div align="center">
+
+[![Última release estable](https://img.shields.io/github/v/release/Chrisalvir1/matter-all-in-one-chrisalvir?label=Latest%20estable&sort=semver)](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/latest)
+[![CI main](https://img.shields.io/github/actions/workflow/status/Chrisalvir1/matter-all-in-one-chrisalvir/build.yml?branch=main&label=CI%20main)](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/actions/workflows/build.yml)
+[![Licencia](https://img.shields.io/github/license/Chrisalvir1/matter-all-in-one-chrisalvir?label=Licencia)](LICENSE)
+[![Matter](https://img.shields.io/badge/Matter-1.6.1-2563eb)](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir)
+![Arquitecturas](https://img.shields.io/badge/Arquitecturas-ARM64%20%7C%20AMD64-2563eb)
+![Motor](https://img.shields.io/badge/MAIOC-Native%20Engine-2563eb)
+
+**Validación del candidato Native**
+
+[![Compilación Native](https://img.shields.io/github/actions/workflow/status/Chrisalvir1/matter-all-in-one-chrisalvir/native-candidate.yml?branch=experiment%2Fmiao-native-host-runtime&event=push&label=Native%20build)](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/actions/workflows/native-candidate.yml)
+[![Migración y rollback](https://img.shields.io/github/actions/workflow/status/Chrisalvir1/matter-all-in-one-chrisalvir/native-standalone-host.yml?branch=experiment%2Fmiao-native-host-runtime&event=push&label=Migraci%C3%B3n%20y%20rollback)](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/actions/workflows/native-standalone-host.yml)
+[![Imagen candidata GHCR](https://img.shields.io/github/actions/workflow/status/Chrisalvir1/matter-all-in-one-chrisalvir/maioc-release-candidate.yml?branch=experiment%2Fmiao-native-host-runtime&label=Imagen%20RC)](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/actions/workflows/maioc-release-candidate.yml)
+
+</div>
+
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
 
 ## Novedades de MAIOC v2.4.0
