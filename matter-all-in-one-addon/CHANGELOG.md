@@ -1,3 +1,7 @@
+## [2.4.1] — MAIOC Native Engine
+
+- **Migración de identidades v2.3.x:** soporte para directorios `storeId` históricos con acentos y caracteres Unicode (por ejemplo, nombres en español como `Dimmer Café Luz 1`), conservando la protección contra path traversal y las identidades/fabrics existentes.
+
 ## [2.4.0] — MAIOC Native Engine (candidato preparado)
 
 > **Estado:** candidato de lanzamiento v2.4.0, aún no publicado como latest. La validación física, el respaldo verificado y la comprobación del empaquetado de distribución son requisitos previos. No instalar un artefacto experimental en producción.
