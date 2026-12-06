@@ -4,7 +4,7 @@ on:
     branches: [experiment/miao-native-host-runtime]
   pull_request:
     branches: [main, experiment/miao-native-continuation]
-    paths: ['matter-all-in-one-addon/experiments/native/**', '.github/workflows/native-candidate.yml']
+    paths: ['matter-all-in-one-addon/**', '.github/workflows/native-candidate.yml']
 permissions:
   contents: read
 jobs:
@@ -30,6 +30,12 @@ jobs:
           npm run check:toolchain
           docker build -t miao-reference:ci .
           docker run --rm --network none --entrypoint node miao-reference:ci scripts/verify-runtime.mjs
+          docker run --rm --network none --entrypoint node miao-reference:ci verify-native-image.mjs
+          set +e
+          docker run --rm --network none miao-reference:ci
+          status=$?
+          set -e
+          test "$status" -eq 78
       - name: Assemble full candidate and execute original tests
         working-directory: matter-all-in-one-addon
         run: |
