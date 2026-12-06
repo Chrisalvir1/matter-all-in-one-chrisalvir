@@ -29,10 +29,12 @@ jobs:
         id: meta
         run: |
           set -eu
-          grep -q '^version: "2.4.0"$' matter-all-in-one-addon/config.yaml
+          version="$(sed -nE 's/^version:[[:space:]]*"?([^"[:space:]]+)"?$/\1/p' matter-all-in-one-addon/config.yaml)"
+          test -n "$version"
           short_sha="$(git rev-parse --short=7 HEAD)"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "tag=2.4.0-rc.${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "tag=${version}-rc.${short_sha}" >> "$GITHUB_OUTPUT"
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
       - name: Set up Docker Buildx
@@ -74,4 +76,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Verify anonymous access to candidate image
-        run: docker buildx imagetools inspect "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:2.4.0-rc.$(printf '%s' '${{ github.sha }}' | cut -c1-7)"
+        run: |
+          version="$(sed -nE 's/^version:[[:space:]]*"?([^"[:space:]]+)"?$/\1/p' matter-all-in-one-addon/config.yaml)"
+          docker buildx imagetools inspect "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${version}-rc.$(printf '%s' '${{ github.sha }}' | cut -c1-7)"
