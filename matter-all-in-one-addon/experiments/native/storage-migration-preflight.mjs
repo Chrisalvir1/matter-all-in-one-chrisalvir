@@ -107,7 +107,7 @@ export async function prepareStorageMigrationPreflight({
 
   for (const [exportId, pinnedName] of entries) {
     const storeId = pinnedName.replace(/[ .]/g, "");
-    if (!/^[a-zA-Z0-9_-]+$/.test(storeId)) {
+    if (!storeId || storeId === "." || storeId === ".." || !/^[^\s./\\\0]+$/.test(storeId)) {
       throw new Error(`Invalid pinned storeId derived from "${pinnedName}" (${exportId})`);
     }
     if (seenStoreIds.has(storeId)) {

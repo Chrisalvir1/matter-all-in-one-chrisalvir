@@ -57,7 +57,7 @@ export class PlatformRuntime {
    assert.ok(plans.every(p=>Boolean(p.previous)===Boolean(plans[0].previous)),"Mixed restoration and commissioning forbidden");
    for(const p of plans){
    assert.match(p.endpointId,/^[a-zA-Z0-9_-]+$/);
-   assert.match(p.storeId,/^[a-zA-Z0-9_-]+$/);
+   assert.match(p.storeId,/^[^\s./\\\0]+$/);
    assert.equal(p.name.replace(/[ .]/g,""),p.storeId);
    assert.ok(Number.isInteger(p.port)&&p.port>=1024&&p.port<=65535);
    assert.ok(Number.isInteger(p.discriminator)&&p.discriminator>=0&&p.discriminator<=4095);
@@ -85,7 +85,7 @@ export class PlatformRuntime {
      for(const key of ["endpointId","storeId","port","discriminator"])assert.equal(new Set(plans.map(p=>p[key])).size,plans.length);
      for(const p of plans){
      assert.match(p.endpointId,/^[a-zA-Z0-9_-]+$/);
-     assert.match(p.storeId,/^[a-zA-Z0-9_-]+$/);
+     assert.match(p.storeId,/^[^\s./\\\0]+$/);
      assert.equal(p.name.replace(/[ .]/g,""),p.storeId);
      assert.ok(Number.isInteger(p.port)&&p.port>=1024&&p.port<=65535);
      assert.ok(Number.isInteger(p.discriminator)&&p.discriminator>=0&&p.discriminator<=4095);
@@ -186,7 +186,7 @@ export class PlatformRuntime {
      assert.ok(this.#plans.size<128,"Topology limit reached");
      assert.match(ep.id,/^[a-zA-Z0-9_-]+$/);
      const storeId=ep.deviceName.replace(/[ .]/g,"");
-     assert.match(storeId,/^[a-zA-Z0-9_-]+$/);
+     assert.match(storeId,/^[^\s./\\\0]+$/);
      assert.ok(![...this.#plans.values()].some(plan=>plan.storeId===storeId),"Conflicting store");
      const saved=await lstat(join(this.#root,storeId)).catch(error=>{if(error.code==="ENOENT")return undefined;throw error;});
      assert.equal(saved,undefined,"Unplanned identity has existing storage");
