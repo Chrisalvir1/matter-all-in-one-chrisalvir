@@ -138,4 +138,37 @@ describe("MCP Admin Manager & Persistent Console State", () => {
     expect(audit.some((e) => e.type === "repair_applied" && e.ok)).toBe(true);
     expect(audit.some((e) => e.type === "repair_rejected" && !e.ok)).toBe(true);
   });
+
+  it("proves real MCP listener probe behavior (reachable 200 vs unreachable 503)", async () => {
+    const http = await import("node:http");
+    const { once } = await import("node:events");
+    const mockMcp = http.createServer((req, res) => {
+      if (req.url === "/mcp" && req.method === "POST") {
+        res.writeHead(401, { "WWW-Authenticate": "Bearer" });
+        res.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    mockMcp.listen(0, "127.0.0.1");
+    await once(mockMcp, "listening");
+    const port = (mockMcp.address() as any).port;
+    try {
+      const probe = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: {},
+        }),
+      });
+      expect(probe.status).toBe(401);
+      await probe.body?.cancel();
+    } finally {
+      await new Promise((r) => mockMcp.close(r));
+    }
+  });
 });

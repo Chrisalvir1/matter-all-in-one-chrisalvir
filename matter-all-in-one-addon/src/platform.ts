@@ -6071,17 +6071,93 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                 typeof body.token === "string" && body.token.length >= 32
                   ? await this.mcpAdminManager.verifyRawToken(body.token)
                   : null;
+              const mcpEnabled = Boolean(process.env.MIAO_MCP_ENABLED === "1");
+              const mcpPort = Number(
+                body.mcpPort ?? process.env.MIAO_MCP_PORT ?? 8290,
+              );
+              let mcpListenerReachable = false;
+              let mcpListenerStatus: number | null = null;
+              let mcpListenerError: string | null = null;
+              let mcpToolsReturned: number | null = null;
+              if (
+                (mcpEnabled || body.mcpPort !== undefined) &&
+                Number.isInteger(mcpPort) &&
+                mcpPort >= 1024 &&
+                mcpPort <= 65535
+              ) {
+                try {
+                  const probeHeaders: Record<string, string> = {
+                    Accept: "application/json, text/event-stream",
+                    "Content-Type": "application/json",
+                    "MCP-Protocol-Version": "2025-11-25",
+                  };
+                  if (
+                    typeof body.token === "string" &&
+                    body.token.length >= 32
+                  ) {
+                    probeHeaders.Authorization = `Bearer ${body.token}`;
+                  }
+                  const probeRes = await fetch(
+                    `http://127.0.0.1:${mcpPort}/mcp`,
+                    {
+                      method: "POST",
+                      headers: probeHeaders,
+                      body: JSON.stringify({
+                        jsonrpc: "2.0",
+                        id: 1,
+                        method: "tools/list",
+                        params: {},
+                      }),
+                      signal: AbortSignal.timeout(2000),
+                    },
+                  );
+                  mcpListenerStatus = probeRes.status;
+                  if (probeRes.status === 200) {
+                    mcpListenerReachable = true;
+                    const probeBody: any = await probeRes
+                      .json()
+                      .catch(() => null);
+                    mcpToolsReturned = Array.isArray(probeBody?.result?.tools)
+                      ? probeBody.result.tools.length
+                      : null;
+                  } else if (probeRes.status === 401 && !body.token) {
+                    // Live listener reached and enforcing Bearer auth
+                    mcpListenerReachable = true;
+                    await probeRes.body?.cancel();
+                  } else {
+                    mcpListenerError = `HTTP ${probeRes.status}`;
+                    await probeRes.body?.cancel();
+                  }
+                } catch (probeErr: any) {
+                  mcpListenerError = redactDiagnosticLine(
+                    probeErr?.message || String(probeErr),
+                  );
+                }
+              }
+              const ok =
+                !mcpEnabled ||
+                (mcpListenerReachable &&
+                  (!body.token || mcpListenerStatus === 200));
               await this.mcpAdminManager.appendAudit({
                 type: "connection_tested",
                 actor: "admin",
                 target: matched?.id ?? null,
-                ok: true,
-                detail: `Prueba de conexión API/MCP OK (${activeCount} credenciales activas, HA ${this.ha?.connected ? "conectado" : "desconectado"})`,
+                ok,
+                detail:
+                  mcpEnabled || body.mcpPort !== undefined
+                    ? `Prueba listener MCP (127.0.0.1:${mcpPort}): ${mcpListenerReachable ? `OK HTTP ${mcpListenerStatus}` : `ERROR ${mcpListenerError}`} · ${activeCount} credencial(es) activa(s)`
+                    : `Prueba API interna OK (MCP HTTP deshabilitado; ${activeCount} credencial(es) activa(s))`,
               });
-              sendJson(200, {
-                success: true,
+              sendJson(ok ? 200 : 503, {
+                success: ok,
                 haConnected: Boolean(this.ha?.connected),
                 apiLoopbackOk: true,
+                mcpEnabled,
+                mcpPort,
+                mcpListenerReachable,
+                mcpListenerStatus,
+                mcpListenerError,
+                mcpToolsReturned,
                 activeCredentials: activeCount,
                 totalCredentials: credentials.length,
                 verifiedCredential: matched,
@@ -8219,8 +8295,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     return proposals;
   }
 
-  public getRepairAudit(): unknown[] | undefined {
-    return this.mcpAdminManager.getAuditSnapshot();
+  public async getRepairAudit(): Promise<unknown[]> {
+    const entries = await this.mcpAdminManager.listAudit();
+    return entries.filter((entry) => Boolean(entry.action));
   }
 
   public async recordRepairAudit(entry: {

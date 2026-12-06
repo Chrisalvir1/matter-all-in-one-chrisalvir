@@ -111,7 +111,7 @@ async function main() {
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
   try {
-    const { runtime } = await startNativeLab(config, {
+    const { runtime, platform } = await startNativeLab(config, {
       info: console.info.bind(console),
       debug: console.debug.bind(console),
       notice: console.info.bind(console),
@@ -122,7 +122,9 @@ async function main() {
       if (services) {
         proxy = await services.startProxy();
         try {
-          mcp = await services.startMcp();
+          mcp = await services.startMcp({
+            verifyCredential: (raw) => platform.mcpAdminManager?.verifyRawToken?.(raw),
+          });
           void mcp?.exited.then(() => console.warn("MCP listener stopped."));
         } catch {
           console.warn("MCP startup failed. Check listener and credential configuration.");

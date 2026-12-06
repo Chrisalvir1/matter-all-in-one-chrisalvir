@@ -504,8 +504,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={async () => {
                     try {
                       const test = await api.testMcpConnection();
+                      const mcpPart = test.mcpEnabled
+                        ? ` · Listener MCP ${test.mcpListenerReachable ? `OK (HTTP ${test.mcpListenerStatus})` : `ERROR (${test.mcpListenerError})`}`
+                        : " · MCP HTTP deshabilitado";
                       setMcpTestResult(
-                        `Conexión OK · HA ${test.haConnected ? "conectado" : "desconectado"} · ${test.activeCredentials} credencial(es) activa(s) · ${test.deviceDiagnosticsCount} dispositivo(s)`,
+                        `Conexión OK${mcpPart} · HA ${test.haConnected ? "conectado" : "desconectado"} · ${test.activeCredentials} credencial(es) activa(s) · ${test.deviceDiagnosticsCount} dispositivo(s)`,
                       );
                       showToast("✓ Prueba de conexión API/MCP completada");
                       await loadMcpState();

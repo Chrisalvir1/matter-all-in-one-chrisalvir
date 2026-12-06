@@ -301,7 +301,7 @@ export class PlatformRuntime {
    const nodes=[...this.#nodes.values()];
    return {lifecycle:this.#state,commissioned:nodes.length>0&&nodes.every(x=>fabrics(x.node).length>0),fabricCount:nodes.reduce((n,x)=>n+fabrics(x.node).length,0),endpointCount:nodes.length,expectedEndpointCount:this.#activePlans().length};
  }
- handleRuntimeApi(pathname,req,res){return handleRuntimeApi({pathname,req,res,host:{status:()=>this.status(),recentLogs:()=>this.#platform?.recentLogs?.()??[],deviceDiagnostics:()=>this.#platform?.deviceDiagnostics?.()??[],troubleshoot:()=>this.#platform?.troubleshootProposals?.()??[],getRepairAudit:()=>this.#platform?.getRepairAudit?.(),recordRepairAudit:(entry)=>this.#platform?.recordRepairAudit?.(entry),applySafeRepair:(action,targetEntityId)=>this.#applySafeRepair(action,targetEntityId)},token:this.#token});}
+ handleRuntimeApi(pathname,req,res){return handleRuntimeApi({pathname,req,res,host:{status:()=>this.status(),recentLogs:()=>this.#platform?.recentLogs?.()??[],deviceDiagnostics:()=>this.#platform?.deviceDiagnostics?.()??[],troubleshoot:()=>this.#platform?.troubleshootProposals?.()??[],authorizeRepair:this.#platform?.mcpAdminManager?(input)=>this.#platform.mcpAdminManager.authorizeRepair(input):undefined,consumeAndExecuteRepair:this.#platform?.mcpAdminManager?(input,executor)=>this.#platform.mcpAdminManager.consumeAndExecuteRepair(input,executor):undefined,getRepairAudit:()=>this.#platform?.getRepairAudit?.(),recordRepairAudit:(entry)=>this.#platform?.recordRepairAudit?.(entry),applySafeRepair:(action,targetEntityId)=>this.#applySafeRepair(action,targetEntityId)},token:this.#token});}
  async #applySafeRepair(action,targetEntityId){
    const p=this.#platform;
    if(!p)throw Error("Platform is not running");

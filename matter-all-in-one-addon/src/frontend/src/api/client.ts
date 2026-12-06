@@ -326,6 +326,12 @@ export const api = {
       success: boolean;
       haConnected: boolean;
       apiLoopbackOk: boolean;
+      mcpEnabled?: boolean;
+      mcpPort?: number;
+      mcpListenerReachable?: boolean;
+      mcpListenerStatus?: number | null;
+      mcpListenerError?: string | null;
+      mcpToolsReturned?: number | null;
       activeCredentials: number;
       totalCredentials: number;
       verifiedCredential?: import("../types").McpCredentialRecord | null;

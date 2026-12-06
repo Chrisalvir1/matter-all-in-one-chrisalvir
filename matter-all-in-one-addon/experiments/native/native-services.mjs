@@ -167,13 +167,16 @@ export async function prepareNativeServices({
       groupByDeviceId: options.group_by_device_id ?? true,
     },
     startProxy: () => startIngressProxy(),
-    async startMcp() {
+    async startMcp({ verifyCredential } = {}) {
+      process.env.MIAO_MCP_ENABLED = options.mcp_enabled === true ? "1" : "0";
+      process.env.MIAO_MCP_PORT = String(options.mcp_port ?? 8290);
       const { startNativeMcp } = await import("./native-mcp-service.mjs");
       return startNativeMcp({
         enabled: options.mcp_enabled === true,
         port: options.mcp_port ?? 8290,
         diagnosticToken: options.diagnostics_token,
         remoteTokens: [...(options.mcp_tokens ?? []), ...(options.mcp_credentials ?? [])],
+        verifyCredential,
         publicOrigin: options.mcp_public_origin,
         forbiddenTokens: [token, process.env.MATTER_AIO_ADMIN_TOKEN],
       });

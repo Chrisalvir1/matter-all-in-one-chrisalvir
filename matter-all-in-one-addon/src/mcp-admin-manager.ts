@@ -152,12 +152,22 @@ export function redactCredential(
   };
 }
 
+export class RepairAuthorizationError extends Error {
+  public readonly statusCode = 403;
+  public constructor(message: string) {
+    super(message);
+    this.name = "RepairAuthorizationError";
+  }
+}
+
 export class McpAdminManager {
   private readonly store = new AtomicJsonStore();
   private credentials: StoredMcpCredential[] = [];
   private audit: McpAuditEntry[] = [];
   private readonly pendingApprovals = new Map<string, PendingRepairGrant>();
   private loaded = false;
+  private lastCredMtimeMs = -1;
+  private lastAuditMtimeMs = -1;
 
   public constructor(private readonly resolveStateDir: () => string) {}
 
@@ -170,30 +180,48 @@ export class McpAdminManager {
   }
 
   public async ensureLoaded(): Promise<void> {
-    if (this.loaded) return;
+    let credMtime = -1;
     try {
-      const raw = await fs.readFile(this.credentialsFile(), "utf8");
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        this.credentials = parsed.filter(
-          (item) =>
-            item &&
-            typeof item.id === "string" &&
-            typeof item.tokenHash === "string" &&
-            Array.isArray(item.tools),
-        );
-      }
+      credMtime = (await fs.stat(this.credentialsFile())).mtimeMs;
     } catch {
-      this.credentials = [];
+      credMtime = -1;
     }
-    try {
-      const rawAudit = await fs.readFile(this.auditFile(), "utf8");
-      const parsedAudit = JSON.parse(rawAudit);
-      if (Array.isArray(parsedAudit)) {
-        this.audit = parsedAudit.slice(-200);
+    if (!this.loaded || credMtime !== this.lastCredMtimeMs) {
+      try {
+        const raw = await fs.readFile(this.credentialsFile(), "utf8");
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          this.credentials = parsed.filter(
+            (item) =>
+              item &&
+              typeof item.id === "string" &&
+              typeof item.tokenHash === "string" &&
+              Array.isArray(item.tools),
+          );
+        }
+      } catch {
+        this.credentials = [];
       }
+      this.lastCredMtimeMs = credMtime;
+    }
+
+    let auditMtime = -1;
+    try {
+      auditMtime = (await fs.stat(this.auditFile())).mtimeMs;
     } catch {
-      this.audit = [];
+      auditMtime = -1;
+    }
+    if (!this.loaded || auditMtime !== this.lastAuditMtimeMs) {
+      try {
+        const rawAudit = await fs.readFile(this.auditFile(), "utf8");
+        const parsedAudit = JSON.parse(rawAudit);
+        if (Array.isArray(parsedAudit)) {
+          this.audit = parsedAudit.slice(-200);
+        }
+      } catch {
+        this.audit = [];
+      }
+      this.lastAuditMtimeMs = auditMtime;
     }
     this.loaded = true;
   }
@@ -201,11 +229,17 @@ export class McpAdminManager {
   private async saveCredentials(): Promise<void> {
     await fs.mkdir(this.resolveStateDir(), { recursive: true, mode: 0o700 });
     await this.store.write(this.credentialsFile(), this.credentials);
+    try {
+      this.lastCredMtimeMs = (await fs.stat(this.credentialsFile())).mtimeMs;
+    } catch {}
   }
 
   private async saveAudit(): Promise<void> {
     await fs.mkdir(this.resolveStateDir(), { recursive: true, mode: 0o700 });
     await this.store.write(this.auditFile(), this.audit.slice(-200));
+    try {
+      this.lastAuditMtimeMs = (await fs.stat(this.auditFile())).mtimeMs;
+    } catch {}
   }
 
   public async appendAudit(
@@ -478,7 +512,7 @@ export class McpAdminManager {
         ok: false,
         detail: "approvalToken inválido, caducado o no coincidente",
       });
-      throw new Error(
+      throw new RepairAuthorizationError(
         "Se requiere un approvalToken independiente válido y vigente.",
       );
     }

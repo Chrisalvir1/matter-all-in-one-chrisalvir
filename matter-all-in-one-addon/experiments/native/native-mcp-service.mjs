@@ -7,6 +7,7 @@ export async function startNativeMcp({
   port = 8290,
   diagnosticToken,
   remoteTokens = [],
+  verifyCredential,
   publicOrigin,
   forbiddenTokens = [],
 } = {}) {
@@ -24,8 +25,9 @@ export async function startNativeMcp({
     !forbiddenTokens.filter(Boolean).includes(diagnosticToken),
     "Diagnostic credential must be independent",
   );
+  const hasDynamic = typeof verifyCredential === "function";
   assert.ok(
-    Array.isArray(remoteTokens) && remoteTokens.length > 0,
+    hasDynamic || (Array.isArray(remoteTokens) && remoteTokens.length > 0),
     "Dedicated MCP credentials required",
   );
   assert.ok(
@@ -37,10 +39,17 @@ export async function startNativeMcp({
     "MCP credential must be independent",
   );
   const { createGateway } = await import("./mcp/http-gateway.mjs");
+  const guardedVerify = hasDynamic
+    ? async (rawToken) => {
+        if (forbiddenTokens.filter(Boolean).includes(rawToken)) return null;
+        return verifyCredential(rawToken);
+      }
+    : undefined;
   const gateway = createGateway({
     apiPort,
     apiToken: diagnosticToken,
     remoteTokens,
+    verifyCredential: guardedVerify,
     publicOrigin,
   });
   let closed = false;

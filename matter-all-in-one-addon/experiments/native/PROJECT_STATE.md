@@ -224,3 +224,20 @@ PayPal oficial en ajustes y README. QR local generado con el qrcode de desarroll
    - Docker `linux/arm64` (`miao-native:rc-arm64`): `sha256:1d8be53ba3fbdeca0cd5a4b20094531349c362befe18a2de617d5db77be80d49` (`592,719,495` bytes) — `multi-admin-e2e` (`first`+`restore`), `composite-platform-integration` (`first`+`restore`) y `native-lease`/`native-services`/`ha-os-contract` (`7/7`) aprobados.
    - Docker `linux/amd64` (`miao-native:rc-amd64`): `sha256:0636686eb592ff47d386887a4012fb6c90231c61f9042a93e06c18c6b08cad51` (contenido comprimido `154,370,609` bytes) — `composite-platform-integration` (`first`+`restore`) y `multi-admin-e2e` (`first`+`restore`) aprobados.
    - PR #45 permanece en borrador, guard de producción `exit 78` activo, sin merge/release/tag ni despliegue.
+
+## Cierre P2, P4, P9 y P10 — Congelación RC Final (desde `1e7f906`)
+1. **Unificación `McpAdminManager` <-> Gateway HTTP MCP real (P4):**
+   - `experiments/native/mcp/http-gateway.mjs`, `experiments/native/native-mcp-service.mjs`, `experiments/native/native-services.mjs` y `experiments/native/native-launch.mjs` conectan el listener MCP Streamable HTTP (`127.0.0.1:8290/mcp`) directamente con `McpAdminManager.verifyRawToken()` (`/data/mcp-credentials.json` con hash SHA-256, caché de `McpServer` por permisos de herramientas y recarga automática por `mtime`).
+   - `POST /api/custom/mcp/test` (`src/platform.ts`) ejecuta un sondeo HTTP real contra el listener MCP vivo (`tools/list` autenticado `200` / no autenticado `401`), devolviendo error `503` si está habilitado y no responde.
+   - `experiments/native/mcp-admin-e2e.test.mjs` validado con `@modelcontextprotocol/client`: creación de credencial, conexión al listener, ejecución de herramientas permitidas, rechazo `403` de herramientas no autorizadas, aprobación en UI -> ejecución vía MCP, renovación con rechazo `401` inmediato del token anterior, revocación y persistencia de revocación tras reinicio completo.
+2. **Unificación de autorización de reparaciones (P4):**
+   - `experiments/native/runtime-api.mjs` y `experiments/native/platform-runtime.mjs` delegan `authorizeRepair`, `consumeAndExecuteRepair` y `getRepairAudit` directamente a `McpAdminManager` (almacén único, sin duplicar `pendingApprovals` ni `repairAudit`), rechazando con `403` (`RepairAuthorizationError`) cualquier token usado, caducado, rechazado o no coincidente.
+3. **Conformidad Matterbridge 3.11.6, CHIP y equivalencia conductual (P2 / P9):**
+   - `test/matterbridge-3116-parity.test.ts` ampliado con validación CHIP de `Descriptor.deviceTypeList` y clusters obligatorios sobre instancias reales de `ServerNode` (`extendedColorLight`, `thermostat`, `closure`, `onOffPlugInUnit`, `doorLock`, `fan`, `VacuumEntity` / `roboticVacuumCleaner`, `4/4` pass).
+   - `auditorias/homekit-2026-12-05/coverage-transition.json` documenta `behavioralCoverage` (`retainedScope`, `retiredScope`, `verifiedBy`) y `chipConformance` incluyendo limitaciones reales (sin harness Python CSA ni hardware Thread/BLE en CI).
+4. **Congelación RC Final (P10):**
+   - Host: `npm run format && npm run typecheck && npm run build && npx vitest run` (**79/79 archivos, 667/667 pruebas**) + `node --test` nativos (**22/22 pass**).
+   - Digests RC finales verificados desde el código final:
+     - `linux/arm64` (`miao-native:rc-final-arm64`): `sha256:975529b6aaeff09bbe2db47449579bdc244072b945e8a0a57dc9e4594e4640fe` (`592,734,625` bytes).
+     - `linux/amd64` (`miao-native:rc-final-amd64`): `sha256:72099591230ce74d11db0afd36aada5a3fe56d94c1adccd980465ac71db59284` (`154,373,566` bytes comprimidos).
+   - PR #45 permanece en borrador, bloqueo de producción `exit 78` activo, sin merge/tag/release ni despliegue. Validación física autorizada en Raspberry Pi 5 / Apple Casa pendiente del propietario.

@@ -11,13 +11,23 @@ import {
   WindowCovering,
   ClosureControl,
   ClosureDimension,
+  Descriptor,
+  DoorLock,
+  FanControl,
+  RvcRunMode,
+  RvcOperationalState,
 } from "@matter/types/clusters";
 import {
   MatterbridgeEndpoint,
   extendedColorLight,
   thermostat,
+  doorLock,
+  fan,
+  onOffPlugInUnit,
+  roboticVacuumCleaner,
 } from "@miao/native-endpoints";
 import { ClosureEntity } from "../src/entities/closure.entity.js";
+import { VacuumEntity } from "../src/entities/vacuum.entity.js";
 import { MatterDeviceTypes } from "../src/device-registry.js";
 
 describe("Matterbridge 3.11.6 functional parity & CHIP conformance on MIAO endpoints", () => {
@@ -247,5 +257,102 @@ describe("Matterbridge 3.11.6 functional parity & CHIP conformance on MIAO endpo
       last_changed: "",
       last_updated: "",
     } as any);
+  });
+
+  it("validates CHIP Descriptor deviceTypeList and mandatory cluster conformance across MIAO device types", async () => {
+    const plug = new MatterbridgeEndpoint(onOffPlugInUnit, {
+      id: "chip_plug",
+      mode: "server",
+    });
+    plug.createDefaultBasicInformationClusterServer(
+      "CHIP Plug",
+      "SN-PLUG-1",
+      0xfff1,
+      "MIAO",
+      0x8001,
+      "Plug",
+    );
+    plug.createDefaultOnOffClusterServer(false);
+    plug.addRequiredClusterServers();
+    await createTestServer("chip_plug", plug);
+    expect(
+      plug.getAttribute(Descriptor.Cluster, "deviceTypeList")[0]?.deviceType,
+    ).toBe(onOffPlugInUnit.code);
+    expect(plug.hasClusterServer(OnOff.Cluster)).toBe(true);
+
+    const lock = new MatterbridgeEndpoint(doorLock, {
+      id: "chip_lock",
+      mode: "server",
+    });
+    lock.createDefaultBasicInformationClusterServer(
+      "CHIP Lock",
+      "SN-LOCK-1",
+      0xfff1,
+      "MIAO",
+      0x8002,
+      "Lock",
+    );
+    lock.createDefaultDoorLockClusterServer();
+    lock.addRequiredClusterServers();
+    await createTestServer("chip_lock", lock);
+    expect(
+      lock.getAttribute(Descriptor.Cluster, "deviceTypeList")[0]?.deviceType,
+    ).toBe(doorLock.code);
+    expect(lock.hasClusterServer(DoorLock.Cluster)).toBe(true);
+
+    const fanEp = new MatterbridgeEndpoint(fan, {
+      id: "chip_fan",
+      mode: "server",
+    });
+    fanEp.createDefaultBasicInformationClusterServer(
+      "CHIP Fan",
+      "SN-FAN-1",
+      0xfff1,
+      "MIAO",
+      0x8003,
+      "Fan",
+    );
+    fanEp.createDefaultFanControlClusterServer();
+    fanEp.addRequiredClusterServers();
+    await createTestServer("chip_fan", fanEp);
+    expect(
+      fanEp.getAttribute(Descriptor.Cluster, "deviceTypeList")[0]?.deviceType,
+    ).toBe(fan.code);
+    expect(fanEp.hasClusterServer(FanControl.Cluster)).toBe(true);
+
+    const vacuumPlatformMock = {
+      matterbridge: { matterbridgeVersion: "3.11.6" },
+      log: { debug() {}, info() {}, notice() {}, warn() {}, error() {} },
+      ha: {
+        callService: async () => undefined,
+        hassEntities: new Map([
+          ["vacuum.chip_rvc", { id: "entity-rvc1", device_id: "dev_rvc" }],
+        ]),
+        hassDevices: new Map([
+          [
+            "dev_rvc",
+            { serial_number: "SN-RVC-1", manufacturer: "MIAO", model: "RVC" },
+          ],
+        ]),
+      },
+    } as any;
+    const vacuum = new VacuumEntity(
+      vacuumPlatformMock,
+      {
+        entity_id: "vacuum.chip_rvc",
+        state: "docked",
+        attributes: { friendly_name: "CHIP RVC", supported_features: 127 },
+        last_changed: "",
+        last_updated: "",
+      } as any,
+      MatterDeviceTypes.roboticVacuumCleaner,
+    );
+    const rvc = await vacuum.createEndpoint();
+    await createTestServer("chip_rvc", rvc);
+    expect(
+      rvc.getAttribute(Descriptor.Cluster, "deviceTypeList")[0]?.deviceType,
+    ).toBe(roboticVacuumCleaner.code);
+    expect(rvc.hasClusterServer(RvcRunMode.Cluster)).toBe(true);
+    expect(rvc.hasClusterServer(RvcOperationalState.Cluster)).toBe(true);
   });
 });

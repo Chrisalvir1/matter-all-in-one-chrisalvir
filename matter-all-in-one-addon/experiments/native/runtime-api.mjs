@@ -79,8 +79,23 @@ export function handleRuntimeApi({pathname, req, res, host, token, adminToken = 
       return reply(401, {error:"Admin authorization required"}, {"WWW-Authenticate":"Bearer"});
     }
     if (req.method !== "POST") return reply(405, {error:"Method not allowed"}, {Allow:"POST"});
-    void readJsonBody(req).then((body) => {
+    void readJsonBody(req).then(async (body) => {
       if (!ALLOWED_REPAIRS.has(body.action)) return reply(400, {error:"Unsupported repair action"});
+      if (typeof host.authorizeRepair === "function") {
+        const grant = await host.authorizeRepair({
+          action: body.action,
+          targetEntityId: body.targetEntityId ?? null,
+          reason: body.reason,
+          actor: "admin-api",
+        });
+        return reply(200, {
+          apiVersion:"1",
+          approvalToken: grant.approvalToken,
+          action: grant.action,
+          targetEntityId: grant.targetEntityId,
+          expiresInSeconds: Math.max(1, Math.round((grant.expiresAt - Date.now()) / 1000)),
+        });
+      }
       const approvalToken = randomBytes(24).toString("hex");
       const entry = {
         action: body.action,
@@ -99,14 +114,32 @@ export function handleRuntimeApi({pathname, req, res, host, token, adminToken = 
     void readJsonBody(req).then(async (body) => {
       if (!ALLOWED_REPAIRS.has(body.action)) return reply(400, {error:"Unsupported repair action"});
       const supplied = typeof body.approvalToken === "string" ? body.approvalToken : "";
+      if (typeof host.applySafeRepair !== "function") {
+        return reply(501, {error:"Host repair handler unavailable"});
+      }
+      if (typeof host.consumeAndExecuteRepair === "function") {
+        try {
+          const result = await host.consumeAndExecuteRepair(
+            {
+              action: body.action,
+              targetEntityId: body.targetEntityId ?? null,
+              approvalToken: supplied,
+              actor: "mcp",
+            },
+            (action, targetEntityId) => host.applySafeRepair(action, targetEntityId),
+          );
+          const entry = {ts: new Date().toISOString(), action: body.action, targetEntityId: body.targetEntityId ?? null, result};
+          return reply(200, {apiVersion:"1", ...entry});
+        } catch (err) {
+          const code = err?.statusCode === 403 || err?.name === "RepairAuthorizationError" ? 403 : 500;
+          return reply(code, {error: redactSecrets(err?.message ?? "Repair failed")});
+        }
+      }
       const grant = pendingApprovals.get(supplied);
       if (!grant || grant.expiresAt < Date.now() || grant.action !== body.action || grant.targetEntityId !== (body.targetEntityId ?? null)) {
         return reply(403, {error:"Valid independent admin approvalToken required"});
       }
       pendingApprovals.delete(supplied);
-      if (typeof host.applySafeRepair !== "function") {
-        return reply(501, {error:"Host repair handler unavailable"});
-      }
       const result = await host.applySafeRepair(body.action, body.targetEntityId);
       const entry = {ts: new Date().toISOString(), action: body.action, targetEntityId: body.targetEntityId ?? null, result};
       repairAudit.push(entry);
@@ -141,8 +174,13 @@ export function handleRuntimeApi({pathname, req, res, host, token, adminToken = 
       return reply(200, {apiVersion:"1", issues: diag.issues, proposals});
     }
     if (pathname === "/api/v1/repairs/audit") {
-      const persisted = typeof host.getRepairAudit === "function" ? host.getRepairAudit() : undefined;
-      return reply(200, {apiVersion:"1", audit: Array.isArray(persisted) ? persisted : repairAudit});
+      if (typeof host.getRepairAudit === "function") {
+        void Promise.resolve(host.getRepairAudit())
+          .then((persisted) => reply(200, {apiVersion:"1", audit: Array.isArray(persisted) ? persisted : repairAudit}))
+          .catch(() => reply(503, {error:"Runtime unavailable"}));
+        return true;
+      }
+      return reply(200, {apiVersion:"1", audit: repairAudit});
     }
     const body = safeStatus(host.status());
     const lifecycle = body.lifecycle;
