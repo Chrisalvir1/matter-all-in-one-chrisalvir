@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import "./mocks/matterbridge.mock.js";
-import { ColorControl, LevelControl } from "matterbridge/matter/clusters";
+import { ColorControl, LevelControl } from "@matter/types/clusters";
 import { BaseEntity } from "../src/entities/base.entity.js";
 import { MatterDeviceTypes } from "../src/device-registry.js";
 
@@ -262,9 +262,8 @@ describe("BaseEntity fan devices (On/Off vs MultiSpeed)", () => {
 
     entity.adoptEndpoint(endpoint);
 
-    expect(endpoint.softwareVersionString).toBe(
-      "Matter 1.6.1 · Matterbridge 3.10.14",
-    );
+    expect(endpoint.softwareVersionString).toBe("Matter 1.6.1 MAIOC v2.4.0");
+    expect(endpoint.softwareVersion).toBeGreaterThanOrEqual(10_204_000);
 
     // Verify toggle handler is available and functions
     await endpoint.invokeCommand("toggle");

@@ -615,23 +615,11 @@ export class HomeKitCameraStreamingDelegate
         : undefined;
 
       if (!haEntityToQuery && this.platform?.ha?.hassStates) {
-        const cleanName = this.entityId
-          .replace(/^scrypted\./, "")
-          .toLowerCase();
-        const cameraModel = (
-          this.streamSource.metadata?.model || ""
-        ).toLowerCase();
-        for (const [id, state] of this.platform.ha.hassStates.entries()) {
-          if (!id.startsWith("camera.")) continue;
-          const fn = (state.attributes?.friendly_name || "").toLowerCase();
-          if (
-            id.includes(cleanName) ||
-            fn.includes(cleanName) ||
-            (cameraModel && fn.includes(cameraModel))
-          ) {
-            haEntityToQuery = id;
-            break;
-          }
+        const directId = this.entityId.startsWith("camera.")
+          ? this.entityId
+          : undefined;
+        if (directId && this.platform.ha.hassStates.has(directId)) {
+          haEntityToQuery = directId;
         }
       }
 

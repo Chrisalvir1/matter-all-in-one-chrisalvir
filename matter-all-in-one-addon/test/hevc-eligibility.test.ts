@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { evaluateHevcEligibility } from "../src/camera/homekit/hevc-eligibility.js";
-import type { CameraRecord } from "../src/camera/scrypted/scrypted-types.js";
+
+type CameraRecord = Record<string, any>;
 
 function createMockCamera(overrides?: Partial<CameraRecord>): CameraRecord {
   return {

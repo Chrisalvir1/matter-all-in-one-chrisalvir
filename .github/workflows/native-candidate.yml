@@ -1,8 +1,10 @@
 name: MIAO Native full compilation and comparable Docker
 on:
+  push:
+    branches: [experiment/miao-native-host-runtime]
   pull_request:
-    branches: [main]
-    paths: ['matter-all-in-one-addon/experiments/native/**', '.github/workflows/native-candidate.yml']
+    branches: [main, experiment/miao-native-continuation]
+    paths: ['matter-all-in-one-addon/**', '.github/workflows/native-candidate.yml']
 permissions:
   contents: read
 jobs:
@@ -28,6 +30,12 @@ jobs:
           npm run check:toolchain
           docker build -t miao-reference:ci .
           docker run --rm --network none --entrypoint node miao-reference:ci scripts/verify-runtime.mjs
+          docker run --rm --network none --entrypoint node miao-reference:ci verify-native-image.mjs
+          set +e
+          docker run --rm --network none miao-reference:ci
+          status=$?
+          set -e
+          test "$status" -eq 78
       - name: Assemble full candidate and execute original tests
         working-directory: matter-all-in-one-addon
         run: |
@@ -60,7 +68,21 @@ jobs:
           }
           for(const [k,v] of Object.entries(lock)) if(/node_modules\/(matterbridge|@matterbridge\/)/.test(k))assert.equal(v.dev,true,k+' must remain dev-only');
           JS
-          docker build -t miao-native-candidate:ci .
+          docker build --metadata-file "$RUNNER_TEMP/miao-native-build.json" -t miao-native-candidate:ci .
+          docker image inspect miao-native-candidate:ci > "$RUNNER_TEMP/miao-native-inspect.json"
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+          const temp = process.env.RUNNER_TEMP;
+          const build = JSON.parse(readFileSync(temp + "/miao-native-build.json"));
+          const [image] = JSON.parse(readFileSync(temp + "/miao-native-inspect.json"));
+          const manifest = build["containerimage.digest"];
+          assert.match(manifest, /^sha256:[a-f0-9]{64}$/);
+          assert.match(image.Id, /^sha256:[a-f0-9]{64}$/);
+          const commit = execFileSync("git", ["rev-parse", "HEAD"], {encoding:"utf8"}).trim();
+          console.log(JSON.stringify({ commit, platform: image.Os + "/" + image.Architecture, manifestDigest: manifest, configDigest: image.Id, imageBytes: image.Size }));
+          JS
           docker run --rm --network none --entrypoint node miao-native-candidate:ci verify-native-image.mjs
           set +e
           docker run --rm --network none miao-native-candidate:ci
@@ -77,3 +99,15 @@ jobs:
             docker run --rm --network none --entrypoint sh "$tag" -c 'du -sk /app/node_modules /app/dist /usr/lib /usr/local/bin /usr/local/lib/node_modules; du -sk /app/node_modules/* /app/node_modules/@*/* 2>/dev/null | sort -nr | head -40'
           done
           echo 'Compilation and guard verification only: no autonomous host or physical pairing claim'
+      - name: Real HAP identity persistence and real FFmpeg media smoke in native image
+        run: |
+          set -euo pipefail
+          LAB="$PWD/matter-all-in-one-addon/experiments/native"
+          docker run --rm --network none --env MIAO_SYNTHETIC_CI=1 --mount "type=bind,src=$LAB/hap-camera-persistence.mjs,dst=/app/hap-camera-persistence.mjs,readonly" --mount "type=bind,src=$LAB/media-binary-smoke.mjs,dst=/app/media-binary-smoke.mjs,readonly" --entrypoint sh miao-native-candidate:ci -ec 'DIR="$(mktemp -d /tmp/miao-native-hap-XXXXXXXX)"; node hap-camera-persistence.mjs "$DIR" first; node hap-camera-persistence.mjs "$DIR" restore; node media-binary-smoke.mjs' | tee native-media.log
+          for phase in HAP_CAMERA_FIRST HAP_CAMERA_RESTORE MEDIA_H264_COPY_AAC MEDIA_HEVC_COPY_AAC MEDIA_OPUS_48K_MONO; do grep -q "^MIAO_${phase}_OK$" native-media.log; done
+      - name: Real compiled profile matrix (no mocked Matter endpoint)
+        run: |
+          set -euo pipefail
+          LAB="$PWD/matter-all-in-one-addon/experiments/native"
+          docker run --rm --network none --env MIAO_SYNTHETIC_CI=1 --env MATTER_PATH_ROOT=/tmp/miao-native-profiles/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-profiles/storage --env MATTER_STORAGE_CLEAR=false --mount "type=bind,src=$LAB/profile-native-smoke.mjs,dst=/app/profile-native-smoke.mjs,readonly" --entrypoint sh miao-native-candidate:ci -ec 'mkdir -p /tmp/miao-native-profiles/storage; node profile-native-smoke.mjs' | tee native-profiles.log
+          grep -q '^MIAO_NATIVE_PROFILE_MATRIX_OK$' native-profiles.log

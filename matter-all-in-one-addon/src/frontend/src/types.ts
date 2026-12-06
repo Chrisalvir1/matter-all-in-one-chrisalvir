@@ -1,3 +1,11 @@
+export interface ProtocolRecommendation {
+  recommendedProtocol: "matter" | "hap";
+  matterProfileId?: string;
+  hapProfileId?: string;
+  reason: string;
+  detectedCapabilities: string[];
+}
+
 export interface EntityRecord {
   platform?: string | null;
   entityId: string;
@@ -23,6 +31,7 @@ export interface EntityRecord {
   logs?: Array<{ timestamp: string; level: string; message: string }>;
   /** HAP generic accessory info (null if not exported as HAP generic) */
   hapAccessory?: HapAccessoryInfo | null;
+  recommendation?: ProtocolRecommendation;
   [key: string]: any;
 }
 
@@ -108,7 +117,6 @@ export interface CameraSensorRecord {
     | "siren"
     | "ptz"
     | "other";
-  scryptedInterface?: string;
   enabled: boolean;
   state?: boolean | string | number;
 }
@@ -300,32 +308,6 @@ export interface StatusResponse {
   fabrics?: Array<{ label?: string; fabricIndex?: number }>;
 }
 
-export interface ScryptedConfigResponse {
-  configured: boolean;
-  serverUrl?: string;
-  username?: string;
-  allowSelfSignedCertificate?: boolean;
-  connectionStatus?: "connected" | "disconnected" | "error";
-  lastError?: string;
-  cameraCount?: number;
-}
-
-export interface CameraUiConfigResponse {
-  enabled: boolean;
-  serverUrl?: string;
-  username?: string;
-  hasPassword?: boolean;
-  rtspUsername?: string;
-  hasRtspPassword?: boolean;
-  mqttEnabled?: boolean;
-  mqttTopicPrefix?: string;
-  allowSelfSignedCertificate?: boolean;
-  pollIntervalSeconds?: number;
-  lastSyncedAt?: string | null;
-  lastError?: string | null;
-  connectionStatus?: "connected" | "disconnected" | "error";
-}
-
 export interface CameraRealEntity {
   id: string;
   domain:
@@ -348,67 +330,6 @@ export interface CameraRealEntity {
   matterPairingCode?: string;
   matterManualCode?: string;
   topic?: string;
-}
-
-export interface CameraUiCameraItem {
-  id: string;
-  name: string;
-  sourceProvider?: "camera_ui" | "home_assistant" | "manual";
-  rtspUrl: string;
-  subRtspUrl?: string;
-  snapshotUrl?: string;
-  manufacturer?: string;
-  model?: string;
-  serialNumber?: string;
-  firmwareRevision?: string;
-  hasAudio?: boolean;
-  width?: number;
-  height?: number;
-  fps?: number;
-  videoCodec?: string;
-  videoCodecSource?: "ffprobe" | "camera_ui" | "unknown";
-  codecProbeUrl?: string;
-  codecProbedAt?: string;
-  videoProfile?: string;
-  videoLevel?: string;
-  rFrameRate?: string;
-  avgFrameRate?: string;
-  videoBitrateKbps?: number;
-  videoPixFmt?: string;
-  audioCodec?: string;
-  audioSampleRate?: number;
-  audioChannels?: number;
-  strategy?: string;
-  motionTopic?: string;
-  doorbellTopic?: string;
-  motionActive?: boolean;
-  motionSource?: string;
-  doorbellActive?: boolean;
-  hasLight?: boolean;
-  lightActive?: boolean;
-  hasSiren?: boolean;
-  sirenActive?: boolean;
-  realEntities?: CameraRealEntity[];
-  status?: "online" | "offline" | "unknown";
-  homeKitEnabled?: boolean;
-  setupUri?: string;
-  isPaired?: boolean;
-  port?: number;
-  pincode?: string;
-  setupId?: string;
-  uuid?: string;
-  lightEntityId?: string;
-  sirenEntityId?: string;
-  motionEntityId?: string;
-  liveViewCapabilities?: LiveViewCapabilities;
-  liveViewTelemetry?: LiveViewTelemetry;
-  hksvConfiguration?: {
-    resolution: [number, number, number];
-    fragmentLength: number;
-    prebufferLength: number;
-    audioSamplerate: number;
-  };
-  recordingCapabilities?: Array<[number, number, number]>;
 }
 
 export interface PtzViewport {
@@ -442,4 +363,62 @@ export interface SystemInfoResponse {
   matterVersion: string;
   matterbridgeVersion: string;
   timestamp?: number;
+}
+
+export interface McpCredentialRecord {
+  id: string;
+  label: string;
+  tokenPreview: string;
+  tools: string[];
+  createdAt: string;
+  updatedAt: string;
+  expiresAt: string;
+  revoked: boolean;
+  revokedAt?: string;
+  expired: boolean;
+  status: "active" | "revoked" | "expired";
+}
+
+export interface McpAuditRecord {
+  id: string;
+  ts: string;
+  type: string;
+  actor: string;
+  target?: string | null;
+  action?: string | null;
+  ok: boolean;
+  detail: string;
+}
+
+export interface McpRepairProposal {
+  action: string;
+  reason: string;
+  targetEntityId?: string;
+}
+
+export interface McpStateResponse {
+  success: boolean;
+  mcpEnabled: boolean;
+  apiEndpoint: string;
+  mcpHttpEndpoint: string;
+  stdioCommand: string;
+  availableTools: string[];
+  allowedRepairActions: string[];
+  credentials: McpCredentialRecord[];
+  audit: McpAuditRecord[];
+  pendingApprovals: Array<{
+    approvalToken: string;
+    action: string;
+    targetEntityId: string | null;
+    expiresAt: string;
+    createdAt: string;
+    reason?: string;
+  }>;
+  proposedRepairs: McpRepairProposal[];
+  systemSummary: {
+    haConnected: boolean;
+    exportedNodes: number;
+    devicesCount: number;
+    issuesCount: number;
+  };
 }

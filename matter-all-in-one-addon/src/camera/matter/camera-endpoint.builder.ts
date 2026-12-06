@@ -1,12 +1,15 @@
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "matterbridge";
+import {
+  MatterbridgeEndpoint,
+  DeviceTypeDefinition,
+} from "@miao/native-endpoints";
 import {
   CameraAvStreamManagement,
   WebRtcTransportProvider,
-} from "matterbridge/matter/clusters";
+} from "@matter/types/clusters";
 import {
   CameraAvStreamManagementServer,
   WebRtcTransportProviderServer,
-} from "matterbridge/matter/behaviors";
+} from "@matter/node/behaviors";
 import {
   MATTER_BRIDGE_VENDOR_ID,
   getMatterSerialNumber,

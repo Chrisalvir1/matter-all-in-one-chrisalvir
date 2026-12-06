@@ -1,5 +1,8 @@
 import { sensorMeasurement } from "../utils/measurements.js";
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "matterbridge";
+import {
+  MatterbridgeEndpoint,
+  DeviceTypeDefinition,
+} from "@miao/native-endpoints";
 import {
   OnOff,
   LevelControl,
@@ -11,11 +14,11 @@ import {
   IlluminanceMeasurement,
   PressureMeasurement,
   FanControl,
-} from "matterbridge/matter/clusters";
+} from "@matter/types/clusters";
 import {
   MatterbridgeOnOffServer,
   MatterbridgeDoorLockServer,
-} from "matterbridge/behaviors";
+} from "@miao/native-endpoints/behaviors";
 import {
   onOffLight,
   dimmableLight,
@@ -29,7 +32,7 @@ import {
   fan,
   doorLock,
   windowCovering,
-} from "matterbridge";
+} from "@miao/native-endpoints";
 import { HomeAssistantPlatform } from "../platform.js";
 import { MqttClientManager, MqttDiscoveryEntry } from "./mqtt-client.js";
 import { safeSetAttribute } from "../utils/matter-attributes.js";
@@ -236,6 +239,7 @@ export class MqttEntity {
     this.endpoint.vendorId = 0xfff1;
     this.endpoint.vendorName = this.manufacturer.substring(0, 32);
     this.endpoint.productId = 0x8000;
+    this.endpoint.productName = (this.model || rawName).substring(0, 32);
     applyMatterFirmware(this.endpoint, this.platform);
 
     this.endpoint.createDefaultBasicInformationClusterServer(
@@ -245,13 +249,6 @@ export class MqttEntity {
       this.endpoint.vendorName,
       0x8000,
       this.endpoint.productName,
-    );
-    this.endpoint.createDefaultBridgedDeviceBasicInformationClusterServer(
-      rawName,
-      this.endpoint.serialNumber,
-      0xfff1,
-      this.endpoint.vendorName,
-      rawName,
     );
 
     // Apply behaviors according to domain

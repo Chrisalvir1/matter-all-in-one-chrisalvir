@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import "./mocks/matterbridge.mock.js";
 import { ClimateEntity } from "../src/entities/climate.entity.js";
 import { MatterDeviceTypes } from "../src/device-registry.js";
-import { Thermostat } from "matterbridge/matter/clusters";
+import { Thermostat } from "@matter/types/clusters";
 
 const platform = {
   matterbridge: { matterbridgeVersion: "3.11.1" },

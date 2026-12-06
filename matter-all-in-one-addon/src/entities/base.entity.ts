@@ -2,7 +2,10 @@ import { sensorMeasurement } from "../utils/measurements.js";
 /**
  * Base entity class for exposing Home Assistant entities to Matter.
  */
-import { DeviceTypeDefinition, MatterbridgeEndpoint } from "matterbridge";
+import {
+  DeviceTypeDefinition,
+  MatterbridgeEndpoint,
+} from "@miao/native-endpoints";
 import {
   OnOff,
   SmokeCoAlarm,
@@ -13,16 +16,16 @@ import {
   BooleanState,
   TemperatureMeasurement,
   RelativeHumidityMeasurement,
-} from "matterbridge/matter/clusters";
-import { ClusterId } from "matterbridge/matter/types";
+} from "@matter/types/clusters";
+import { ClusterId } from "@matter/types";
 import {
   MatterbridgeOnOffServer,
   MatterbridgeFanControlServer,
-} from "matterbridge/behaviors";
+} from "@miao/native-endpoints/behaviors";
 import {
   BasicInformationServer,
   BridgedDeviceBasicInformationServer,
-} from "matterbridge/matter/behaviors";
+} from "@matter/node/behaviors";
 import { HomeAssistantPlatform } from "../platform.js";
 import { HassState, isUnavailable } from "../utils/ha-state.js";
 import {
@@ -156,6 +159,9 @@ export class BaseEntity {
   }
 
   protected getMatterSerialNumber(): string {
+    if (this.entityId.startsWith("mqtt.")) {
+      return `MQTT-${this.entityId.replace("mqtt.", "")}`.substring(0, 32);
+    }
     return getMatterSerialNumber(this.platform, this.entityId);
   }
 
@@ -167,19 +173,23 @@ export class BaseEntity {
     applyMatterFirmware(endpoint, this.platform);
   }
 
+  public controlEntityId: string;
+
   constructor(
     platform: HomeAssistantPlatform,
     state: HassState,
     deviceType: DeviceTypeDefinition,
+    controlEntityId?: string,
   ) {
     this.platform = platform;
     this.entityId = state.entity_id;
+    this.controlEntityId = controlEntityId ?? state.entity_id;
     this.state = state;
     this.deviceType = deviceType;
   }
 
   protected getRequiredClusterIds(): ClusterId[] {
-    const [domain] = this.entityId.split(".");
+    const [domain] = this.controlEntityId.split(".");
     const clusters: ClusterId[] = [];
 
     if (
@@ -256,7 +266,7 @@ export class BaseEntity {
       mode: "server",
     });
 
-    const [domain] = this.entityId.split(".");
+    const [domain] = this.controlEntityId.split(".");
 
     this.endpoint.deviceType = this.deviceType.code;
     this.endpoint.deviceName = uniqueName;
@@ -468,8 +478,13 @@ export class BaseEntity {
   ): Promise<void> {
     const request =
       data === undefined
-        ? this.platform.ha.callService(domain, service, this.entityId)
-        : this.platform.ha.callService(domain, service, this.entityId, data);
+        ? this.platform.ha.callService(domain, service, this.controlEntityId)
+        : this.platform.ha.callService(
+            domain,
+            service,
+            this.controlEntityId,
+            data,
+          );
     return request
       .then(() => {
         this.serviceFailure = undefined;
@@ -532,11 +547,15 @@ export class BaseEntity {
           await this.platform.ha.callService(
             domain,
             service,
-            this.entityId,
+            this.controlEntityId,
             data,
           );
         } else {
-          await this.platform.ha.callService(domain, service, this.entityId);
+          await this.platform.ha.callService(
+            domain,
+            service,
+            this.controlEntityId,
+          );
         }
         this.serviceFailure = undefined;
         (this.platform as any).clearEntityCommandFailure?.(this.entityId);
@@ -693,7 +712,7 @@ export class BaseEntity {
   }
 
   protected registerCommandHandlers(_endpoint?: MatterbridgeEndpoint) {
-    const [domain] = this.entityId.split(".");
+    const [domain] = this.controlEntityId.split(".");
 
     if (
       domain === "light" ||
@@ -705,7 +724,11 @@ export class BaseEntity {
       this.endpoint.addCommandHandler("on", async () => {
         this.assertOnline();
         if (domain === "vacuum")
-          await this.platform.ha.callService(domain, "start", this.entityId);
+          await this.platform.ha.callService(
+            domain,
+            "start",
+            this.controlEntityId,
+          );
         else if (domain === "light") {
           this.setCommandLockout("onOff", true);
           this.cancelDebouncedService("turn_off");
@@ -716,7 +739,11 @@ export class BaseEntity {
           if (Date.now() - this.lastFanCommandTime < 150) return;
           await this.callHaServiceWithRetry(domain, "turn_on");
         } else
-          await this.platform.ha.callService(domain, "turn_on", this.entityId);
+          await this.platform.ha.callService(
+            domain,
+            "turn_on",
+            this.controlEntityId,
+          );
       });
 
       this.endpoint.addCommandHandler("off", async () => {
@@ -725,7 +752,7 @@ export class BaseEntity {
           await this.platform.ha.callService(
             domain,
             "return_to_base",
-            this.entityId,
+            this.controlEntityId,
           );
         else if (domain === "light") {
           this.setCommandLockout("onOff", false);
@@ -748,7 +775,11 @@ export class BaseEntity {
           this.setCommandLockout("fan_percentage", 0);
           await this.callHaServiceWithRetry(domain, "turn_off");
         } else
-          await this.platform.ha.callService(domain, "turn_off", this.entityId);
+          await this.platform.ha.callService(
+            domain,
+            "turn_off",
+            this.controlEntityId,
+          );
       });
 
       this.endpoint.addCommandHandler("toggle", async () => {
@@ -758,7 +789,7 @@ export class BaseEntity {
           await this.platform.ha.callService(
             domain,
             isCleaning ? "return_to_base" : "start",
-            this.entityId,
+            this.controlEntityId,
           );
         } else {
           const isOn = this.state.state === "on";
@@ -774,7 +805,7 @@ export class BaseEntity {
             await this.platform.ha.callService(
               domain,
               isOn ? "turn_off" : "turn_on",
-              this.entityId,
+              this.controlEntityId,
             );
           }
         }
@@ -921,7 +952,7 @@ export class BaseEntity {
             await this.platform.ha.callService(
               "fan",
               "set_direction",
-              this.entityId,
+              this.controlEntityId,
               { direction: haDir },
             );
           },
@@ -1215,7 +1246,7 @@ export class BaseEntity {
                 await this.platform.ha.callService(
                   "light",
                   "turn_on",
-                  this.entityId,
+                  this.controlEntityId,
                   { color_temp_kelvin: kelvin },
                 );
               } else {
@@ -1395,16 +1426,16 @@ export class BaseEntity {
       return false;
     }
     const myDeviceId = (this.platform.ha as any)?.hassEntities?.get(
-      this.entityId,
+      this.controlEntityId,
     )?.device_id;
     for (const [id, entity] of this.platform.entities) {
-      if (id === this.entityId) continue;
+      if (id === this.controlEntityId || id === this.entityId) continue;
       if (!id.startsWith("light.")) continue;
       if (!(/_segment_\d+$/i.test(id) || /_segment_/i.test(id))) continue;
 
       const matchesPrefix =
-        id.startsWith(this.entityId + "_segment_") ||
-        id.startsWith(this.entityId + "_");
+        id.startsWith(this.controlEntityId + "_segment_") ||
+        id.startsWith(this.controlEntityId + "_");
       const sameDevice =
         myDeviceId &&
         (this.platform.ha as any)?.hassEntities?.get(id)?.device_id ===
@@ -1458,7 +1489,7 @@ export class BaseEntity {
         );
       }
 
-      const [domain] = this.entityId.split(".");
+      const [domain] = this.controlEntityId.split(".");
       const updateFn = isInitialSync ? safeSetAttribute : safeUpdateAttribute;
 
       if (

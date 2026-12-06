@@ -5,8 +5,11 @@
  * Exposes them as a Matter 1.3 Oven (device type 0x007B) with a temperature controlled cabinet cavity.
  */
 
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "matterbridge";
-import { Oven } from "matterbridge/devices";
+import {
+  MatterbridgeEndpoint,
+  DeviceTypeDefinition,
+} from "@miao/native-endpoints";
+import { Oven } from "@miao/native-endpoints/devices";
 import { BaseEntity } from "./base.entity.js";
 import type { HassState } from "../utils/ha-state.js";
 import {
@@ -22,7 +25,7 @@ import {
   TemperatureControl,
   TemperatureMeasurement,
   OvenCavityOperationalState,
-} from "matterbridge/matter/clusters";
+} from "@matter/types/clusters";
 
 export class OvenEntity extends BaseEntity {
   declare public endpoint: Oven;

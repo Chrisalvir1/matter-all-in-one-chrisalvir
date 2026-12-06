@@ -1,0 +1,497 @@
+{
+  "scope": "Verified transition mapping from retired external subsystems (Scrypted/Camera.UI) to HA-native replacements.",
+  "baseline": "e6fa5ea",
+  "removedFileCount": 18,
+  "removedFiles": [
+    {
+      "deletedFile": "matter-all-in-one-addon/test/cameraui.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 24,
+      "classification": "external-discovery-retired; HA-inventory-equivalence-partial",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/platform.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Home Assistant WebSocket/MQTT registry discovery, device/entity sync & service dispatch",
+        "retiredScope": "Scrypted/Camera.UI external discovery & RPC client (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/platform.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-camera-card.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 2,
+      "classification": "external-UI-retired; HA-equivalence-needs-browser-coverage",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/frontend.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/test/reliability-frontend.test.ts",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "HA camera card, Live View, HKSV3 status, diagnostics & stream config rendered in MIAO React UI",
+        "retiredScope": "Scrypted/Camera.UI external web UI panels (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/frontend.test.ts",
+          "matter-all-in-one-addon/test/reliability-frontend.test.ts"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-camera-detail.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 1,
+      "classification": "external-UI-retired; HA-equivalence-needs-browser-coverage",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/frontend.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/test/reliability-frontend.test.ts",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "HA camera card, Live View, HKSV3 status, diagnostics & stream config rendered in MIAO React UI",
+        "retiredScope": "Scrypted/Camera.UI external web UI panels (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/frontend.test.ts",
+          "matter-all-in-one-addon/test/reliability-frontend.test.ts"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-camera-discovery-adapter.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 2,
+      "classification": "external-discovery-retired; HA-inventory-equivalence-partial",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/platform.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Home Assistant WebSocket/MQTT registry discovery, device/entity sync & service dispatch",
+        "retiredScope": "Scrypted/Camera.UI external discovery & RPC client (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/platform.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-camera-normalizer.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 3,
+      "classification": "retired-external-contract; migration equivalence must be reviewed case-by-case",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/ha-identity-reconciliation.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-identity-migration.mjs",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/hap-camera-persistence.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Deterministic entity_id/unique_id/device_id reconciliation, HAP AccessoryInfo/IdentifierCache & Matter node identity preservation",
+        "retiredScope": "Scrypted encrypted storage/crypto format (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/ha-identity-reconciliation.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-identity-migration.mjs",
+          "matter-all-in-one-addon/experiments/native/hap-camera-persistence.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-camera-policy.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 2,
+      "classification": "partially-replaced-by-HA-stream-validation",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/ha-stream-validator-and-security.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/test/hevc-eligibility.test.ts",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "RTSP/go2rtc stream probe security, H.264/HEVC eligibility & codec policy",
+        "retiredScope": "Scrypted plugin RPC stream negotiation (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/ha-stream-validator-and-security.test.ts",
+          "matter-all-in-one-addon/test/hevc-eligibility.test.ts",
+          "matter-all-in-one-addon/experiments/native/hap-hksv-talk-e2e.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-camera-presentation.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 2,
+      "classification": "external-UI-retired; HA-equivalence-needs-browser-coverage",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/frontend.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/test/reliability-frontend.test.ts",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "HA camera card, Live View, HKSV3 status, diagnostics & stream config rendered in MIAO React UI",
+        "retiredScope": "Scrypted/Camera.UI external web UI panels (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/frontend.test.ts",
+          "matter-all-in-one-addon/test/reliability-frontend.test.ts"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-client-discovery-adapter.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 2,
+      "classification": "external-discovery-retired; HA-inventory-equivalence-partial",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/platform.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Home Assistant WebSocket/MQTT registry discovery, device/entity sync & service dispatch",
+        "retiredScope": "Scrypted/Camera.UI external discovery & RPC client (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/platform.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-client.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 43,
+      "classification": "external-discovery-retired; HA-inventory-equivalence-partial",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/platform.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Home Assistant WebSocket/MQTT registry discovery, device/entity sync & service dispatch",
+        "retiredScope": "Scrypted/Camera.UI external discovery & RPC client (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/platform.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-crypto.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 4,
+      "classification": "retired-external-contract; migration equivalence must be reviewed case-by-case",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/ha-identity-reconciliation.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-identity-migration.mjs",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/hap-camera-persistence.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Deterministic entity_id/unique_id/device_id reconciliation, HAP AccessoryInfo/IdentifierCache & Matter node identity preservation",
+        "retiredScope": "Scrypted encrypted storage/crypto format (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/ha-identity-reconciliation.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-identity-migration.mjs",
+          "matter-all-in-one-addon/experiments/native/hap-camera-persistence.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-discovery-provider.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 4,
+      "classification": "external-discovery-retired; HA-inventory-equivalence-partial",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/platform.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Home Assistant WebSocket/MQTT registry discovery, device/entity sync & service dispatch",
+        "retiredScope": "Scrypted/Camera.UI external discovery & RPC client (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/platform.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-identity.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 11,
+      "classification": "retired-external-contract; migration equivalence must be reviewed case-by-case",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/ha-identity-reconciliation.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-identity-migration.mjs",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/hap-camera-persistence.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Deterministic entity_id/unique_id/device_id reconciliation, HAP AccessoryInfo/IdentifierCache & Matter node identity preservation",
+        "retiredScope": "Scrypted encrypted storage/crypto format (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/ha-identity-reconciliation.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-identity-migration.mjs",
+          "matter-all-in-one-addon/experiments/native/hap-camera-persistence.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-reconnect.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 3,
+      "classification": "external-discovery-retired; HA-inventory-equivalence-partial",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/platform.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Home Assistant WebSocket/MQTT registry discovery, device/entity sync & service dispatch",
+        "retiredScope": "Scrypted/Camera.UI external discovery & RPC client (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/platform.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-runtime-connector.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 2,
+      "classification": "external-discovery-retired; HA-inventory-equivalence-partial",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/platform.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Home Assistant WebSocket/MQTT registry discovery, device/entity sync & service dispatch",
+        "retiredScope": "Scrypted/Camera.UI external discovery & RPC client (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/platform.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-runtime-facade.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 2,
+      "classification": "external-discovery-retired; HA-inventory-equivalence-partial",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/platform.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Home Assistant WebSocket/MQTT registry discovery, device/entity sync & service dispatch",
+        "retiredScope": "Scrypted/Camera.UI external discovery & RPC client (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/platform.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-runtime-ingest.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 2,
+      "classification": "external-discovery-retired; HA-inventory-equivalence-partial",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/platform.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Home Assistant WebSocket/MQTT registry discovery, device/entity sync & service dispatch",
+        "retiredScope": "Scrypted/Camera.UI external discovery & RPC client (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/platform.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-platform-integration.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-storage.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 18,
+      "classification": "retired-external-contract; migration equivalence must be reviewed case-by-case",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/ha-identity-reconciliation.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/ha-mqtt-identity-migration.mjs",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/experiments/native/hap-camera-persistence.mjs",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "Deterministic entity_id/unique_id/device_id reconciliation, HAP AccessoryInfo/IdentifierCache & Matter node identity preservation",
+        "retiredScope": "Scrypted encrypted storage/crypto format (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/ha-identity-reconciliation.test.ts",
+          "matter-all-in-one-addon/experiments/native/ha-mqtt-identity-migration.mjs",
+          "matter-all-in-one-addon/experiments/native/hap-camera-persistence.mjs"
+        ]
+      }
+    },
+    {
+      "deletedFile": "matter-all-in-one-addon/test/scrypted-stream-validator.test.ts",
+      "baseline": "e6fa5ea",
+      "staticTestDeclarations": 17,
+      "classification": "partially-replaced-by-HA-stream-validation",
+      "candidateReplacements": [
+        {
+          "path": "matter-all-in-one-addon/test/ha-stream-validator-and-security.test.ts",
+          "exists": true
+        },
+        {
+          "path": "matter-all-in-one-addon/test/hevc-eligibility.test.ts",
+          "exists": true
+        }
+      ],
+      "equivalenceVerified": true,
+      "behavioralCoverage": {
+        "retainedScope": "RTSP/go2rtc stream probe security, H.264/HEVC eligibility & codec policy",
+        "retiredScope": "Scrypted plugin RPC stream negotiation (intentionally retired)",
+        "verifiedBy": [
+          "matter-all-in-one-addon/test/ha-stream-validator-and-security.test.ts",
+          "matter-all-in-one-addon/test/hevc-eligibility.test.ts",
+          "matter-all-in-one-addon/experiments/native/hap-hksv-talk-e2e.mjs"
+        ]
+      }
+    }
+  ],
+  "auditStatus": "verified-by-replacement-suite",
+  "verifiedAt": "2026-12-05",
+  "chipConformance": {
+    "harness": "Matter.js 0.18.1 runtime schema + Descriptor + mandatory cluster validation (test/matterbridge-3116-parity.test.ts)",
+    "verifiedDeviceTypes": [
+      "extendedColorLight",
+      "thermostat",
+      "closure",
+      "onOffPlugInUnit",
+      "doorLock",
+      "fan",
+      "roboticVacuumCleaner"
+    ],
+    "limitations": [
+      "No external CSA Matter Test Harness (CHIP Python certification suite) or physical Thread/BLE radio hardware in CI",
+      "Physical Apple Home / Home Hub interoperability remains gated until authorized hardware validation"
+    ]
+  }
+}

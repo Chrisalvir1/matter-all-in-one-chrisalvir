@@ -1,6 +1,9 @@
-import { DeviceTypeDefinition, MatterbridgeEndpoint } from "matterbridge";
-import { BasicVideoPlayer } from "matterbridge/devices";
-import { MediaPlayback, OnOff } from "matterbridge/matter/clusters";
+import {
+  DeviceTypeDefinition,
+  MatterbridgeEndpoint,
+} from "@miao/native-endpoints";
+import { BasicVideoPlayer } from "@miao/native-endpoints/devices";
+import { MediaPlayback, OnOff } from "@matter/types/clusters";
 import { BaseEntity } from "./base.entity.js";
 import type { HassState } from "../utils/ha-state.js";
 import {

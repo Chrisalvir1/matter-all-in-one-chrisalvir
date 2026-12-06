@@ -9,9 +9,12 @@
  * independent Matter server node (mode: 'server'), never as a bridged child.
  */
 
-import { MatterbridgeEndpoint, DeviceTypeDefinition } from "matterbridge";
-import { RoboticVacuumCleaner } from "matterbridge/devices";
-import { DescriptorServer } from "matterbridge/matter/behaviors";
+import {
+  MatterbridgeEndpoint,
+  DeviceTypeDefinition,
+} from "@miao/native-endpoints";
+import { RoboticVacuumCleaner } from "@miao/native-endpoints/devices";
+import { DescriptorServer } from "@matter/node/behaviors";
 import { BaseEntity } from "./base.entity.js";
 import { type HassState, isUnavailable } from "../utils/ha-state.js";
 import {

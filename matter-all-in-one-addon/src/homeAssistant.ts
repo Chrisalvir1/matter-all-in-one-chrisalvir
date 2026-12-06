@@ -34,8 +34,8 @@ import {
   LogLevel,
   rs,
   TimestampFormat,
-} from "matterbridge/logger";
-import { hasParameter } from "matterbridge/utils";
+} from "node-ansi-logger";
+import { hasParameter } from "@miao/native-endpoints/utils";
 import WebSocket, { ErrorEvent } from "ws";
 
 export type DeviceId = string;

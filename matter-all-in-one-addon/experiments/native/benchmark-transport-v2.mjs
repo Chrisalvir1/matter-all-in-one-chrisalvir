@@ -60,8 +60,9 @@ try {
     number: 1,
   });
   await server.add(aggregator);
+  const endpointCount = Number(process.env.MIAO_BENCH_ENDPOINTS ?? 32);
   const endpoints = [];
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < endpointCount; i++) {
     let ep;
     if (legacy) {
       ep = new legacy.MatterbridgeEndpoint(legacy.onOffLight, {
@@ -106,8 +107,8 @@ try {
       .sort((a, b) => a.id - b.id),
   };
   async function write(i) {
-    const ep = endpoints[i % 32],
-      value = Math.floor(i / 32) % 2 === 1;
+    const ep = endpoints[i % endpointCount],
+      value = Math.floor(i / endpointCount) % 2 === 1;
     if (legacy) await ep.setAttribute(6, "onOff", value);
     else if (mode === "native-direct-state")
       await ep.setStateOf(ep.behaviors.supported.onOff, { onOff: value });

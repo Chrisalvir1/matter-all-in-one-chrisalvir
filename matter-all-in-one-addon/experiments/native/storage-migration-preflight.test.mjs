@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { prepareStorageMigrationPreflight } from "./storage-migration-preflight.mjs";
+
+test("storage migration preflight builds atomic native-topology.json from v2.3.35 storage without mutating identities", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "miao-preflight-"));
+  const storageRoot = path.join(dir, ".matterbridge", "matterstorage");
+  try {
+    await mkdir(path.join(storageRoot, "LuzSala"), { recursive: true });
+    await writeFile(
+      path.join(dir, "node-identities.json"),
+      JSON.stringify({ "light.sala": "Luz Sala", "switch.baja": "Switch Baja" }),
+    );
+    await writeFile(path.join(dir, "exported-devices.json"), JSON.stringify(["light.sala"]));
+
+    // Pinned store 1 (active + commissioned)
+    await writeFile(path.join(storageRoot, "LuzSala", "matterbridge.uniqueId"), JSON.stringify("uid-luz-1"));
+    await writeFile(path.join(storageRoot, "LuzSala", "matterbridge.serialNumber"), JSON.stringify("sn-luz-1"));
+    await writeFile(path.join(storageRoot, "LuzSala", "matterbridge.deviceName"), JSON.stringify("Luz Sala"));
+    await writeFile(path.join(storageRoot, "LuzSala", "root.parts.light_sala.__number__"), JSON.stringify(1));
+    await writeFile(
+      path.join(storageRoot, "LuzSala", "root.operationalCredentials.fabrics"),
+      JSON.stringify({ 1: { fabricId: "1001", nodeId: "2", rootNodeId: "1" } }),
+    );
+
+    // Pinned store 2 (inactive)
+    await mkdir(path.join(storageRoot, "SwitchBaja"), { recursive: true });
+    await writeFile(path.join(storageRoot, "SwitchBaja", "persist.uniqueId"), JSON.stringify("uid-sw-2"));
+    await writeFile(path.join(storageRoot, "SwitchBaja", "persist.serialNumber"), JSON.stringify("sn-sw-2"));
+    await writeFile(path.join(storageRoot, "SwitchBaja", "root.parts.switch_baja.__number__"), JSON.stringify(2));
+
+    const res = await prepareStorageMigrationPreflight({ dataDir: dir, storageRoot });
+    assert.equal(res.status, "migrated");
+    assert.equal(res.summary.total, 2);
+    assert.equal(res.summary.active, 1);
+    assert.equal(res.summary.inactive, 1);
+    assert.equal(res.summary.totalFabrics, 1);
+
+    const manifest = JSON.parse(await readFile(path.join(storageRoot, "native-topology.json"), "utf8"));
+    assert.equal(manifest.version, 1);
+    assert.equal(manifest.plans.length, 2);
+    assert.equal(manifest.plans[0].previous.uniqueId, "uid-luz-1");
+    assert.equal(manifest.plans[0].previous.number, 1);
+    assert.equal(manifest.plans[1].previous.number, 2);
+    assert.equal(manifest.plans[1].active, false);
+
+    // Idempotent second run does not overwrite existing native-topology.json
+    const second = await prepareStorageMigrationPreflight({ dataDir: dir, storageRoot });
+    assert.equal(second.status, "already-migrated");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("storage migration preflight fails closed on missing or duplicate identity without writing manifest", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "miao-preflight-fail-"));
+  const storageRoot = path.join(dir, ".matterbridge", "matterstorage");
+  try {
+    await mkdir(storageRoot, { recursive: true });
+    await writeFile(path.join(dir, "node-identities.json"), JSON.stringify({ "light.missing": "Luz Missing" }));
+    await assert.rejects(
+      prepareStorageMigrationPreflight({ dataDir: dir, storageRoot }),
+      /Missing or unsafe historical Matter storage/,
+    );
+    await assert.rejects(readFile(path.join(storageRoot, "native-topology.json"), "utf8"));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("storage migration preflight fails closed when historical endpoint number is missing", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "miao-preflight-nonum-"));
+  const storageRoot = path.join(dir, ".matterbridge", "matterstorage");
+  try {
+    await mkdir(path.join(storageRoot, "LuzSinNum"), { recursive: true });
+    await writeFile(path.join(dir, "node-identities.json"), JSON.stringify({ "light.sinnum": "Luz Sin Num" }));
+    await writeFile(path.join(storageRoot, "LuzSinNum", "matterbridge.uniqueId"), JSON.stringify("uid-no-num"));
+    await writeFile(path.join(storageRoot, "LuzSinNum", "matterbridge.serialNumber"), JSON.stringify("sn-no-num"));
+    await assert.rejects(
+      prepareStorageMigrationPreflight({ dataDir: dir, storageRoot }),
+      /Missing historical Matter endpoint number/,
+    );
+    await assert.rejects(readFile(path.join(storageRoot, "native-topology.json"), "utf8"));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

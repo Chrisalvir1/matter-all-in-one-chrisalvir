@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CameraSourceResolver } from "../src/camera/camera-source-resolver.js";
 
+// Source-selection fixtures use synthetic URLs. Probe behavior has its own tests.
+vi.mock("../src/camera/homekit/ffmpeg-helper.js", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    probeCameraSource: vi.fn().mockResolvedValue({ valid: false }),
+  };
+});
+
 function makeState(attrs: Record<string, any> = {}) {
   return {
     entity_id: "camera.driveway",
