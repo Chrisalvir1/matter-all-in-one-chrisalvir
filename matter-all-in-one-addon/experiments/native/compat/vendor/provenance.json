@@ -1,0 +1,599 @@
+{
+  "source": "https://github.com/Luligu/matterbridge",
+  "version": "3.11.6",
+  "license": "Apache-2.0",
+  "changes": "Relative import relocation only; no behavioral changes",
+  "files": {
+    "core/dist/behaviors/activatedCarbonFilterMonitoringServer.d.ts": {
+      "sourceSha256": "cd0815d8713e541b9401c241cb60e5d867085427fe1f3760080388cbe2003e42",
+      "rewrittenSha256": "77f2ac2e09b2d160b2ca7e0068649dd248a2808f505bc400924adfb1d6f20638"
+    },
+    "core/dist/behaviors/activatedCarbonFilterMonitoringServer.js": {
+      "sourceSha256": "038eb497418263a68379a6a5046b1436917200996f2eaab97939c8c61fce66d4",
+      "rewrittenSha256": "b53e4309f3ca38d119cf8c8bc4ef845a6cf22f3a00fd2043c78c013f23654ad3"
+    },
+    "core/dist/behaviors/bindingServer.d.ts": {
+      "sourceSha256": "0b7e284155bbd4b8ed110fdb05f82a59b55341a2ba1f3ce0525e4ed8b5b1a31f",
+      "rewrittenSha256": "39d06e7dfe9ad252ed7fb571476234e13cdd5fee44b321043dbb5cc412796058"
+    },
+    "core/dist/behaviors/bindingServer.js": {
+      "sourceSha256": "0c8a9328a86d9992d320c81eaec5f039d432a43d2262f2d44ced3cdcc38c6703",
+      "rewrittenSha256": "5643c4cc424b32020a3ad9794377569ec0bf6ad931b3467df4463b34e2be45a1"
+    },
+    "core/dist/behaviors/booleanStateConfigurationServer.d.ts": {
+      "sourceSha256": "16971fbc6827db50dab4650e7288c25937477599153bb2b1da25bc16100dad65",
+      "rewrittenSha256": "d1406eb903dc3404af38409cf73c8a3d3bc7ea81a8eec85e5191198ec57deb21"
+    },
+    "core/dist/behaviors/booleanStateConfigurationServer.js": {
+      "sourceSha256": "34d4c9c9d02ed39e9994d3cc5d3170f1355b347b463512154ed4543dc209d456",
+      "rewrittenSha256": "912c9efce74de4f9a604ad54a83863c0c6920801e331d9231992f6d367fcb13a"
+    },
+    "core/dist/behaviors/colorControlServer.d.ts": {
+      "sourceSha256": "316e07f7f6b64b5c2b9f914c7bd7967817f95e477797eb08bb7d03c8af238873",
+      "rewrittenSha256": "8b71f4c7dac7536a5289e5583e6412670b44296d447a58851595d8ec6fa46d28"
+    },
+    "core/dist/behaviors/colorControlServer.js": {
+      "sourceSha256": "6140cd99686bc469c79b435e5af54ff92114760abb94d7a708aa120f6549106d",
+      "rewrittenSha256": "3de3316a0d2669860aacff19c38ada70cfe95ea96cc48084a7615187f4d7fa4c"
+    },
+    "core/dist/behaviors/deviceEnergyManagementModeServer.d.ts": {
+      "sourceSha256": "fbff9c134018c77cd8ae77d4e12933dabee8390874dffb7d5a7f60cbad52d34b",
+      "rewrittenSha256": "c66437b817577572521f2352732511dc89160447a4d286d92ad1deaac066485b"
+    },
+    "core/dist/behaviors/deviceEnergyManagementModeServer.js": {
+      "sourceSha256": "828ffd7b892a17c917621b660d98417f93c90b43bc3f2b1fdd14e952ac4cb240",
+      "rewrittenSha256": "e9638a0c580ddbf4b361c246e2eaa3cc6e87d1fa3ae3b680d3112a9e9e8a7069"
+    },
+    "core/dist/behaviors/deviceEnergyManagementServer.d.ts": {
+      "sourceSha256": "47dd13d80e4f42f97811a19f045f69cf1002421c0321125adbb12e9272922de8",
+      "rewrittenSha256": "3db2c472097a567cfc97ee144f8905b3a006dd4ab62845f4ff59b2fde7b8d3f9"
+    },
+    "core/dist/behaviors/deviceEnergyManagementServer.js": {
+      "sourceSha256": "8cddae251176854f052b4f001f9e8d5349ad50fbaf5b78bdba1f1e6bc360c3a5",
+      "rewrittenSha256": "40383de075dc98d543493a11f1b18af78c8ceae907c17c15e641707a1e0f388a"
+    },
+    "core/dist/behaviors/doorLockServer.d.ts": {
+      "sourceSha256": "5156966566acb00a07038132689efae0f6058f9892d968b12baec190d8154222",
+      "rewrittenSha256": "e5aa8f96c7c0b5c7173321d10ef9d9153b93e97fb063575d625ad10215b42f16"
+    },
+    "core/dist/behaviors/doorLockServer.js": {
+      "sourceSha256": "202f9c5eb9321e43d3867bbbf19a44671cbc5e42130c34310dca40bc23b58c8e",
+      "rewrittenSha256": "048d9831d17f1d702dc7f7b55a8af79ec1925c5ccdadebff9e5f4e238eb63555"
+    },
+    "core/dist/behaviors/fanControlServer.d.ts": {
+      "sourceSha256": "c55aee9ce2efc9ed54a82aa9fa9c4d2218f1b1f67760ebee3bad3e7c4fd89746",
+      "rewrittenSha256": "a3a030ab4333d70e3ce86d919ffaaa8d1b46a3df2955475b60d2cc7b8a14e414"
+    },
+    "core/dist/behaviors/fanControlServer.js": {
+      "sourceSha256": "abf468e9ea7e803ffef25d08fc4292ef08293adc5b83d0befb4bb3acdfddcfa1",
+      "rewrittenSha256": "86396250c235dc449f3dc6d8a9fcf25732ac6fcb5d99453903315cfd843c4597"
+    },
+    "core/dist/behaviors/hepaFilterMonitoringServer.d.ts": {
+      "sourceSha256": "0dbfdfa8bf8484c9ca1caf99f71b8657d260f34dee5b094e4c6b3e24d810886e",
+      "rewrittenSha256": "c4ed272fc758fea1a26ecfc87ffe3849fb769582fc8886257b055048b3f2f96c"
+    },
+    "core/dist/behaviors/hepaFilterMonitoringServer.js": {
+      "sourceSha256": "cf7bbf42268f9aa736ecfa840f9a610cea158b17c02db5eb3ab106ac5ef80106",
+      "rewrittenSha256": "eb2e01c872614d2833edca42ec69e746315ac94d191389dfa20a3a263f112226"
+    },
+    "core/dist/behaviors/identifyServer.d.ts": {
+      "sourceSha256": "4a4ae92b2e41ac7b9135516ee09bfb3ee6776dcbe1ae51ef1cdadef08a877ba0",
+      "rewrittenSha256": "e41248716b5b32cea121e4f147b198246cd334d986e99159222e1529e10f0289"
+    },
+    "core/dist/behaviors/identifyServer.js": {
+      "sourceSha256": "a424acd17f6ddc4ed221acc6e1ce2b8a1eeddcffd0e5ac00b72820784caf4c6b",
+      "rewrittenSha256": "358ff8aad2c48b419907a1e75bfb84f5338b0afd40b7d53ba78348a1e7dc5f12"
+    },
+    "core/dist/behaviors/levelControlServer.d.ts": {
+      "sourceSha256": "4e75b43ae61f37634aec849a9c39cb5a7e59cb5ddc1b8eceac4d6d8177fa7c7d",
+      "rewrittenSha256": "7379fd544906d3a01c09e86c4828fc7750f4568a7afe68addacf58ee6020e4b4"
+    },
+    "core/dist/behaviors/levelControlServer.js": {
+      "sourceSha256": "1961cd7e7e9565d7f0011b4f441ba725f3490554688f2ac71a9958d09e665115",
+      "rewrittenSha256": "266a5c08cf2e0301bebf6c6cc1424ab47863b28a1efc5e1d300378e911b7c228"
+    },
+    "core/dist/behaviors/matterbridgeServer.d.ts": {
+      "sourceSha256": "b9c25255c7cb2622c41b1843d1e5da74135c5524ca4af2acfd9036a0678107a0",
+      "rewrittenSha256": "19d6e019adf145a606d96c53e86062dca6e17daf13cb69397d39825ebb260e34"
+    },
+    "core/dist/behaviors/matterbridgeServer.js": {
+      "sourceSha256": "806d0b743a787b65292303cf3e8ebb0f5b51a55000fa2956b9f3fe939449cf0d",
+      "rewrittenSha256": "2bed1183bd281feb17edd40892d55d8a90c356996d9ede0f0f6e240616f83d54"
+    },
+    "core/dist/behaviors/modeSelectServer.d.ts": {
+      "sourceSha256": "9a99bdb466a030e868068315f6989108eba15f9722970d0d5952e81badef4ce8",
+      "rewrittenSha256": "09745d4bb6281a0347ba3f1ef6acdb284f4793353cc9491e2e4dfc8f0b333325"
+    },
+    "core/dist/behaviors/modeSelectServer.js": {
+      "sourceSha256": "a4b5069c2b6096f2559d382d74ddf69bad914b52cbf1a9c09b834b1e21d70a97",
+      "rewrittenSha256": "2fd7cb4904652ad7feabf7c538f2c5377513095184f4db6ab1e195677e869aae"
+    },
+    "core/dist/behaviors/occupancySensingServer.d.ts": {
+      "sourceSha256": "34753ea9e9392c84f66d3bafb85b83fb8a71fe52bbbd5eed469d7d9c13e65482",
+      "rewrittenSha256": "d129bb30bc2bb756668bb59a4ff566a8be062d2b03ada6b28ed4d095785f2f4d"
+    },
+    "core/dist/behaviors/occupancySensingServer.js": {
+      "sourceSha256": "5211c42efe766e009cbcef5939fc62ab9543ae69b905c01d4b93773fef33a8ff",
+      "rewrittenSha256": "6a7de299bc7f622d0aa605e26e72a26fac2c5f4542c81e7ca335eac1b659915f"
+    },
+    "core/dist/behaviors/onOffServer.d.ts": {
+      "sourceSha256": "abb9f1dc7d5fbf9deb5eb41590c7a0e86fe4d77e1c8d49bc54855f2c7c691289",
+      "rewrittenSha256": "438e08043760586a695317f7efc49cd64d885739229d6f8182c104fff3cbb3c9"
+    },
+    "core/dist/behaviors/onOffServer.js": {
+      "sourceSha256": "7876239201b122ed949f7c73a90840b3a30980701b195c3ef572114a869948bb",
+      "rewrittenSha256": "a8aacb74de34410ea97978396235bc1eac65ac9cd7329a6fd06bda2410863959"
+    },
+    "core/dist/behaviors/operationalStateServer.d.ts": {
+      "sourceSha256": "5244c1e04c8ec093c22830656c210403529ca201bcd9ff564798fdf293056efc",
+      "rewrittenSha256": "f66ffa392bcb4814be6a41f5d19c121d6fdd98d018efdc91692f3ba3b351325b"
+    },
+    "core/dist/behaviors/operationalStateServer.js": {
+      "sourceSha256": "150f260633350064a359001f29e4e32e48e44cd8ed15d42a495b81d6ef4ac8c4",
+      "rewrittenSha256": "5403ca32a9acc5ca50100499952ed645e8aaec89f61be4177b8f8cb1c69e6d57"
+    },
+    "core/dist/behaviors/powerSourceServer.d.ts": {
+      "sourceSha256": "823f77312a1b5e1dce9243358d4e14da1035e6415e0d8315a46eb57e1094731c",
+      "rewrittenSha256": "72b0b95ae2986aaca931580ae4b45e32074ff6334757d44e7e8cd2de16ae684c"
+    },
+    "core/dist/behaviors/powerSourceServer.js": {
+      "sourceSha256": "c816cd79858eccab8f0a582a7359a739600b52d66440f2fe1a3642a409799c68",
+      "rewrittenSha256": "04c21c243ea280fef35f4037e87862f98679b5f1eb49067be42e3cefc4b00ecc"
+    },
+    "core/dist/behaviors/pumpConfigurationAndControlServer.d.ts": {
+      "sourceSha256": "946f106a78298abb47a35f82a7e72aa0d28bbafd1f01332231dc46741aa47fcd",
+      "rewrittenSha256": "9af674467aa8085ac76e5ce4e3df3fe1098cd40fec7c4527d6bf6308f775c41e"
+    },
+    "core/dist/behaviors/pumpConfigurationAndControlServer.js": {
+      "sourceSha256": "2334631db80cd8b12767354fd56c7130eb488f50f612fabfe02a59e16f842ba3",
+      "rewrittenSha256": "2c011eb357a28dc722f855f7e51190123bb3f08aa80e0bd1a9316e59803d00de"
+    },
+    "core/dist/behaviors/serviceAreaServer.d.ts": {
+      "sourceSha256": "7caa0e665707a0fcb53b31c7e1532d00e8c7fb5814b54eec726f40aca150cca7",
+      "rewrittenSha256": "06b980f2d0da50f2ace93755346d63df7b57e9242ff2f4de2434d50c91b9b36a"
+    },
+    "core/dist/behaviors/serviceAreaServer.js": {
+      "sourceSha256": "db49f77c2ab8390c519f06b6d691920a16061702dfdcfb0f49b1c0e6a1ac0232",
+      "rewrittenSha256": "e1e46ee64a58c57ba817066765fe3379e11440f85ebfe66cb680eaac168bd33f"
+    },
+    "core/dist/behaviors/smokeCoAlarmServer.d.ts": {
+      "sourceSha256": "f2ffa6ae88765254d3c0c6a7d9b092d2f8e32a50b153663ee74fd636fc5308bb",
+      "rewrittenSha256": "25827a641d80a4e8aa19fba4774d721eb21d780464e0e37131bc978b70b3bbf0"
+    },
+    "core/dist/behaviors/smokeCoAlarmServer.js": {
+      "sourceSha256": "583650737db87eba482e22fcd3dd2a69f93113aff35bc7c908acb0a39a3e4803",
+      "rewrittenSha256": "eeaf7a951e544080b733beae5e18932f50df427076496ec9cd7a9b195a5e3775"
+    },
+    "core/dist/behaviors/switchServer.d.ts": {
+      "sourceSha256": "1374b1921333be21cc28f32aaa52f97c4d34f8a04bd6ac2b31dc43251509c443",
+      "rewrittenSha256": "00f2f5925e20ce71752faffc77e7e85c212183d4368d5e470d1f4f61b862fe2f"
+    },
+    "core/dist/behaviors/switchServer.js": {
+      "sourceSha256": "72804ade6c36a995d84c5d45f641b8921bc7c9785a79d8486d2480db48f1ca5f",
+      "rewrittenSha256": "6a90f44ad737eb1f63abfa226f8214eda2fd6a5ba3a467a9acb422db31294570"
+    },
+    "core/dist/behaviors/temperatureAlarmServer.d.ts": {
+      "sourceSha256": "9085b4ee77ce0e4606090fea56ec4d0dc35b281e5d7c23cc6ecf04b8251e7428",
+      "rewrittenSha256": "f6e52dc3adafb5073815aca21c4fef798637ba9af3bff76c427822f2c41fab6f"
+    },
+    "core/dist/behaviors/temperatureAlarmServer.js": {
+      "sourceSha256": "63248e174a14be75e1574252d7260be2106bba980049f916896bfa9981209df2",
+      "rewrittenSha256": "2d39a44a9cb17d3c21c43858db0709b1925348107c59ebdaa66ddf695f1713f5"
+    },
+    "core/dist/behaviors/thermostatServer.d.ts": {
+      "sourceSha256": "30162ef7876baf448e829fc484d7b753b4e20040ab837c6f3b6dba8fe7d34b1b",
+      "rewrittenSha256": "465848a354f96a9985cdb2996cb45b1b75227ee8fa8c3df2011a064f008af896"
+    },
+    "core/dist/behaviors/thermostatServer.js": {
+      "sourceSha256": "57e36dc9422a8c9a6278720df01eec90524f734f2658447751c26fb1872411aa",
+      "rewrittenSha256": "c44d0c4212b00f2456e4d28d06e3bcc98e112a5a321afa5626d78d0bea54c984"
+    },
+    "core/dist/behaviors/valveConfigurationAndControlServer.d.ts": {
+      "sourceSha256": "6244b9c66ee28733ed258095285c8f72341edd15d9a8216e0f2e76a6df83f3f8",
+      "rewrittenSha256": "184ee3249e4cc4d664495350d4abb785fac2859132a2e104a2c5f67178f11b73"
+    },
+    "core/dist/behaviors/valveConfigurationAndControlServer.js": {
+      "sourceSha256": "5421c6440a40ebd93ded62049357eeeded2016bf0f8d604923613648fd58cfe7",
+      "rewrittenSha256": "1a4aac4973c25dde27bf3cc2f778b7d2af23d4a1cb6d4e71eead9635ee13f68d"
+    },
+    "core/dist/behaviors/waterTankLevelMonitoringServer.d.ts": {
+      "sourceSha256": "87dfe36620f2cb7c27e202db4cbbe2db446ae09fc7ec28639068c837d1d367c1",
+      "rewrittenSha256": "81007b84f6eafe2a83e112b0f75b722cc771114599323c931165c51536b16747"
+    },
+    "core/dist/behaviors/waterTankLevelMonitoringServer.js": {
+      "sourceSha256": "5d0c89672510a9f883b11746a640576b9856cc4bfc677ce1ba286ea4b7173d58",
+      "rewrittenSha256": "fdd72c8fb5df7220cba8a594b7b8a8800b50a76e2ebcdaa3e8b36a94a661215b"
+    },
+    "core/dist/behaviors/windowCoveringServer.d.ts": {
+      "sourceSha256": "7d15fd4ed864842cbb30b0b9ee79a5e272705884f8444103b800b3ac5d75fad4",
+      "rewrittenSha256": "8984d0c509a54e04ffd00c18275c9de022210cb818bad28001cac2fe3184547f"
+    },
+    "core/dist/behaviors/windowCoveringServer.js": {
+      "sourceSha256": "618dc365742ae8207deb05b4301e7a27b1a99c1f4e125fa1c607ba36be2fe6fa",
+      "rewrittenSha256": "72844fba0664b975f223c25344c60a8b94334777c64ce442190ab9ec295a7c0a"
+    },
+    "core/dist/clusters/closure-control.d.ts": {
+      "sourceSha256": "3e377dffc1dcbd3b9589de0d118df93da577e195c387ea25ad3e5ea228f3fb20",
+      "rewrittenSha256": "33fb6539873874c3460a5c35b0cb824137b0d02fdc745efdd9d474e86c6aeb76"
+    },
+    "core/dist/clusters/closure-control.js": {
+      "sourceSha256": "6295730dfe02957b3f5de49eb26512312131007147d87ac6cb556d60ff485a4b",
+      "rewrittenSha256": "3d5482855f008b15d79dfc1099dbcdbd59545689f6fd2cfcf07db73b830a1ac4"
+    },
+    "core/dist/clusters/closure-dimension.d.ts": {
+      "sourceSha256": "a6040051db703c2f1994c85935f7fb63a3d92e515c5b5813d01b3eed9479e2c9",
+      "rewrittenSha256": "44e9364fc1beb1312a1bb9d0f1553d8897c3cc6e80775fe73451bbd0f566e69d"
+    },
+    "core/dist/clusters/closure-dimension.js": {
+      "sourceSha256": "61ede056d171d74c180edc6d0b8263b36f5730cbf2fc8941b7e824190f9ba66c",
+      "rewrittenSha256": "0f684868a8ec28c81f51c2a7e1ec689a10c9e27b9388322ef38d94c4c2c86721"
+    },
+    "core/dist/devices/basicVideoPlayer.d.ts": {
+      "sourceSha256": "7410fce530bd0bf36fd0e1a432147f5e95b50e10c25374453b007ded66963732",
+      "rewrittenSha256": "2de664e049e39e4fab17d52d1ec1d5bd79bc369ecc9f639a522faa00e97bd06f"
+    },
+    "core/dist/devices/basicVideoPlayer.js": {
+      "sourceSha256": "9d0b6e86c8337ec8a916d3ee0963933ee11aea05e1b611bdb8e633068e2a7090",
+      "rewrittenSha256": "0b72a7a768034635f1d0566e231f72948c374e2f50c88b5e4ce3167e7426ecee"
+    },
+    "core/dist/devices/cooktop.d.ts": {
+      "sourceSha256": "106ef4c3f02d26cec3c6077afce963afd370825eb67b91b61102cb6506d964a3",
+      "rewrittenSha256": "006abda695508b555d66df834608022bc04be9fb53b84c795f11b9363aae4670"
+    },
+    "core/dist/devices/cooktop.js": {
+      "sourceSha256": "34b9bd48a457c9d3c35ad539e697586baf1760475e18ddf07c9c1cb90804a082",
+      "rewrittenSha256": "5825ee8662675d83cb2215d69117bd5f9b5ced433ed17cc2534ee1726dfa98a0"
+    },
+    "core/dist/devices/mediaHelpers.d.ts": {
+      "sourceSha256": "f8565ed9a8f460cea87e7d0bd2ec3f39bda0491c2b73c9c04b9bbf3908703d51",
+      "rewrittenSha256": "257627a7cbf48cc8a1824859f517c55524fbcdf600b4f13f6c7ccbeac73cf7da"
+    },
+    "core/dist/devices/mediaHelpers.js": {
+      "sourceSha256": "92dd92c5cfe4ffadcaeac001ce8efa766a9b2366151eb64514d7ed30bb3a72c8",
+      "rewrittenSha256": "c41417798313dd8296ad9df5b2209f198017142fede1a1017edb34ad52d51e9a"
+    },
+    "core/dist/devices/oven.d.ts": {
+      "sourceSha256": "42eda778e4c387f9cd6bc74e51f6aee52356d5554e0d3bc44bf0b096af9e62c4",
+      "rewrittenSha256": "bbd9a1fa3d28fa6d84e777ea4ff6da84c17b3bc762b921deebaa32b321e9b90f"
+    },
+    "core/dist/devices/oven.js": {
+      "sourceSha256": "089605fe1ee820b5b5199f74b0903d8cd7928a7d43299dcd8a41554b229ca537",
+      "rewrittenSha256": "52d6523b1a104558fc0c5a2ab8c308f926e66a88cc439f7d025aa3df544206ab"
+    },
+    "core/dist/devices/roboticVacuumCleaner.d.ts": {
+      "sourceSha256": "6bc4066e0a91fa8cd619224c0d15580689b787f9ce6e88eb667c965273c46d2f",
+      "rewrittenSha256": "09624a2848c3117594b2ab48bb47a4efe410cdad278547d15db413ed34a05648"
+    },
+    "core/dist/devices/roboticVacuumCleaner.js": {
+      "sourceSha256": "84ed64b2b263d23b4123e439ee2d5b80e9814d23926338dc44b73e9e823ca376",
+      "rewrittenSha256": "fa7c0785b45dc6eb7a8a83d847985875a8ef0d3730a28588ff86a78f7909e93f"
+    },
+    "core/dist/devices/temperatureControl.d.ts": {
+      "sourceSha256": "e7a24e6991a31e7f37d75f61ea0e91fbf480ba47d4bb84466615031d9e9968b5",
+      "rewrittenSha256": "eb8e1f904d65bd438feaaee08355ac01ab6425769006343ae35e4d3ff91e3c1d"
+    },
+    "core/dist/devices/temperatureControl.js": {
+      "sourceSha256": "87ee54681ae988817b2c5ae36db50f2bed43d7aa55d63cd863f1e1ae0388b33e",
+      "rewrittenSha256": "12746a55a0d36b622f2aabdc84fc906e565709684c66e728c7032286649b7e8d"
+    },
+    "core/dist/matterbridgeDeviceTypes.d.ts": {
+      "sourceSha256": "86b39d9ef53ad2e7fd6b140330802b6ac62aa7b63b0f2fc7f13a39f6db613650",
+      "rewrittenSha256": "c744ab4642b0e01b89e6a51f9e7ddf6c7eb804b31b29973b4389c252b0eba815"
+    },
+    "core/dist/matterbridgeDeviceTypes.js": {
+      "sourceSha256": "e4a6f3f2b667485ef0ed1156ca1cfed9aec41ea0e1e31b8005f5c7cd1c72fc7e",
+      "rewrittenSha256": "ead23b12b1ba7a2bd7c3ccf3f7ec370d65d1b9dfd5460c21d0b141a9ed35caf5"
+    },
+    "core/dist/matterbridgeEndpoint.d.ts": {
+      "sourceSha256": "631343ccde0279ae35a2795d622ab7927b4b039225063ec38a672298f194e6f2",
+      "rewrittenSha256": "a3b818c494c836f5167160e6f593d518ce8d95bbfe2ff69f0ffc7129ef475fe0"
+    },
+    "core/dist/matterbridgeEndpoint.js": {
+      "sourceSha256": "44a12f74dae7c3ed7961a9f3e0d210db82926f9b1d5e39a6c8a8b4959cd2b149",
+      "rewrittenSha256": "a556fa15c8898cb36081169eaf694d9fc067f5c1eafcbe5ca44e702905887d7e"
+    },
+    "core/dist/matterbridgeEndpointCommandHandler.d.ts": {
+      "sourceSha256": "5536be5b4f2bf95246b4f55ee84638edc35507763146dc77a53878a28d45c31e",
+      "rewrittenSha256": "c4b976f26907751cdc41ce60a633da514b0e38046a31ca7503e848d13df6a487"
+    },
+    "core/dist/matterbridgeEndpointCommandHandler.js": {
+      "sourceSha256": "1660151bc5abfdeed9be6fcad74b2ff365ffcfbfbf24beac8338ab2e300564d7",
+      "rewrittenSha256": "85373bfd08b9234296da4194d227deac4ef5925408ee075a059af7f910d46ba9"
+    },
+    "core/dist/matterbridgeEndpointHelpers.d.ts": {
+      "sourceSha256": "d46a5ab5875cdae30a2bbc63364905fe58de2fac393b9e39e48c0e775336c708",
+      "rewrittenSha256": "5a12593e1c271644d996b133aa5094aeb0e06c454584f84a5bcd7b39b004bddd"
+    },
+    "core/dist/matterbridgeEndpointHelpers.js": {
+      "sourceSha256": "0ac534b610e89211de1ec0831e8bb329df4ed47223c1926aae290cf4bc7b7172",
+      "rewrittenSha256": "efdd43181a17c02d2f58070a08cf2115055f77998f420d476b20d50f75ebd859"
+    },
+    "core/dist/matterbridgeEndpointTypes.d.ts": {
+      "sourceSha256": "eb8ff8ff71bcc9bd3096c9f4f08e01a529eacdfab020ed7be78cd45b625cfd2c",
+      "rewrittenSha256": "4e3625238b749519be54a46ab28e7950cdc6d9866685563a3d33efa7e24d200f"
+    },
+    "core/dist/matterbridgeEndpointTypes.js": {
+      "sourceSha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
+      "rewrittenSha256": "16df0744cf347038c2472e769af43ad969ccd44560efa103e45b50dcd3fc4bfa"
+    },
+    "utils/dist/commandLine.d.ts": {
+      "sourceSha256": "fc6dd53fa14d3cb0189da2ecd9b0452905b4b6d06fd0e24613c41e33eb0cc773",
+      "rewrittenSha256": "be36822558da3dd92573015e6f822b2c7317415b9f5e2a01e7d70d4ba0425add"
+    },
+    "utils/dist/commandLine.js": {
+      "sourceSha256": "9aeb19a2639e984df026e369c57e695646c69e976dac214efc7b7faefe1db7f9",
+      "rewrittenSha256": "31835428f625e3cec8d43cf24ccfafd4bb9a1d5f9cc59f7530214b5e6c107346"
+    },
+    "utils/dist/deepEqual.d.ts": {
+      "sourceSha256": "b097714d93f61587b7f60c2d0a067e529004aaf531cc71d477d7df1286eae822",
+      "rewrittenSha256": "bbb31877d7286a9c02f7470335fc325a052fff74f953c72aa37a9dd1c57dae03"
+    },
+    "utils/dist/deepEqual.js": {
+      "sourceSha256": "0a9aeb26a802911be08535b71623337b839ba989065d65f179ab50bd217648c4",
+      "rewrittenSha256": "78dc614efa6199477f75c365d6f05300aa0043b5480484cfaa629417c273f804"
+    },
+    "utils/dist/enumDescription.d.ts": {
+      "sourceSha256": "22acb6e4ea2df9de23bec5e2f1b7c658cdd5bd9c5cef5c4ffc15c5f3bd271a15",
+      "rewrittenSha256": "aa3d224b2d8c78160e5c7d68c7068030d851700c410a62d9ccbde8a730d5719a"
+    },
+    "utils/dist/enumDescription.js": {
+      "sourceSha256": "5301bcad3c17a2f97fa700b8f05cad926252b8f3721118b65f3c3e2328f605cb",
+      "rewrittenSha256": "e3fca859df3bd52b3e82485f765861f0b55cf2f8fc143cd1ebe99f690853680e"
+    },
+    "utils/dist/error.d.ts": {
+      "sourceSha256": "5f4d8319701fff7caf22e74d315e5da4014618cb1317a5439e9583df05eaf0f2",
+      "rewrittenSha256": "80b276c2ca1c070b74f5e2b09ffd27c51e127b798e293d04f2ef50f1d131dc29"
+    },
+    "utils/dist/error.js": {
+      "sourceSha256": "f9c4c1a279e287c4ff66e530369a901d604fd35e4f80db5499ad1f6fc1d8516c",
+      "rewrittenSha256": "e5278587e3ce876d3e80a0f90669710df00562d6e2b1d4a2faafcaa73e0518f5"
+    },
+    "utils/dist/loader.d.ts": {
+      "sourceSha256": "c8d3bded1b360abd3639fcf8d8197cef336a62140d077fef9308c2e34d37e2e5",
+      "rewrittenSha256": "bf12df24c3a857b1f499a1305e18ead264d75c384333836bf5bd7589ad976d53"
+    },
+    "utils/dist/loader.js": {
+      "sourceSha256": "c528a1d70513e7301e95a202c3e1e43f9ce040a8e7338965d72825aa0b98b497",
+      "rewrittenSha256": "96cc3f5e9706a449127658aeab81e92a532c43287ef72175b032f0c31606111c"
+    },
+    "utils/dist/validate.d.ts": {
+      "sourceSha256": "dc4eb7c53c68d6646a39680f1840ab4636d075bc783e4a39ddb3337bfd28ab16",
+      "rewrittenSha256": "aad181cc499f2204776a067b9caab234d63bb99f270e1ddc6d188c36c6d3391e"
+    },
+    "utils/dist/validate.js": {
+      "sourceSha256": "4ad0734342e66a3dffad96ad374bd48b4ec9dae1d8137565842723b1a27a4d88",
+      "rewrittenSha256": "6d84c6b99ccafa83aff49e4f27dc92374ff0fe692db6d3eff126b1b714a4f67a"
+    },
+    "utils/dist/wait.d.ts": {
+      "sourceSha256": "a1b590227c47bb75d067238d77bb88430001a818d8e8cbf4f30ddcb2384c9066",
+      "rewrittenSha256": "7831a18d23a3e5fc6e5f35a00ff0c2bd0912b6c7d29965b47c8d0f19e6a2de75"
+    },
+    "utils/dist/wait.js": {
+      "sourceSha256": "5ff940cfcd3d803629e46d301600011b45ad1e3bfe9532c7043db051e53dd86d",
+      "rewrittenSha256": "850a1926a4c7db414356cd6c07b755e70b1690da6c1dcf8bfe35ff11d3328122"
+    },
+    "utils/dist/port.js": {
+      "sourceSha256": "02c9c2db455e8e3b114b2650c5484693f1ff9aea98acff925cf0752333940e95",
+      "rewrittenSha256": "2bc2f6c85cca746827dcd3c849eca972dd2177dadbbc68fb335d00c519f2e825"
+    },
+    "utils/dist/port.d.ts": {
+      "sourceSha256": "bdfb9c99d8d2aa3aacbe4993fe8de2efcec5db85a5a5aba1f3acee6acee472fb",
+      "rewrittenSha256": "0f47ff1a7bb7fd185610dbf7bc79f8ed4bb01324832ba0a56e912cbe0a389c1c"
+    }
+  },
+  "externalImports": [
+    "@matter/general",
+    "@matter/main",
+    "@matter/main/model",
+    "@matter/main/node",
+    "@matter/model",
+    "@matter/node",
+    "@matter/node/behaviors/account-login",
+    "@matter/node/behaviors/activated-carbon-filter-monitoring",
+    "@matter/node/behaviors/air-quality",
+    "@matter/node/behaviors/ambient-context-sensing",
+    "@matter/node/behaviors/application-basic",
+    "@matter/node/behaviors/application-launcher",
+    "@matter/node/behaviors/audio-output",
+    "@matter/node/behaviors/basic-information",
+    "@matter/node/behaviors/binding",
+    "@matter/node/behaviors/boolean-state",
+    "@matter/node/behaviors/boolean-state-configuration",
+    "@matter/node/behaviors/bridged-device-basic-information",
+    "@matter/node/behaviors/carbon-dioxide-concentration-measurement",
+    "@matter/node/behaviors/carbon-monoxide-concentration-measurement",
+    "@matter/node/behaviors/channel",
+    "@matter/node/behaviors/closure-control",
+    "@matter/node/behaviors/closure-dimension",
+    "@matter/node/behaviors/color-control",
+    "@matter/node/behaviors/content-app-observer",
+    "@matter/node/behaviors/content-control",
+    "@matter/node/behaviors/content-launcher",
+    "@matter/node/behaviors/descriptor",
+    "@matter/node/behaviors/device-energy-management",
+    "@matter/node/behaviors/device-energy-management-mode",
+    "@matter/node/behaviors/door-lock",
+    "@matter/node/behaviors/electrical-energy-measurement",
+    "@matter/node/behaviors/electrical-grid-conditions",
+    "@matter/node/behaviors/electrical-power-measurement",
+    "@matter/node/behaviors/fan-control",
+    "@matter/node/behaviors/fixed-label",
+    "@matter/node/behaviors/flow-measurement",
+    "@matter/node/behaviors/formaldehyde-concentration-measurement",
+    "@matter/node/behaviors/general-diagnostics",
+    "@matter/node/behaviors/groups",
+    "@matter/node/behaviors/hepa-filter-monitoring",
+    "@matter/node/behaviors/identify",
+    "@matter/node/behaviors/illuminance-measurement",
+    "@matter/node/behaviors/keypad-input",
+    "@matter/node/behaviors/level-control",
+    "@matter/node/behaviors/low-power",
+    "@matter/node/behaviors/media-input",
+    "@matter/node/behaviors/media-playback",
+    "@matter/node/behaviors/messages",
+    "@matter/node/behaviors/mode-select",
+    "@matter/node/behaviors/nitrogen-dioxide-concentration-measurement",
+    "@matter/node/behaviors/occupancy-sensing",
+    "@matter/node/behaviors/on-off",
+    "@matter/node/behaviors/operational-state",
+    "@matter/node/behaviors/ota-software-update-provider",
+    "@matter/node/behaviors/ota-software-update-requestor",
+    "@matter/node/behaviors/oven-cavity-operational-state",
+    "@matter/node/behaviors/oven-mode",
+    "@matter/node/behaviors/ozone-concentration-measurement",
+    "@matter/node/behaviors/pm1-concentration-measurement",
+    "@matter/node/behaviors/pm10-concentration-measurement",
+    "@matter/node/behaviors/pm25-concentration-measurement",
+    "@matter/node/behaviors/power-source",
+    "@matter/node/behaviors/power-topology",
+    "@matter/node/behaviors/pressure-measurement",
+    "@matter/node/behaviors/pump-configuration-and-control",
+    "@matter/node/behaviors/radon-concentration-measurement",
+    "@matter/node/behaviors/relative-humidity-measurement",
+    "@matter/node/behaviors/rvc-clean-mode",
+    "@matter/node/behaviors/rvc-operational-state",
+    "@matter/node/behaviors/rvc-run-mode",
+    "@matter/node/behaviors/scenes-management",
+    "@matter/node/behaviors/service-area",
+    "@matter/node/behaviors/smoke-co-alarm",
+    "@matter/node/behaviors/soil-measurement",
+    "@matter/node/behaviors/switch",
+    "@matter/node/behaviors/target-navigator",
+    "@matter/node/behaviors/temperature-alarm",
+    "@matter/node/behaviors/temperature-control",
+    "@matter/node/behaviors/temperature-measurement",
+    "@matter/node/behaviors/thermostat",
+    "@matter/node/behaviors/thermostat-user-interface-configuration",
+    "@matter/node/behaviors/total-volatile-organic-compounds-concentration-measurement",
+    "@matter/node/behaviors/user-label",
+    "@matter/node/behaviors/valve-configuration-and-control",
+    "@matter/node/behaviors/wake-on-lan",
+    "@matter/node/behaviors/water-tank-level-monitoring",
+    "@matter/node/behaviors/window-covering",
+    "@matter/protocol",
+    "@matter/types/cluster",
+    "@matter/types/clusters/account-login",
+    "@matter/types/clusters/actions",
+    "@matter/types/clusters/activated-carbon-filter-monitoring",
+    "@matter/types/clusters/administrator-commissioning",
+    "@matter/types/clusters/air-quality",
+    "@matter/types/clusters/ambient-context-sensing",
+    "@matter/types/clusters/application-basic",
+    "@matter/types/clusters/application-launcher",
+    "@matter/types/clusters/audio-output",
+    "@matter/types/clusters/basic-information",
+    "@matter/types/clusters/binding",
+    "@matter/types/clusters/boolean-state",
+    "@matter/types/clusters/boolean-state-configuration",
+    "@matter/types/clusters/bridged-device-basic-information",
+    "@matter/types/clusters/camera-av-settings-user-level-management",
+    "@matter/types/clusters/camera-av-stream-management",
+    "@matter/types/clusters/carbon-dioxide-concentration-measurement",
+    "@matter/types/clusters/carbon-monoxide-concentration-measurement",
+    "@matter/types/clusters/channel",
+    "@matter/types/clusters/chime",
+    "@matter/types/clusters/closure-control",
+    "@matter/types/clusters/closure-dimension",
+    "@matter/types/clusters/color-control",
+    "@matter/types/clusters/commissioner-control",
+    "@matter/types/clusters/commodity-metering",
+    "@matter/types/clusters/commodity-price",
+    "@matter/types/clusters/commodity-tariff",
+    "@matter/types/clusters/concentration-measurement",
+    "@matter/types/clusters/content-app-observer",
+    "@matter/types/clusters/content-control",
+    "@matter/types/clusters/content-launcher",
+    "@matter/types/clusters/descriptor",
+    "@matter/types/clusters/device-energy-management",
+    "@matter/types/clusters/device-energy-management-mode",
+    "@matter/types/clusters/dishwasher-alarm",
+    "@matter/types/clusters/dishwasher-mode",
+    "@matter/types/clusters/door-lock",
+    "@matter/types/clusters/ecosystem-information",
+    "@matter/types/clusters/electrical-energy-measurement",
+    "@matter/types/clusters/electrical-grid-conditions",
+    "@matter/types/clusters/electrical-power-measurement",
+    "@matter/types/clusters/energy-evse",
+    "@matter/types/clusters/energy-evse-mode",
+    "@matter/types/clusters/energy-preference",
+    "@matter/types/clusters/fan-control",
+    "@matter/types/clusters/fixed-label",
+    "@matter/types/clusters/flow-measurement",
+    "@matter/types/clusters/formaldehyde-concentration-measurement",
+    "@matter/types/clusters/general-diagnostics",
+    "@matter/types/clusters/groups",
+    "@matter/types/clusters/hepa-filter-monitoring",
+    "@matter/types/clusters/identify",
+    "@matter/types/clusters/illuminance-measurement",
+    "@matter/types/clusters/keypad-input",
+    "@matter/types/clusters/laundry-dryer-controls",
+    "@matter/types/clusters/laundry-washer-controls",
+    "@matter/types/clusters/laundry-washer-mode",
+    "@matter/types/clusters/level-control",
+    "@matter/types/clusters/low-power",
+    "@matter/types/clusters/media-input",
+    "@matter/types/clusters/media-playback",
+    "@matter/types/clusters/messages",
+    "@matter/types/clusters/meter-identification",
+    "@matter/types/clusters/microwave-oven-control",
+    "@matter/types/clusters/microwave-oven-mode",
+    "@matter/types/clusters/mode-base",
+    "@matter/types/clusters/mode-select",
+    "@matter/types/clusters/nitrogen-dioxide-concentration-measurement",
+    "@matter/types/clusters/occupancy-sensing",
+    "@matter/types/clusters/on-off",
+    "@matter/types/clusters/operational-state",
+    "@matter/types/clusters/ota-software-update-provider",
+    "@matter/types/clusters/ota-software-update-requestor",
+    "@matter/types/clusters/oven-cavity-operational-state",
+    "@matter/types/clusters/oven-mode",
+    "@matter/types/clusters/ozone-concentration-measurement",
+    "@matter/types/clusters/pm1-concentration-measurement",
+    "@matter/types/clusters/pm10-concentration-measurement",
+    "@matter/types/clusters/pm25-concentration-measurement",
+    "@matter/types/clusters/power-source",
+    "@matter/types/clusters/power-topology",
+    "@matter/types/clusters/pressure-measurement",
+    "@matter/types/clusters/pump-configuration-and-control",
+    "@matter/types/clusters/push-av-stream-transport",
+    "@matter/types/clusters/radon-concentration-measurement",
+    "@matter/types/clusters/refrigerator-alarm",
+    "@matter/types/clusters/refrigerator-and-temperature-controlled-cabinet-mode",
+    "@matter/types/clusters/relative-humidity-measurement",
+    "@matter/types/clusters/resource-monitoring",
+    "@matter/types/clusters/rvc-clean-mode",
+    "@matter/types/clusters/rvc-operational-state",
+    "@matter/types/clusters/rvc-run-mode",
+    "@matter/types/clusters/scenes-management",
+    "@matter/types/clusters/service-area",
+    "@matter/types/clusters/smoke-co-alarm",
+    "@matter/types/clusters/soil-measurement",
+    "@matter/types/clusters/switch",
+    "@matter/types/clusters/target-navigator",
+    "@matter/types/clusters/temperature-alarm",
+    "@matter/types/clusters/temperature-control",
+    "@matter/types/clusters/temperature-measurement",
+    "@matter/types/clusters/thermostat",
+    "@matter/types/clusters/thermostat-user-interface-configuration",
+    "@matter/types/clusters/thread-network-diagnostics",
+    "@matter/types/clusters/tls-certificate-management",
+    "@matter/types/clusters/tls-client-management",
+    "@matter/types/clusters/total-volatile-organic-compounds-concentration-measurement",
+    "@matter/types/clusters/user-label",
+    "@matter/types/clusters/valve-configuration-and-control",
+    "@matter/types/clusters/wake-on-lan",
+    "@matter/types/clusters/water-heater-management",
+    "@matter/types/clusters/water-heater-mode",
+    "@matter/types/clusters/water-tank-level-monitoring",
+    "@matter/types/clusters/web-rtc-transport-provider",
+    "@matter/types/clusters/web-rtc-transport-requestor",
+    "@matter/types/clusters/window-covering",
+    "@matter/types/clusters/zone-management",
+    "@matter/types/common",
+    "@matter/types/datatype",
+    "@matter/types/globals",
+    "node-ansi-logger",
+    "node:crypto",
+    "node:util"
+  ]
+}

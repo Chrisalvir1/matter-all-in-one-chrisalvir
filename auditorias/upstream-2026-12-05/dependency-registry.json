@@ -1,0 +1,58 @@
+[
+  {
+    "package": "@matter/main",
+    "source": "https://registry.npmjs.org/@matter%2fmain",
+    "latest": "0.18.1",
+    "published": "2026-11-25T16:37:55.931Z",
+    "decision": "review-only; preserve validated pins and vendored patches"
+  },
+  {
+    "package": "@homebridge/hap-nodejs",
+    "source": "https://registry.npmjs.org/@homebridge%2fhap-nodejs",
+    "latest": "2.3.1",
+    "published": "2026-11-28T00:45:58.372Z",
+    "decision": "review-only; preserve validated pins and vendored patches"
+  },
+  {
+    "package": "werift",
+    "source": "https://registry.npmjs.org/werift",
+    "latest": "0.29.3",
+    "published": "2026-12-02T14:13:36.515Z",
+    "decision": "review-only; preserve validated pins and vendored patches"
+  },
+  {
+    "package": "ws",
+    "source": "https://registry.npmjs.org/ws",
+    "latest": "8.23.1",
+    "published": "2026-11-27T18:19:04.388Z",
+    "decision": "review-only; preserve validated pins and vendored patches"
+  },
+  {
+    "package": "typescript",
+    "source": "https://registry.npmjs.org/typescript",
+    "latest": "7.0.2",
+    "published": "2026-07-08T15:55:18.431Z",
+    "decision": "review-only; preserve validated pins and vendored patches"
+  },
+  {
+    "package": "@modelcontextprotocol/server",
+    "source": "https://registry.npmjs.org/@modelcontextprotocol%2fserver",
+    "latest": "2.4.0",
+    "published": "2026-10-23T18:20:13.773Z",
+    "decision": "review-only; preserve validated pins and vendored patches"
+  },
+  {
+    "package": "react",
+    "source": "https://registry.npmjs.org/react",
+    "latest": "19.3.1",
+    "published": "2026-10-14T16:47:15.290Z",
+    "decision": "review-only; preserve validated pins and vendored patches"
+  },
+  {
+    "package": "vite",
+    "source": "https://registry.npmjs.org/vite",
+    "latest": "8.4.1",
+    "published": "2026-12-02T03:26:07.850Z",
+    "decision": "review-only; preserve validated pins and vendored patches"
+  }
+]

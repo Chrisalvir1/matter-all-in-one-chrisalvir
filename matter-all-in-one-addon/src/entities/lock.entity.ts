@@ -1,5 +1,5 @@
-import { DeviceTypeDefinition } from "matterbridge";
-import { DoorLock } from "matterbridge/matter/clusters";
+import { DeviceTypeDefinition } from "@miao/native-endpoints";
+import { DoorLock } from "@matter/types/clusters";
 import { BaseEntity } from "./base.entity.js";
 import { HomeAssistantPlatform } from "../platform.js";
 import { HassState } from "../utils/ha-state.js";
@@ -7,7 +7,7 @@ import {
   safeSetAttribute,
   safeUpdateAttribute,
 } from "../utils/matter-attributes.js";
-import { ClusterId } from "matterbridge/matter/types";
+import { ClusterId } from "@matter/types";
 
 export class LockEntity extends BaseEntity {
   constructor(

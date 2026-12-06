@@ -1,14 +1,14 @@
 import { downloadDiagnosticText } from "../utils/download-diagnostics";
 import { redactDiagnosticLine } from "../../../utils/diagnostic-redaction";
 import React, { useState, useEffect } from "react";
-import { CameraRecord, CameraUiCameraItem, CameraRealEntity } from "../types";
+import { CameraRecord, CameraRealEntity } from "../types";
 import { api } from "../api/client";
 import { extractCameraBrand } from "./CameraCard";
 import { QRCodeDisplay, AppleHomeModernIcon } from "./QRCodeDisplay";
 import { copyToClipboard } from "../utils/clipboard";
 
 interface CameraConfigModalProps {
-  camera: CameraRecord | CameraUiCameraItem | null;
+  camera: CameraRecord | null;
   onClose: () => void;
   onRefresh: () => void;
   showToast: (msg: string, isError?: boolean) => void;
@@ -121,8 +121,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     id: string;
   } | null>(null);
   const [previewStats, setPreviewStats] = useState<any>(null);
-  const previewCameraId =
-    camera && ("cameraId" in camera ? camera.cameraId : camera.id);
+  const previewCameraId = camera?.cameraId;
   const [snapshot, setSnapshot] = useState<string>();
   useEffect(() => {
     setSnapshot(undefined);
@@ -190,14 +189,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
   const [exportMode, setExportMode] = useState<string>("auto");
   const [isTogglingHap, setIsTogglingHap] = useState(false);
 
-  const isCameraUi = Boolean(
-    camera && "id" in camera && !("cameraId" in camera),
-  );
-  const cameraId = camera
-    ? "cameraId" in camera
-      ? camera.cameraId
-      : camera.id
-    : "";
+  const cameraId = camera?.cameraId || "";
   const cameraName = camera?.name || "";
 
   // Initialize data when camera changes
@@ -221,46 +213,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     let prefTransport: "tcp" | "udp" = "tcp";
     let initialModel = "";
 
-    if (isCameraUi) {
-      const cui = camera as CameraUiCameraItem;
-      initialUrl = cui.rtspUrl || "";
-      initialModel = cui.model || "";
-      setModelInput(initialModel);
-      setRtspUrl(initialUrl);
-      setTransport("tcp");
-      setFreshMatterCode(null);
-      setFreshMatterManualCode(null);
-      setMultiAdminOpen(false);
-
-      const hasCurrentProbe =
-        cui.videoCodecSource === "ffprobe" &&
-        cui.codecProbeUrl === initialUrl &&
-        Boolean(cui.codecProbedAt);
-      if (hasCurrentProbe && cui.width && cui.height) {
-        setStreamVerified(true);
-        const w = cui.width;
-        const h = cui.height;
-        const codec = (cui.videoCodec || "desconocido").toUpperCase();
-        const fpsVal = cui.fps || "—";
-        const audioStr = cui.hasAudio
-          ? `Con Audio (${cui.audioCodec || "códec no medido"})`
-          : "Sin Audio";
-        setStreamResult({
-          text: `✓ RTSP medido por ffprobe (${codec}${w && h ? ` · ${w}×${h}` : ""}${typeof fpsVal === "number" ? ` · ${fpsVal} fps` : ""}, ${audioStr}).`,
-        });
-      } else if (initialUrl) {
-        setStreamVerified(false);
-        setStreamResult({
-          text: "ℹ️ Sin medición ffprobe vigente para esta URL. Pulsa 'Diagnosticar cámara' para comprobar el códec real entregado por RTSP.",
-        });
-      } else {
-        setStreamVerified(false);
-        setStreamResult({
-          text: "ℹ️ Sin URL de stream RTSP directa configurada.",
-          isError: true,
-        });
-      }
-    } else {
+    {
       const sc = camera as CameraRecord;
       initialUrl =
         sc.source?.streamReference?.directUrl ||
@@ -306,34 +259,27 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
         });
       }
     }
-  }, [cameraId, isCameraUi]);
+  }, [cameraId]);
 
   if (!camera) return null;
 
   const brand = extractCameraBrand(camera);
-  const isOnline = isCameraUi
-    ? (camera as CameraUiCameraItem).status === "online" &&
-      (camera as CameraUiCameraItem).homeKitEnabled !== false
-    : (camera as CameraRecord)?.status?.connection === "online" &&
-      (camera as CameraRecord)?.status?.isOnline === true;
-  const isPaired = isCameraUi
-    ? Boolean((camera as CameraUiCameraItem).isPaired)
-    : (camera as CameraRecord)?.identity?.homeKitPairingState === "paired";
+  const isOnline =
+    (camera as CameraRecord)?.status?.connection === "online" &&
+    (camera as CameraRecord)?.status?.isOnline === true;
+  const isPaired =
+    (camera as CameraRecord)?.identity?.homeKitPairingState === "paired";
 
-  const isCameraHapActive = isCameraUi
-    ? (camera as CameraUiCameraItem).homeKitEnabled !== false
-    : (camera as CameraRecord)?.exportConfig?.homeKitEnabled !== false &&
-      (camera as CameraRecord)?.exportConfig?.exportMode !== "disabled";
+  const isCameraHapActive =
+    (camera as CameraRecord)?.exportConfig?.homeKitEnabled !== false &&
+    (camera as CameraRecord)?.exportConfig?.exportMode !== "disabled";
 
   const handleToggleCameraHap = async () => {
     if (isTogglingHap) return;
     setIsTogglingHap(true);
     const nextState = !isCameraHapActive;
     try {
-      if (isCameraUi) {
-        await api.toggleCameraUiHomeKit(cameraId);
-        (camera as CameraUiCameraItem).homeKitEnabled = nextState;
-      } else {
+      {
         await api.toggleCameraHomeKit(cameraId);
         if (!(camera as CameraRecord).exportConfig) {
           (camera as CameraRecord).exportConfig = {};
@@ -358,33 +304,23 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
 
   // Detect Google Nest cameras — show go2rtc setup guide tab
   const isNestCamera =
-    !isCameraUi &&
-    (brand === "GOOGLE" ||
-      brand === "NEST" ||
-      cameraId.includes("nest") ||
-      cameraId.includes("google") ||
-      ((camera as CameraRecord)?.capabilities?.observed?.streamSourceType ===
-        "webrtc" &&
-        (camera as CameraRecord)?.capabilities?.observed?.strategy ===
-          "unsupported"));
+    brand === "GOOGLE" ||
+    brand === "NEST" ||
+    cameraId.includes("nest") ||
+    cameraId.includes("google") ||
+    ((camera as CameraRecord)?.capabilities?.observed?.streamSourceType ===
+      "webrtc" &&
+      (camera as CameraRecord)?.capabilities?.observed?.strategy ===
+        "unsupported");
   const nestNeedsGo2rtc =
     isNestCamera &&
     (camera as CameraRecord)?.capabilities?.observed?.strategy ===
       "unsupported";
 
-  const pinCode = isCameraUi
-    ? (camera as CameraUiCameraItem).pincode || ""
-    : (camera as CameraRecord)?.identity?.homeKitPincode || "";
-  const setupId = isCameraUi
-    ? (camera as CameraUiCameraItem).setupId || ""
-    : (camera as CameraRecord)?.identity?.homeKitSetupId || "";
+  const pinCode = (camera as CameraRecord)?.identity?.homeKitPincode || "";
+  const setupId = (camera as CameraRecord)?.identity?.homeKitSetupId || "";
 
   const getSetupUri = () => {
-    if (isCameraUi) {
-      const cui = camera as CameraUiCameraItem;
-      if (cui.setupUri) return cui.setupUri;
-      return computeHapSetupUri(pinCode, setupId);
-    }
     const sc = camera as CameraRecord;
     if (sc.provider === "home_assistant") {
       return sc.exportConfig?.homeKitEnabled === true
@@ -395,35 +331,30 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     return computeHapSetupUri(pinCode, setupId);
   };
 
-  const isMatterCommissioned = isCameraUi
-    ? false
-    : Boolean(
-        (camera as CameraRecord).bindingState?.matterCommissioned ||
-        ((camera as CameraRecord).bindingState?.fabrics &&
-          (camera as CameraRecord).bindingState!.fabrics!.length > 0),
-      );
+  const isMatterCommissioned = Boolean(
+    (camera as CameraRecord).bindingState?.matterCommissioned ||
+    ((camera as CameraRecord).bindingState?.fabrics &&
+      (camera as CameraRecord).bindingState!.fabrics!.length > 0),
+  );
 
   const pairingPayload =
     activeTab === "homekit"
       ? getSetupUri()
       : freshMatterCode ||
-        (!isCameraUi
-          ? (camera as CameraRecord).identity?.matterPairingCode
-          : "") ||
+        (camera as CameraRecord).identity?.matterPairingCode ||
         "";
 
-  const modelDisplay = isCameraUi
-    ? (camera as CameraUiCameraItem).model || "Modelo no identificado"
-    : (camera as CameraRecord).displayModel ||
-      (camera as CameraRecord).model ||
-      "Modelo no identificado";
+  const modelDisplay =
+    (camera as CameraRecord).displayModel ||
+    (camera as CameraRecord).model ||
+    "Modelo no identificado";
 
   const handleSaveModel = async (newModel?: string) => {
     const modelToSave = (newModel ?? modelInput).trim();
     if (!modelToSave) return;
     setIsSavingModel(true);
     try {
-      if (!isCameraUi) {
+      {
         await api.updateCameraIdentity(cameraId, {
           manufacturer: brand,
           model: modelToSave,
@@ -433,8 +364,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
         if (!(camera as CameraRecord).identityOverride)
           (camera as CameraRecord).identityOverride = {};
         (camera as CameraRecord).identityOverride!.model = modelToSave;
-      } else {
-        (camera as CameraUiCameraItem).model = modelToSave;
       }
       setModelInput(modelToSave);
       showToast(`✓ Modelo actualizado a «${modelToSave}»`);
@@ -452,52 +381,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     realEntities.push(...camera.realEntities);
   }
 
-  if (isCameraUi) {
-    const cui = camera as CameraUiCameraItem;
-    if (cui.hasLight && !realEntities.some((e) => e.type === "light")) {
-      realEntities.push({
-        id: `cameraui.${cui.id}.light`,
-        domain: "light",
-        type: "light",
-        name: `${cui.name} Foco / Luz`,
-        state: Boolean(cui.lightActive),
-        matterExported: false,
-      });
-    }
-    if (cui.hasSiren && !realEntities.some((e) => e.type === "siren")) {
-      realEntities.push({
-        id: `cameraui.${cui.id}.siren`,
-        domain: "siren",
-        type: "siren",
-        name: `${cui.name} Sirena`,
-        state: Boolean(cui.sirenActive),
-        matterExported: false,
-      });
-    }
-    if (cui.motionTopic && !realEntities.some((e) => e.type === "motion")) {
-      realEntities.push({
-        id: `cameraui.${cui.id}.motion`,
-        domain: "binary_sensor",
-        type: "motion",
-        name: `${cui.name} Sensor Movimiento`,
-        state: Boolean(cui.motionActive),
-        topic: cui.motionTopic,
-      });
-    }
-    if (cui.doorbellTopic && !realEntities.some((e) => e.type === "doorbell")) {
-      realEntities.push({
-        id: `cameraui.${cui.id}.doorbell`,
-        domain: "event",
-        type: "doorbell",
-        name: `${cui.name} Timbre`,
-        state: Boolean(cui.doorbellActive),
-        topic: cui.doorbellTopic,
-      });
-    }
-  } else if (
-    "sensors" in camera &&
-    Array.isArray((camera as CameraRecord).sensors)
-  ) {
+  if ("sensors" in camera && Array.isArray((camera as CameraRecord).sensors)) {
     for (const sensor of (camera as CameraRecord).sensors || []) {
       if (
         (sensor.type === "light" ||
@@ -528,39 +412,8 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
   let fpsDisplay = "—";
   let audioDisplay = "—";
   let isProbedVerified = false;
-  let storedProbe: CameraUiCameraItem | undefined;
 
-  if (isCameraUi) {
-    const cui = camera as CameraUiCameraItem;
-    storedProbe =
-      cui.videoCodecSource === "ffprobe" &&
-      cui.codecProbeUrl === rtspUrl &&
-      cui.codecProbedAt
-        ? cui
-        : undefined;
-    const probe =
-      latestProbe?.sourceUrl === rtspUrl ? latestProbe : storedProbe;
-    if (probe?.videoCodec) {
-      videoCodec = String(probe.videoCodec).toUpperCase();
-    }
-    const probeResolution =
-      probe?.resolution ||
-      (storedProbe
-        ? { width: storedProbe.width, height: storedProbe.height }
-        : undefined);
-    if (probeResolution?.width && probeResolution?.height) {
-      resDisplay = `${probeResolution.width}x${probeResolution.height}`;
-      isProbedVerified = true;
-    }
-    if (probe?.fps) {
-      fpsDisplay = `${probe.fps} fps`;
-    }
-    if (probe?.hasAudio !== undefined) {
-      audioDisplay = probe.hasAudio
-        ? String(probe.audioCodec || "códec no medido").toUpperCase()
-        : "Sin Audio";
-    }
-  } else {
+  {
     const sc = camera as CameraRecord;
     const currentProbe =
       latestProbe?.sourceUrl === rtspUrl ? latestProbe : undefined;
@@ -600,22 +453,8 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
       return;
     setIsResetting(true);
     try {
-      if (isCameraUi) {
-        const res = await api.resetCameraUiPairing(cameraId);
-        if (res.success) {
-          showToast(
-            "✓ Vinculación HAP restablecida. Escanea el nuevo código QR en Apple Home.",
-          );
-          onRefresh();
-        } else {
-          showToast("No se pudo restablecer el emparejamiento", true);
-        }
-      } else {
-        const res = await api.resetCameraPairing(
-          (camera as CameraRecord).provider === "home_assistant"
-            ? cameraId
-            : `scrypted.${cameraId}`,
-        );
+      {
+        const res = await api.resetCameraPairing(cameraId);
         if (res.success && res.setupUri) {
           if (!(camera as CameraRecord).identity)
             (camera as CameraRecord).identity = {};
@@ -639,10 +478,8 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
       return;
     setIsDeleting(true);
     try {
-      if (!isCameraUi) {
+      {
         await api.removeCamera(cameraId);
-      } else {
-        await api.toggleCameraUiHomeKit(cameraId);
       }
       showToast("✓ Cámara eliminada de la exportación");
       onRefresh();
@@ -657,11 +494,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
   const handleOpenCommissioning = async () => {
     setIsOpeningCommissioning(true);
     try {
-      const targetId = isCameraUi
-        ? `cameraui.${cameraId}`
-        : (camera as CameraRecord).provider === "home_assistant"
-          ? cameraId
-          : `scrypted.${cameraId}`;
+      const targetId = cameraId;
       const res: any = await api.openCommissioning(targetId);
       if (res?.pairingCode || res?.manualPairingCode) {
         setFreshMatterCode(res.pairingCode || null);
@@ -738,10 +571,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
         homeKitEnabled: exportMode !== "disabled",
         exportMode,
         hksvEnabledByDefault: true,
-        googleHomeEnabled: false,
-        alexaEnabled: false,
-        smartThingsEnabled: false,
-        nasEnabled: false,
         rtspTransportPreference: transport,
         rtspUrl: rtspUrl.trim() || undefined,
         model: modelInput.trim() || undefined,
@@ -949,27 +778,15 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
           </span>
           <div>
             <p className="eyebrow">
-              {isCameraUi
-                ? (camera as CameraUiCameraItem).sourceProvider ===
-                  "home_assistant"
-                  ? "CÁMARA HOME ASSISTANT RTSP · APPLE HOME HAP"
-                  : "CÁMARA CAMERA.UI · APPLE HOME HAP & MATTER"
-                : (camera as CameraRecord).provider === "home_assistant"
-                  ? "CÁMARA DE HOME ASSISTANT"
-                  : "CÁMARA SCRYPTED"}
+              {(camera as CameraRecord).provider === "home_assistant"
+                ? "CÁMARA DE HOME ASSISTANT"
+                : "CÁMARA SCRYPTED"}
             </p>
             <h2>{cameraName}</h2>
             <p className="entity-id">
               {isOnline ? "🟢 En línea" : "🔴 Desconectada"} · {brand}{" "}
               {modelDisplay && `(${modelDisplay})`} · ID: {cameraId}
-              {isCameraUi && (camera as CameraUiCameraItem).port && (
-                <>
-                  {" "}
-                  · Puerto HAP:{" "}
-                  <code>{(camera as CameraUiCameraItem).port}</code>
-                </>
-              )}{" "}
-              · Firmware HAP:{" "}
+              {false} · Firmware HAP:{" "}
               <code>
                 {camera.firmwareRevision || "Versión HAP no disponible"}
               </code>
@@ -1255,17 +1072,13 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                   <QRCodeDisplay
                     pairingCode={
                       freshMatterCode ||
-                      (!isCameraUi
-                        ? (camera as CameraRecord).identity?.matterPairingCode
-                        : "") ||
+                      (camera as CameraRecord).identity?.matterPairingCode ||
                       ""
                     }
                     manualCode={
                       freshMatterManualCode ||
                       freshMatterCode ||
-                      (!isCameraUi
-                        ? (camera as CameraRecord).identity?.matterPairingCode
-                        : "")
+                      (camera as CameraRecord).identity?.matterPairingCode
                     }
                     entityName={cameraName}
                     elementId="cam-matter-qr-code"
@@ -1273,8 +1086,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                     noteText="Escanea con Google Home, Alexa o SmartThings (Matter 1.6)"
                   />
                 </>
-              ) : !isCameraUi &&
-                (camera as CameraRecord).identity?.matterPairingCode ? (
+              ) : (camera as CameraRecord).identity?.matterPairingCode ? (
                 <QRCodeDisplay
                   pairingCode={
                     (camera as CameraRecord).identity!.matterPairingCode!

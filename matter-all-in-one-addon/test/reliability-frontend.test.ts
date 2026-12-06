@@ -59,15 +59,13 @@ afterEach(() => {
 describe("frontend inventory synchronization", () => {
   it("shows devices independently of a slow optional service", async () => {
     let resolve!: any;
-    ctx.api.getScryptedConfig.mockReturnValue(
-      new Promise((r) => (resolve = r)),
-    );
+    ctx.api.getStatus.mockReturnValue(new Promise((r) => (resolve = r)));
     ctx.api.getDevices.mockResolvedValue([{ entityId: "light.audit" }]);
     useAddonState();
     const cleanup = ctx.effects[0]();
     await flush();
     expect(ctx.setters[1]).toHaveBeenCalledWith([{ entityId: "light.audit" }]);
-    expect(ctx.setters[6]).toHaveBeenCalledWith(false);
+    expect(ctx.setters[2]).toHaveBeenCalledWith(false);
     resolve({});
     await flush();
     cleanup();

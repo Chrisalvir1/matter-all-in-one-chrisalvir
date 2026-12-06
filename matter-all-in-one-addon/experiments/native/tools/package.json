@@ -1,0 +1,9 @@
+{
+  "name": "miao-native-audit-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@babel/parser": "7.29.13"
+  }
+}

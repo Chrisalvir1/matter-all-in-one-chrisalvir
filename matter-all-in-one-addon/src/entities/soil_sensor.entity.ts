@@ -1,6 +1,6 @@
 import { toCelsius } from "../utils/measurements.js";
 import { BaseEntity } from "./base.entity.js";
-import { ClusterId } from "matterbridge/matter/types";
+import { ClusterId } from "@matter/types";
 import { HassState } from "../utils/ha-state.js";
 import {
   safeSetAttribute,

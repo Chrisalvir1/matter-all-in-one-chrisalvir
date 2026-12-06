@@ -5,20 +5,29 @@ import { CameraEndpointBuilder } from "../src/camera/matter/camera-endpoint.buil
 import { MatterDeviceTypes } from "../src/device-registry.js";
 import { RTCPeerConnection, RTCRtpCodecParameters } from "werift";
 import * as childProcess from "node:child_process";
+import { EventEmitter } from "node:events";
+import dgram from "node:dgram";
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof childProcess>();
   return {
     ...actual,
     spawn: vi.fn().mockImplementation(() => {
-      return {
+      const proc: any = new EventEmitter();
+      Object.assign(proc, {
         pid: 12345,
-        kill: vi.fn(),
         exitCode: null,
+        signalCode: null,
         killed: false,
         stderr: { on: vi.fn() },
-        on: vi.fn(),
-      };
+        kill: vi.fn((signal) => {
+          proc.killed = true;
+          proc.signalCode = signal;
+          queueMicrotask(() => proc.emit("exit", null, signal));
+          return true;
+        }),
+      });
+      return proc;
     }),
   };
 });
@@ -67,13 +76,17 @@ describe("CameraSessionManager (Matter 1.5/1.6 WebRTC)", () => {
     const s2 = mgr.allocateSession(3);
 
     // Attach mock resources
-    const mockProc: any = {
-      kill: vi.fn(),
+    const mockProc: any = new EventEmitter();
+    Object.assign(mockProc, {
       exitCode: null,
-      killed: false,
-    };
+      signalCode: null,
+      kill: vi.fn(() => {
+        queueMicrotask(() => mockProc.emit("exit", null, "SIGTERM"));
+        return true;
+      }),
+    });
     const mockSocket: any = {
-      close: vi.fn(),
+      close: vi.fn((callback) => callback()),
     };
     const mockPc: any = {
       close: vi.fn().mockResolvedValue(undefined),
@@ -114,6 +127,50 @@ describe("CameraWebRtcAdapter (Matter WebRTC Transport Provider 0x0553)", () => 
     supportsPassthrough: true,
     requiresBridge: false,
   };
+
+  it("rejects an audio bind failure and closes the previously bound video socket", async () => {
+    const manager = new CameraSessionManager();
+    const adapter = new CameraWebRtcAdapter(
+      mockPlatform,
+      "camera.bind_failure",
+      capabilities,
+      streamSource,
+      manager,
+    );
+    const createSocket = dgram.createSocket.bind(dgram);
+    let videoSocket: dgram.Socket | undefined;
+    let calls = 0;
+    const failed = new EventEmitter() as any;
+    failed.bind = () =>
+      queueMicrotask(() =>
+        failed.emit("error", new Error("injected UDP bind failure")),
+      );
+    failed.close = vi.fn();
+    const spy = vi
+      .spyOn(dgram, "createSocket")
+      .mockImplementation((...args: any[]) => {
+        calls++;
+        if (calls === 1) {
+          videoSocket = (createSocket as any)(...args);
+          return videoSocket!;
+        }
+        return failed;
+      });
+    try {
+      await expect(
+        adapter.handleSolicitOffer({
+          streamUsage: 3,
+          originatingEndpointId: 1,
+        }),
+      ).rejects.toThrow("injected UDP bind failure");
+      expect(manager.getActiveSessions()).toEqual([]);
+      expect(failed.close).toHaveBeenCalled();
+      expect(() => videoSocket!.address()).toThrow();
+    } finally {
+      spy.mockRestore();
+      await manager.cleanupAllSessions();
+    }
+  });
 
   it("handles solicitOffer command and creates local WebRTC offer", async () => {
     const mgr = new CameraSessionManager();

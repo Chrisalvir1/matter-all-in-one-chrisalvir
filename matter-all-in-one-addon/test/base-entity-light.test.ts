@@ -8,7 +8,7 @@ import {
   LevelControl,
   ColorControl,
   FanControl,
-} from "matterbridge/matter/clusters";
+} from "@matter/types/clusters";
 import {
   MatterDeviceTypes,
   getLightDeviceType,
@@ -74,6 +74,44 @@ describe("Light Entity Comprehensive Audit (18 Requirements)", () => {
 
     return entity;
   }
+
+  it("keeps a light exported as an on/off outlet limited to on/off clusters and HA commands", async () => {
+    const entity = new BaseEntity(
+      platform,
+      {
+        entity_id: "light.outlet_profile",
+        state: "off",
+        attributes: {
+          friendly_name: "Outlet Profile",
+          brightness: 180,
+          supported_color_modes: ["rgb", "brightness"],
+          rgb_color: [120, 60, 20],
+        },
+        last_changed: "",
+        last_updated: "",
+      } as any,
+      MatterDeviceTypes.onOffPlugInUnit,
+    );
+    const exported = (await entity.createEndpoint()) as any;
+    expect(exported.deviceType).toBe(MatterDeviceTypes.onOffPlugInUnit.code);
+    expect(exported.uniqueId).toBe("light_outlet_profile");
+    expect(exported.clusterServers.has(LevelControl.id)).toBe(false);
+    expect(exported.clusterServers.has(ColorControl.id)).toBe(false);
+    await exported.invokeCommand("on");
+    await exported.invokeCommand("off");
+    expect(platform.ha.callService).toHaveBeenNthCalledWith(
+      1,
+      "light",
+      "turn_on",
+      "light.outlet_profile",
+    );
+    expect(platform.ha.callService).toHaveBeenNthCalledWith(
+      2,
+      "light",
+      "turn_off",
+      "light.outlet_profile",
+    );
+  });
 
   // 1. OFF + brightness conservado permanece OFF.
   it("1. OFF + cached brightness from HA remains OFF in Matter (no ghost power-on)", async () => {

@@ -66,6 +66,19 @@ function createAlarm(initial: Record<string, any> = {}) {
 
 describe("HAP generic Argus alarm support", () => {
   afterEach(() => vi.restoreAllMocks());
+  it("represents the HA vacation alarm mode as away without changing the accessory", () => {
+    const alarm = createAlarm();
+    const original = { ...alarm.record };
+    alarm.update({ state: "armed_vacation" });
+    expect(alarm.current.value).toBe(
+      Characteristic.SecuritySystemCurrentState.AWAY_ARM,
+    );
+    expect(alarm.target.value).toBe(
+      Characteristic.SecuritySystemTargetState.AWAY_ARM,
+    );
+    expect(alarm.record).toEqual(original);
+    expect(alarm.calls).toEqual([]);
+  });
 
   it("shows a sensor-blocked arm as a pending target without reporting armed", () => {
     const alarm = createAlarm();

@@ -6,14 +6,53 @@
  * If any requirement is not met, cameras stay in h264_legacy.
  */
 
-import type {
-  CameraRecord,
-  HevcEligibilityCheck,
-  HevcEligibilityResult,
-  HevcTierAvailability,
-  HevcAudioSpec,
-  HevcStreamTierInfo,
-} from "../scrypted/scrypted-types.js";
+export interface HevcEligibilityCheck {
+  id: string;
+  name: string;
+  category: "source" | "bridge" | "hap" | "recording";
+  passed: boolean;
+  details: string;
+}
+
+export interface HevcAudioSpec {
+  opusTierCount: number;
+  captureSampleRate: number;
+  transmissionSampleRate: number;
+  channels: number;
+  packetTimeMs: number;
+  codec: string;
+  requiresLocalAdaptation: boolean;
+}
+
+export interface HevcStreamTierInfo {
+  tier: "highest" | "high" | "medium" | "low";
+  profileId?: string;
+  width: number;
+  height: number;
+  fps: number;
+  bitrateAverageKbps: number;
+  directUrl?: string;
+  verified: boolean;
+}
+
+export interface HevcTierAvailability {
+  concurrentVerified: boolean;
+  highest?: HevcStreamTierInfo;
+  high?: HevcStreamTierInfo;
+  medium?: HevcStreamTierInfo;
+  low?: HevcStreamTierInfo;
+}
+
+export interface HevcEligibilityResult {
+  eligible: boolean;
+  reason: string;
+  evaluatedAt: string;
+  tierAvailability: HevcTierAvailability;
+  audioSpec: HevcAudioSpec;
+  checks: HevcEligibilityCheck[];
+}
+
+type CameraRecord = Record<string, any>;
 
 // Bitrate maximum limits specified by Apple Guide per resolution
 const MAX_BITRATE_BY_RES: Record<string, number> = {
@@ -43,7 +82,7 @@ export function evaluateHevcEligibility(
     camera.capabilities?.observed?.videoCodec?.toLowerCase();
   const profiles = camera.source?.profiles || [];
   const hevcProfiles = profiles.filter(
-    (p) =>
+    (p: any) =>
       p.videoCodec?.toLowerCase() === "hevc" ||
       p.videoCodec?.toLowerCase() === "h265",
   );

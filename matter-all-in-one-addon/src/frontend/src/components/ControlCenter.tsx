@@ -10,10 +10,6 @@ interface ControlCenterProps {
     pairedNodes: number;
     pairedMatterTotal?: number;
     pairedHapTotal?: number;
-    scryptedTotal: number;
-    scryptedPaired: number;
-    camerauiTotal?: number;
-    camerauiPaired?: number;
     totalHapPaired?: number;
     haCamsTotal: number;
     haCamsPaired: number;
@@ -46,15 +42,12 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
   pairedProtocolFilter,
   onPairedProtocolFilterChange,
 }) => {
-  const cameraSubtext = [
-    stats.camerauiTotal && stats.camerauiTotal > 0 ? `${stats.camerauiTotal} Camera.UI` : null,
-    stats.scryptedTotal > 0 ? `${stats.scryptedTotal} Scrypted` : null,
-    stats.haCamsTotal > 0 ? `${stats.haCamsTotal} HA` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ") || "Sin cámaras";
-
-  const totalHap = stats.pairedHapTotal ?? stats.totalHapPaired ?? (stats.scryptedPaired + stats.haCamsPaired + (stats.camerauiPaired ?? 0));
+  const cameraSubtext =
+    stats.haCamsTotal > 0
+      ? `${stats.haCamsTotal} Home Assistant`
+      : "Sin cámaras";
+  const totalHap =
+    stats.pairedHapTotal ?? stats.totalHapPaired ?? stats.haCamsPaired;
   const totalMatter = stats.pairedMatterTotal ?? stats.pairedNodes;
 
   const cards: Array<{
@@ -126,13 +119,19 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
       icon: "⚠️",
       label: "NECESITA ATENCIÓN",
       count: stats.issues,
-      subtext: stats.issues > 0 ? `${stats.issues} con incidencias` : "Sin incidencias detectadas",
+      subtext:
+        stats.issues > 0
+          ? `${stats.issues} con incidencias`
+          : "Sin incidencias detectadas",
       variant: stats.issues > 0 ? "warning" : "default",
     },
   ];
 
   return (
-    <section className="liquid-control-center" aria-label="Centro de Control de Dispositivos">
+    <section
+      className="liquid-control-center"
+      aria-label="Centro de Control de Dispositivos"
+    >
       {/* Top Glass Header Bar */}
       <div className="control-center-header">
         <div className="control-center-title-group">
@@ -141,7 +140,9 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
           </span>
           <div>
             <div className="control-center-badge-row">
-              <span className="control-center-label">CENTRO DE CONTROL MATTER & HAP</span>
+              <span className="control-center-label">
+                CENTRO DE CONTROL MATTER & HAP
+              </span>
               <span className="control-center-status-pill">
                 {partialLoad || connectionStatus !== "conectado" ? (
                   <span className="pill-warning">
@@ -152,9 +153,13 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
                         : "Estado pendiente"}
                   </span>
                 ) : stats.issues > 0 ? (
-                  <span className="pill-warning">⚠️ {stats.issues} requieren atención</span>
+                  <span className="pill-warning">
+                    ⚠️ {stats.issues} requieren atención
+                  </span>
                 ) : (
-                  <span className="pill-healthy">✓ Sin incidencias detectadas</span>
+                  <span className="pill-healthy">
+                    ✓ Sin incidencias detectadas
+                  </span>
                 )}
               </span>
             </div>
@@ -181,11 +186,19 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
       </div>
 
       {/* Interactive Liquid Glass Grid */}
-      <div className="control-center-grid" role="tablist" aria-label="Filtros de accesorios">
+      <div
+        className="control-center-grid"
+        role="tablist"
+        aria-label="Filtros de accesorios"
+      >
         {cards.map((card) => {
           const isActive = activeFilter === card.id;
-          const isWarning = card.variant === "warning" || (card.id === "issues" && card.count > 0);
-          const isSuccess = card.variant === "success" || (card.id === "paired" && card.count > 0);
+          const isWarning =
+            card.variant === "warning" ||
+            (card.id === "issues" && card.count > 0);
+          const isSuccess =
+            card.variant === "success" ||
+            (card.id === "paired" && card.count > 0);
 
           return (
             <button
@@ -205,7 +218,9 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
               </div>
 
               <div className="tab-card-body">
-                <strong className="tab-card-count">{loading ? "—" : card.count}</strong>
+                <strong className="tab-card-count">
+                  {loading ? "—" : card.count}
+                </strong>
               </div>
 
               <div className="tab-card-footer">
@@ -218,12 +233,18 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
       </div>
 
       {activeFilter === "paired" && (
-        <div className="paired-protocol-filter" role="tablist" aria-label="Filtrar accesorios emparejados">
-          {([
-            ["all", "Todos", stats.pairedTotal],
-            ["matter", "Matter", totalMatter],
-            ["hap", "HAP", totalHap],
-          ] as const).map(([filter, label, count]) => (
+        <div
+          className="paired-protocol-filter"
+          role="tablist"
+          aria-label="Filtrar accesorios emparejados"
+        >
+          {(
+            [
+              ["all", "Todos", stats.pairedTotal],
+              ["matter", "Matter", totalMatter],
+              ["hap", "HAP", totalHap],
+            ] as const
+          ).map(([filter, label, count]) => (
             <button
               key={filter}
               type="button"
@@ -232,7 +253,8 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
               className={pairedProtocolFilter === filter ? "active" : ""}
               onClick={() => onPairedProtocolFilterChange(filter)}
             >
-              {label}<span>{loading ? "—" : count}</span>
+              {label}
+              <span>{loading ? "—" : count}</span>
             </button>
           ))}
         </div>

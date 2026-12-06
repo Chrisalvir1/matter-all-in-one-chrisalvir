@@ -101,7 +101,7 @@ describe("frontend accessibility contract", () => {
 
     // Verified FilterBar no longer has redundant filter chips
     expect(filterBar).not.toContain("filter-chip");
-    expect(filterBar).toContain("scrypted-header-bar");
+    expect(filterBar).toContain("camera-header-bar");
   });
 
   it("provides an expansive horizontal Liquid Glass service settings modal with full live log console", async () => {
@@ -214,5 +214,31 @@ describe("frontend accessibility contract", () => {
     expect(stylesheet).toContain(".paired-apple-home-badge");
     expect(stylesheet).toContain(".button-open-multiadmin");
     expect(stylesheet).toContain(".qr-liquid-glass-card.multi-admin-mode");
+  });
+
+  it("provides real interactive MCP admin console controls and profile recommendation indicators", async () => {
+    const settingsModal = await readFile(
+      new URL("components/SettingsModal.tsx", frontendSrcPath),
+      "utf8",
+    );
+    const deviceModal = await readFile(
+      new URL("components/DeviceModal.tsx", frontendSrcPath),
+      "utf8",
+    );
+    const apiClient = await readFile(
+      new URL("api/client.ts", frontendSrcPath),
+      "utf8",
+    );
+    expect(settingsModal).toContain('id="mcp-admin-console"');
+    expect(settingsModal).toContain("createMcpCredential");
+    expect(settingsModal).toContain("renewMcpCredential");
+    expect(settingsModal).toContain("revokeMcpCredential");
+    expect(settingsModal).toContain("testMcpConnection");
+    expect(settingsModal).toContain("authorizeMcpRepair");
+    expect(settingsModal).toContain("applyMcpRepair");
+    expect(settingsModal).toContain("rejectMcpRepair");
+    expect(apiClient).toContain("/mcp/credentials");
+    expect(apiClient).toContain("/mcp/repairs/authorize");
+    expect(deviceModal).toContain("backendRecommendation");
   });
 });

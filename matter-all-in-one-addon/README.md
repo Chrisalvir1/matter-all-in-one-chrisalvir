@@ -1,145 +1,84 @@
-# Matter All-in-One Chrisalvir — complemento v2.3.35
+# MAIOC v2.4.0 — Native Engine
+
+> **Estado:** candidato de lanzamiento v2.4.0, aún no publicado como latest. La validación física, el respaldo verificado y la comprobación del empaquetado de distribución son requisitos previos. No instalar un artefacto experimental en producción.
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/chrisalvir1/matter-all-in-one-chrisalvir/main/matter-all-in-one-addon/logo.png" alt="Matter All In One Logo" width="300" />
+  <img src="logo.png" alt="MAIOC" width="300" />
 </div>
 
-**Contrato WebSocket verificado con Home Assistant Core 2026.11.2.** La comprobación de esta versión con accesorios físicos y Apple Casa/iOS 27 queda pendiente.
+## Novedades de MAIOC v2.4.0
 
-Puente **Matter 1.6.1** basado en **Matterbridge 3.11.6** con publicación independiente **HomeKit HAP/HKSV** para cámaras compatibles de Home Assistant e inventario MQTT de Home Assistant.
+- **MAIOC Native Engine:** motor de aplicación propio y autónomo sobre Matter.js 0.18.1, con HAP integrado. Control directo de nodos, publicación, almacenamiento, recuperación y ciclo de vida.
+- **Una única fuente de inventario y control:** Home Assistant. Las cámaras se descubren a través de sus entidades; las integraciones y transportes multimedia compatibles se resuelven según las capacidades reales de cada fuente.
+- **Perfiles inteligentes:** recomendación Matter/HAP basada en capacidades, selección manual compatible, dispositivos compuestos y exclusividad de protocolo por accesorio. Mejoras en luces, cubiertas, climatización, energía y controles de dispositivos compatibles.
+- **Multi-Admin:** comisionamiento adicional autorizado sobre el mismo accesorio Matter, sin crear una segunda exportación; persistencia de fabrics y reconexión de controladores.
+- **Red y estabilidad:** validación de interfaces IPv4 e IPv6 link-local, recuperación de conexiones, protección contra registros duplicados y bloqueo exclusivo del almacenamiento. Los servicios independientes IPv4 pueden continuar si el transporte local requerido por Matter no está disponible.
+- **Multimedia:** H.264/HEVC passthrough donde corresponda, HAP/HKSV3, prebuffer, fMP4, Live View, snapshots, SRTP/RTCP, WebRTC y Talk; gestión y cierre de sesiones multimedia mejorados.
+- **API v1 y MCP integrado:** nueve herramientas de diagnóstico y recuperación autorizada, consola de administración, permisos por herramienta, credenciales con hash, caducidad, renovación, revocación persistente, autorizaciones de un solo uso y auditoría. MCP es opcional y no debe interrumpir las funciones domóticas esenciales.
+- **Identidades y actualización:** preflight de almacenamiento bajo bloqueo exclusivo, recuperación del número histórico de endpoint, fabrics y metadatos. Migración y rollback con la versión auténtica v2.3.35 comprobados en laboratorio.
+- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.4.0`, con versión dinámica según el paquete instalado; HAP anuncia FirmwareRevision 2.4.0.
+- **Gratuito y de código abierto:** licencia Apache-2.0 y donaciones voluntarias, sin funciones premium.
 
-## Novedades v2.3.19
+## Rendimiento y eficiencia
 
-Actualización de dependencias estables y npm 12.2.3. Consulta las [notas de versión](../docs/RELEASE_NOTES_2.3.19.md).
+Resultados históricos de laboratorio durante el desarrollo de Native, no mediciones del candidato final sobre hardware real. Comparación concurrente con 32 endpoints y carga multimedia H.264, HEVC, HKSV3 y Talk:
 
-## Novedades v2.3.18 (15 de noviembre de 2026)
+| Métrica | Referencia anterior | Native | Reducción |
+| --- | ---: | ---: | ---: |
+| Tiempo total | 5.05 s | 3.51 s | 30.5% |
+| Tiempo de CPU (user + sys) | 4.74 s | 3.43 s | 27.6% |
+| RSS máximo | 233,412 KiB | 210,204 KiB | 9.9% |
 
-Matterbridge 3.11.3 corrige el registro de clústeres como `ClosureDimension`, utilizado por el complemento para cubiertas compatibles. Su interfaz actualiza el inventario por plugin, recarga la tabla al arrancar el puente y mejora los respaldos con perfiles. El motor ofrece clústeres de tiempo y TLS para cámaras Matter mediante `--root-camera`.
+En los ensayos de 32/64/128 endpoints, el tiempo de arranque se redujo 27.7% / 38.3% / 5.5% y el RSS máximo 12.4% / 12.7% / 15.8%, respectivamente. La latencia p95 de 64 y 128 endpoints se redujo 17.7% y 62.2% en ese escenario. Otro ensayo WebSocket de 200 comandos mostró mayor CPU y latencia en Native; la mejora no es universal.
 
-Node.js 26.13.1 LTS aplica correcciones de seguridad en ambas arquitecturas. Werift 0.27.0 y `ws` 8.23.0 actualizan las bibliotecas de red. Vite, su plugin de React, Lucide y Prettier actualizan la interfaz y la cadena de compilación. Consulta las [notas de publicación](../docs/RELEASE_NOTES_2.3.18.md).
+El candidato ARM64 tiene un tamaño local reportado de 592.77 MB sin comprimir; frente a la referencia histórica de 820 MB representa aproximadamente 27.7% menos, sin equiparar esa referencia con el tamaño publicado exacto de v2.3.35. Las cifras de rendimiento físico y del artefacto estable deberán medirse tras la validación correspondiente.
 
-## Historial v2.3.0 — 28 de octubre de 2026
+## Validación y continuidad
 
-1. **Home Assistant 2026.11:** soporte defensivo de nombres contextuales mediante nombres del registro y del dispositivo, preservando `entity_id`, `device_id` y los vínculos con sensores de movimiento.
-2. **Omni Tuya Local:** métricas separadas por cámara para asignaciones RTSP efímeras, con intentos, reintentos, duración y errores agregados, sin guardar URLs ni credenciales.
-3. **Ruta HAP/HKSV intacta:** sin cambios en el pipeline de Live View, audio, grabación, detección, emparejamiento ni renovación del stream firmado por sesión.
-4. **Diagnóstico opcional de solo lectura:** nueva ruta `GET /api/custom/ai/camera-diagnostics`, autenticada con secreto `diagnostics_token` y deshabilitada por defecto.
-5. **Pruebas de regresión:** compatibilidad de nombres, sensores de movimiento, reintentos Omni, contadores independientes, privacidad del diagnóstico y autenticación.
-6. **Matter 1.5 cameras:** importarlas a Home Assistant no garantiza una URL compatible con HAP ni las exporta automáticamente a Apple Casa; la funcionalidad depende del dispositivo y de un stream real verificable.
+El candidato de código `546503a78b7ae1bf64e99b1499d3b26a3a32039c` obtuvo 48/48 trabajos de CI aprobados entre push y PR, ARM64 y AMD64. La prueba de migración auténtica confirmó el mismo endpoint Matter, dos fabrics, lectura del nuevo firmware desde ambos controladores y rollback funcional con el controlador original. Se reportaron 667 pruebas Vitest aprobadas en la fase de laboratorio previa.
 
-### Verificación del Comedero Michi
+La continuidad de todos los emparejamientos HAP, escenas, automatizaciones, cámaras, clips de iCloud y rendimiento real necesita validación física. Las comprobaciones internas de clústeres no constituyen certificación CSA. Los conectores externos de IA requieren configuración, acceso y autenticación compatibles; OAuth y las conexiones de cuentas reales siguen pendientes de validación.
 
-En la instalación 2.3.15 se observó vídeo en vivo en Apple Casa para Mac. El snapshot recurrió a una imagen de respaldo, el retorno de audio agotó el tiempo de espera de Omni y una solicitud HKSV terminó sin fragmentos. Esas rutas y un clip HKSV nuevo siguen pendientes de comprobación física en 2.3.18.
+## Instalación y actualización
 
-## Tabla de integración
-
-| Fuente | Transporte de salida |
-| --- | --- |
-| Entidades HA compatibles (luces, sensores, persianas, cerraduras, RVC, etc.) | Matter 1.6.1; QR por accesorio según configuración |
-| Cámara Omni Tuya Local | HomeKit HAP/HKSV con URL RTSP renovada por sesión |
-| Cámaras Scrypted y Camera.UI | HomeKit HAP/HKSV, según códec, fuente y capacidades |
-| Cámara directa de Home Assistant | HAP solo si ofrece una fuente de vídeo utilizable |
-
-Las cámaras HomeKit HAP **no son cámaras Matter**. Para las funciones HKSV se necesita un hub doméstico Apple y la configuración de iCloud adecuada.
-
-## Instalar o actualizar
-
-Añade este repositorio de aplicaciones en Home Assistant:
+MAIOC se distribuye como aplicación/add-on de Home Assistant OS para aarch64 y amd64. Repositorio de aplicaciones:
 
 ```text
 https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir
 ```
 
-Instala **Matter All-in-one (Chrisalvir)** y elige la versión **2.3.18** cuando la imagen `amd64` / `aarch64` esté publicada. La distribución se realiza desde GHCR, con verificaciones previas de tipos, compilación, pruebas y disponibilidad pública de la imagen.
+Una vez publicado el artefacto estable, utiliza la actualización normal de Home Assistant, sin desinstalar el complemento existente. El slug `matter_all_in_one_bridge` y las rutas persistentes se conservan. Antes de actualizar, detén el servicio de forma ordenada en una ventana autorizada, crea una copia de seguridad verificable del almacenamiento del add-on y conserva la imagen anterior. No restablezcas fabrics, códigos de emparejamiento ni accesorios. Ante discrepancias de identidad, detén la migración y aplica el procedimiento de rollback validado.
 
-Antes de actualizar, realiza una copia de seguridad de la configuración y el almacenamiento persistente. No es necesario ni recomendable borrar las fabrics Matter ni volver a emparejar una cámara estable.
+## Configuración
 
-### Opciones del complemento
-
-| Clave | Descripción |
+| Opción | Función |
 | --- | --- |
-| `host` | Endpoint HA; usa `http://supervisor/core` automáticamente en el add-on |
-| `token` | Token HA; se usa el de Supervisor si no está configurado |
-| `group_by_device_id` | Agrupa los componentes del mismo dispositivo |
-| `mdnsinterface` | Interfaz de descubrimiento mDNS opcional |
-| `ipv4_only` | Compatibilidad heredada; Matter conserva IPv6 local |
-| `diagnostics_token` | Secreto opcional de **24+ caracteres** para habilitar diagnósticos de cámara de solo lectura |
+| `host`, `token` | Conexión HA; Supervisor por defecto |
+| `group_by_device_id` | Agrupación de entidades |
+| `mdnsinterface` | Interfaz local opcional |
+| `ipv4_only` | Compatibilidad histórica; Matter requiere el transporte IPv6 local aplicable |
+| `go2rtc_rtsp_base`, `go2rtc_cameras` | Configuración multimedia según la fuente |
+| `diagnostics_token` | Secreto independiente de al menos 32 caracteres |
+| `mcp_enabled`, `mcp_port` | Servicio MCP opcional, desactivado por defecto; puerto 8290 |
+| `mcp_tokens`, `mcp_credentials` | Credenciales autorizadas |
+| `mcp_public_origin` | Origen HTTPS autorizado si se configura una ruta externa segura |
 
-### Diagnóstico opcional
+Ingress 8283; API interna 8285; MCP local `127.0.0.1:8290/mcp` y stdio. No publicar los puertos internos directamente en Internet. Las reparaciones requieren autorización independiente. Las cámaras HAP no se convierten automáticamente en cámaras Matter; HKSV depende de una fuente compatible, Home Hub e iCloud. No se incluye acceso SSH ni ejecución arbitraria de comandos.
 
-El endpoint `GET /api/custom/ai/camera-diagnostics` proporciona solo datos allowlist: `entity_id`, disponibilidad, estado HAP, audio, movimiento, estado HKSV, estado resumido Live View y asignaciones Omni. Se consulta mediante `Authorization: Bearer <diagnostics_token>` desde un acceso **local confiable**.
+## Base técnica
 
-- Sin secreto configurado: **404**; secreto incorrecto: **401**.
-- No entrega URLs RTSP, tokens de HA, SDP, contraseñas, PIN de HomeKit ni logs sin filtrar.
-- No es un servidor MCP ni ofrece acciones remotas de modificación.
-- No expongas directamente el puerto interno 8285 a Internet.
+Matter.js 0.18.1 · Node.js 26.14.0 · HAP-NodeJS 2.3.0-homekit4k.2 · Werift 0.29.3 · WebSocket 8.23.1 · MCP SDK 2.4.0 · TypeScript 7.1.1 RC (compilación). MAIOC utiliza bibliotecas de código abierto con sus licencias y atribuciones correspondientes.
 
-## Validación pendiente de 2026.11
+## Documentación técnica
 
-Se requiere una prueba física separada, sin actualizar el Home Assistant principal:
+- [Notas de versión](../docs/RELEASE_NOTES_2.4.0.md)
+- [Historial](CHANGELOG.md)
+- [Migración y rollback](experiments/native/MIGRATION_ROLLBACK.md)
+- [Validación física](experiments/native/CONTROLLED_PHYSICAL_VALIDATION.md)
+- [Compatibilidad MCP](experiments/native/MCP_CLIENT_COMPATIBILITY.md)
 
-1. Confirmar el enlace de `camera.*` con su sensor real de movimiento después del cambio de nombres.
-2. Abrir Live View, escuchar audio, generar detección y reproducir un clip HKSV auténtico.
-3. Forzar una reasignación de RTSP Omni y comprobar una recuperación limpia.
-4. Probar varias cámaras simultáneas antes de declarar esa carga validada.
+## Apoya el desarrollo de MAIOC
 
-## Datos de implementación
+MAIOC es gratuito y de código abierto. Las donaciones son voluntarias: [PayPal](https://www.paypal.com/donate/?hosted_button_id=AUYWXZAGZ9GY8).
 
-```yaml
-project: matter-all-in-one-chrisalvir
-version: "2.3.18"
-home_assistant: "2026.11.0 WebSocket contract tested, hardware validation pending"
-spec: "Matter 1.6.1"
-engine: matterbridge
-engine_version: "3.11.3"
-node_image: "node:26.13.1-alpine3.24"
-ha_integration: websocket
-plugin_mode: dynamic
-persistent_data: /data/.matterbridge
-ingress_port: 8283
-internal_plugin_port: 8285
-diagnostics: opt-in read-only
-```
-
-## Más información
-
-- [README principal del proyecto](../README.md)
-- [Notas de publicación v2.3.18](../docs/RELEASE_NOTES_2.3.18.md)
-- [Guía técnica de compatibilidad con HA 2026.11](../docs/home-assistant-2026-11-readiness.md)
-- [Compatibilidad HomeKit](docs/homekit-compatibility.md)
-- [Thread en Home Assistant](docs/thread-setup.md)
-- [Cambios del complemento](CHANGELOG.md)
-
-**Licencia:** Apache-2.0. **Autor:** Chrisalvir.
-
-### Entorno reproducible de desarrollo
-
-La versión 2.3.18 usa Node **26.13.1 LTS**, npm **12.2.2** y Matterbridge **3.11.3**. Conserva la adaptación de `CommandHandler` introducida en 2.3.14. Las versiones Node están en `.node-version` y `.nvmrc`; después de cambiar de runtime, reinstalar con `npm ci --legacy-peer-deps` en `matter-all-in-one-addon`. No reutilizar `node_modules` de Node 24, de otra arquitectura o de macOS dentro de Alpine Linux.
-
-`npm run check:toolchain` comprueba sincronía entre runtime local, npm, Docker, build.yaml y CI; `npm run check:runtime` comprueba imports y versiones reales contra el lockfile. Las imágenes base están fijadas por digest. El devcontainer usa la rama estable npm fijada de Matterbridge, no `dev`, y falla si su imagen Node 26 cambia a una versión distinta a la validada. No arranca ni registra el puente automáticamente. Docker ejecuta el chequeo de producción durante la compilación; CI añade ejecución aislada sin red y FFmpeg/ffprobe en amd64/arm64.
-
-No hace falta cambiar el Node de Home Assistant Core: el add-on lleva su runtime dentro del contenedor. Tras publicar en otro paso habrá que recrear el contenedor con la imagen nueva, conservando `/data` y fabrics. Reconstruir y verificar primero; no actualizar Alpine/FFmpeg, targets TypeScript o HA Core solo por cambiar el major de Node.
-
-
-### Fuente go2rtc de Home Assistant
-
-Para usar un stream de tu instancia de go2rtc, añade su alias y el ID de la entidad en las opciones del add-on. La dirección es la del relay accesible desde el add-on.
-
-```yaml
-go2rtc_rtsp_base: rtsp://go2rtc-host:8554
-go2rtc_cameras:
-  - entity_id: camera.ejemplo
-    stream: ejemplo_main
-```
-
-Crea primero el alias en go2rtc. La dirección base admite RTSP o RTSPS sin credenciales ni ruta. El alias admite letras, números, puntos, guiones y guiones bajos. Una asignación explícita tiene prioridad sobre la asignación Omni directa en el diagnóstico y el directo. Comprueba en el diagnóstico qué códec entrega el stream. Para HomeKit clásico, elige un alias que entregue H.264 de origen.
-
-Para un alias principal HEVC, puedes añadir `medium_stream` y `low_stream`
-a la misma entrada. El add-on sondea cada alias y solo anuncia los perfiles
-HEVC más pequeños y compatibles con el audio del principal. La selección
-del alias adicional se aplica en el directo RTP de Secure Video. WebRTC
-y grabación siguen usando el alias principal.
-
-### Dependencias compartidas
-
-La [política de dependencias](DEPENDENCY_POLICY.md) establece que el addon controla Werift y ws. El contenedor instala un solo árbol mediante los manifests de runtime; el paquete npm conserva Matterbridge como peer. Después de actualizar dependencias, regenerar el lock principal con npm fijado, ejecutar `node scripts/sync-runtime-lock.mjs` y `npm run check:toolchain` antes de construir.
+<img src="src/frontend/src/assets/paypal-donate-qr.png" width="180" alt="Código QR para apoyar MAIOC">

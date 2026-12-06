@@ -1,3 +1,9 @@
+/**
+ * Legacy MQTT conversion/retained-state contracts remain available to audit old
+ * persisted selections. PlatformRuntime does not create a broker client.
+ * The sole connect exercise below uses an EventEmitter transport double.
+ * Native HA MQTT end-to-end behavior is covered by ha-mqtt-platform-integration.mjs.
+ */
 import { EventEmitter } from "node:events";
 import mqtt from "mqtt";
 import { describe, expect, it, vi } from "vitest";
@@ -12,7 +18,7 @@ import {
   dimmableLight,
   onOffPlugInUnit,
   temperatureSensor,
-} from "matterbridge";
+} from "@miao/native-endpoints";
 
 describe("MQTT Auto-Discovery and Entity Mapping", () => {
   it("correctly determines Matter device types based on component and device class", () => {

@@ -1,0 +1,44 @@
+{
+  "status": "incomplete-laboratory-only",
+  "productionTouched": false,
+  "prHead": "eff82c3081e70d23681099ed8d995ba4f7e4f405",
+  "synchronizedMain": "c4f3208f4ba3d5a97551d327f718dafd237b591f",
+  "toolchain": {
+    "node": "26.14.0",
+    "npm": "12.2.3",
+    "typescript": "7.1.1-rc",
+    "matter": "0.18.1"
+  },
+  "local": {
+    "platform": "macOS ARM64",
+    "regressionFilesPassed": 91,
+    "regressionTestsPassed": 781,
+    "newNativeTestsPassed": 12,
+    "originalInventoryTestsPassed": 1,
+    "typecheck": "passed",
+    "format": "passed",
+    "build": "passed",
+    "toolchain": "passed",
+    "directMatterExportIdentity": "passed",
+    "npmAuditVulnerabilities": {
+      "addon": 0,
+      "nativeCore": 0,
+      "auditTools": 0
+    }
+  },
+  "originalSixJobs": {
+    "status": "historical-success-unchanged-not-rerun",
+    "runUrl": "https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/actions/runs/47439651432",
+    "sourceFilesUnchanged": true
+  },
+  "blockedValidation": [
+    "Docker start for newly created containers does not return; no Docker daemon restart authorized or performed",
+    "Native integration and full functional parity incomplete",
+    "Real offline storage backup/restoration not performed",
+    "Real fabric and HAP migration not implemented or tested",
+    "Multi-fabric, standalone and childbridge migration pending",
+    "No new Linux x64/ARM64 image or Docker performance evidence",
+    "HA/Apple Home physical control, LAN discovery, Live View, talkback and saved HKSV clip pending",
+    "Rollback of paired installation not demonstrated"
+  ]
+}

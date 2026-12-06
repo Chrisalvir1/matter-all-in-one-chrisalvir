@@ -15,10 +15,13 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const isOnline = status?.haStatus === "conectado";
   const matterVer = status?.matterVersion || "Desconocida";
-  const matterbridgeVer = status?.matterbridgeVersion || "Desconocida";
 
   return (
-    <header className="topbar" role="banner" aria-label="Barra superior de servicio">
+    <header
+      className="topbar"
+      role="banner"
+      aria-label="Barra superior de servicio"
+    >
       <div className="topbar-left">
         <div className="topbar-brand">
           <img
@@ -34,29 +37,37 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <div className="topbar-status-badge" aria-live="polite">
-          <span className={`status-orb ${isOnline ? "online" : "offline"}`} id="bridge-orb" />
+          <span
+            className={`status-orb ${isOnline ? "online" : "offline"}`}
+            id="bridge-orb"
+          />
           <div className="topbar-status-desc">
             <strong id="bridge-title">
-              {status ? (isOnline ? "Conectado a Home Assistant" : "Desconectado") : "Iniciando…"}
+              {status
+                ? isOnline
+                  ? "Conectado a Home Assistant"
+                  : "Desconectado"
+                : "Iniciando…"}
             </strong>
           </div>
           {status?.matterVersion && (
-            <span className="version-pill" id="matter-version" title="Versión oficial del data model Matter">
+            <span
+              className="version-pill"
+              id="matter-version"
+              title="Versión oficial del data model Matter"
+            >
               Matter {matterVer}
             </span>
           )}
-          {status?.matterbridgeVersion && (
+          <span className="version-pill" title="Motor autónomo Matter.js">
+            MAIOC Native Engine
+          </span>
+          {status?.version && (
             <span
               className="version-pill"
-              id="matterbridge-version"
-              title="Versión del runtime de Matterbridge"
-              style={{ background: "rgba(99, 102, 241, 0.2)", borderColor: "rgba(99, 102, 241, 0.4)" }}
+              id="version"
+              title="Versión del addon"
             >
-              MB {matterbridgeVer}
-            </span>
-          )}
-          {status?.version && (
-            <span className="version-pill" id="version" title="Versión del addon">
               v{status.version}
             </span>
           )}
@@ -70,7 +81,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onOpenSettings}
         >
-          <span className="btn-icon" aria-hidden="true">⚙</span>
+          <span className="btn-icon" aria-hidden="true">
+            ⚙
+          </span>
           Ajustes del servicio
         </button>
         <button
@@ -79,7 +92,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onRestartService}
         >
-          <span className="btn-icon" aria-hidden="true">↻</span>
+          <span className="btn-icon" aria-hidden="true">
+            ↻
+          </span>
           Reiniciar Servicio
         </button>
       </div>

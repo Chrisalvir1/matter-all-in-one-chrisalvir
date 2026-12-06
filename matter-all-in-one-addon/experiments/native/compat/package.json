@@ -1,0 +1,53 @@
+{
+  "name": "@miao/native-endpoints",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./behaviors": {
+      "types": "./behaviors.d.ts",
+      "import": "./behaviors.js"
+    },
+    "./devices": {
+      "types": "./devices.d.ts",
+      "import": "./devices.js"
+    },
+    "./utils": {
+      "types": "./utils.d.ts",
+      "import": "./utils.js"
+    }
+  },
+  "dependencies": {
+    "@matter/main": "0.18.1",
+    "@matter/general": "0.18.1",
+    "@matter/model": "0.18.1",
+    "@matter/node": "0.18.1",
+    "@matter/nodejs": "0.18.1",
+    "@matter/protocol": "0.18.1",
+    "@matter/types": "0.18.1",
+    "node-ansi-logger": "3.3.2"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "platform-adapter.js",
+    "platform-adapter.d.ts",
+    "vendor",
+    "NOTICE.md",
+    "behaviors.js",
+    "behaviors.d.ts",
+    "devices.js",
+    "devices.d.ts",
+    "utils.js",
+    "utils.d.ts",
+    "port-transports.js",
+    "port-transports.d.ts"
+  ]
+}
