@@ -1,3 +1,11 @@
+## [2.4.3] — MAIOC Native Engine
+
+- **Arranque resiliente en Home Assistant:** apertura temprana de Ingress (`8283`) antes de la inicialización de los nodos, presupuesto de arranque ampliado a 120 s en modo `home-assistant`, tolerancia por nodo en preflight/registro y conservación de identidades y fabrics emparejados (incluidos nombres con acentos/Unicode).
+
+## [2.4.2] — Rollback temporal a v2.3.35
+
+- Canal de rollback seguro hacia la imagen estable `v2.3.35` sin pérdida de `/data`.
+
 ## [2.4.1] — MAIOC Native Engine
 
 - **Migración de identidades v2.3.x:** soporte para directorios `storeId` históricos con acentos y caracteres Unicode (por ejemplo, nombres en español como `Dimmer Café Luz 1`), conservando la protección contra path traversal y las identidades/fabrics existentes.
