@@ -39,7 +39,7 @@ jobs:
       - run: node scripts/verify-ha-changelog.mjs
       - name: Verify requested release version
         run: |
-          VERSION="$(node -p 'require(\"./package.json\").version')"
+          VERSION="$(node -p 'require("./package.json").version')"
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             test "$GITHUB_REF_NAME" = "v$VERSION"
           elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
