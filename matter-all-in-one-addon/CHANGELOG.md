@@ -1,3 +1,7 @@
+## [2.4.5] — MAIOC Native Engine
+
+- **Preflight de migración:** prioriza los dispositivos activos de `exported-devices.json` y omite entradas duplicadas o heredadas en `node-identities.json` con el mismo `storeId` (como `ROBOTINA`) sin bloquear el arranque.
+
 ## [2.4.4] — MAIOC Native Engine
 
 - **Migración de dispositivos multi-salida (Tuya/LocalTuya):** permite que múltiples nodos independientes compartan el mismo `serialNumber` físico del dispositivo cuando sus `uniqueId` son distintos (corrigiendo `Duplicate serialNumber` durante el preflight).
