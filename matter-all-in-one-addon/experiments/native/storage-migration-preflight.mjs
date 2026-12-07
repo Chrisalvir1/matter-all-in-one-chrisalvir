@@ -67,6 +67,7 @@ export async function prepareStorageMigrationPreflight({
   dataDir = "/data",
   storageRoot = join(dataDir, ".matterbridge", "matterstorage"),
   writeManifest = true,
+  tolerateIncompleteEntries = false,
 } = {}) {
   const realRoot = await realpath(storageRoot).catch(() => storageRoot);
   const manifestPath = join(realRoot, "native-topology.json");
@@ -101,6 +102,7 @@ export async function prepareStorageMigrationPreflight({
   const seenUniqueIds = new Set();
   const seenSerials = new Set();
   const plans = [];
+  const skipped = [];
 
   let nextPort = 5551;
   let nextDiscriminator = 2576;
@@ -108,6 +110,11 @@ export async function prepareStorageMigrationPreflight({
   for (const [exportId, pinnedName] of entries) {
     const storeId = pinnedName.replace(/[ .]/g, "");
     if (!storeId || storeId === "." || storeId === ".." || !/^[^\s./\\\0]+$/.test(storeId)) {
+      if (tolerateIncompleteEntries) {
+        console.warn(`[preflight] Skipping invalid pinned storeId derived from "${pinnedName}" (${exportId})`);
+        skipped.push({ exportId, reason: "invalid-store-id" });
+        continue;
+      }
       throw new Error(`Invalid pinned storeId derived from "${pinnedName}" (${exportId})`);
     }
     if (seenStoreIds.has(storeId)) {
@@ -118,6 +125,11 @@ export async function prepareStorageMigrationPreflight({
     const folder = join(realRoot, storeId);
     const stat = await lstat(folder).catch((e) => (e.code === "ENOENT" ? undefined : Promise.reject(e)));
     if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) {
+      if (tolerateIncompleteEntries && !stat?.isSymbolicLink()) {
+        console.warn(`[preflight] Skipping missing historical Matter storage for ${exportId} (${storeId})`);
+        skipped.push({ exportId, storeId, reason: "missing-storage" });
+        continue;
+      }
       throw new Error(`Missing or unsafe historical Matter storage for ${exportId} (${storeId})`);
     }
 
@@ -139,6 +151,11 @@ export async function prepareStorageMigrationPreflight({
       ])) ?? pinnedName;
 
     if (typeof uniqueId !== "string" || !uniqueId || typeof serialNumber !== "string" || !serialNumber) {
+      if (tolerateIncompleteEntries) {
+        console.warn(`[preflight] Skipping ${exportId} (${storeId}): incomplete uniqueId/serialNumber`);
+        skipped.push({ exportId, storeId, reason: "incomplete-identity" });
+        continue;
+      }
       throw new Error(`Incomplete Matter identity metadata (uniqueId/serialNumber) in ${storeId}`);
     }
     if (seenUniqueIds.has(uniqueId)) {
@@ -196,6 +213,11 @@ export async function prepareStorageMigrationPreflight({
       }
     }
     if (endpointNumber === undefined) {
+      if (tolerateIncompleteEntries) {
+        console.warn(`[preflight] Skipping ${exportId} (${storeId}): missing historical Matter endpoint number`);
+        skipped.push({ exportId, storeId, reason: "missing-endpoint-number" });
+        continue;
+      }
       throw new Error(`Missing historical Matter endpoint number for ${exportId} (${storeId})`);
     }
     const active = exportedSet.has(exportId);
@@ -242,10 +264,12 @@ export async function prepareStorageMigrationPreflight({
     status: "migrated",
     manifestPath,
     plans,
+    skipped,
     summary: {
       total: plans.length,
       active: plans.filter((p) => p.active).length,
       inactive: plans.filter((p) => !p.active).length,
+      skipped: skipped.length,
       totalFabrics: plans.reduce((n, p) => n + p.previous.fabrics.length, 0),
     },
   };

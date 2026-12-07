@@ -73,7 +73,7 @@ export async function startIngressProxy({
       try {
         const response = await fetch(url, { signal: AbortSignal.timeout(250) });
         await response.arrayBuffer();
-        if (response.ok) return { proxy, exited, close };
+        if (response.ok || response.status === 503) return { proxy, exited, close };
       } catch {}
       assert.ok(
         performance.now() < deadline,

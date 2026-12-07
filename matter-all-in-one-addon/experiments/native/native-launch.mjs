@@ -141,6 +141,7 @@ async function main() {
           dataDir: config.dataDir || "/data",
           storageRoot: config.root,
           writeManifest: true,
+          tolerateIncompleteEntries: (config.mode || mode) === "home-assistant",
         });
       }
     };
@@ -152,6 +153,9 @@ async function main() {
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
   try {
+    if (services) {
+      proxy = await services.startProxy();
+    }
     const { runtime, platform } = await startNativeLab(config, {
       info: console.info.bind(console),
       debug: console.debug.bind(console),
@@ -161,7 +165,6 @@ async function main() {
     });
     try {
       if (services) {
-        proxy = await services.startProxy();
         try {
           mcp = await services.startMcp({
             verifyCredential: (raw) => platform.mcpAdminManager?.verifyRawToken?.(raw),
@@ -184,16 +187,16 @@ async function main() {
       try {
         await mcp?.close();
       } finally {
-        try {
-          await proxy?.close();
-        } finally {
-          await runtime.close();
-        }
+        await runtime.close();
       }
     }
   } finally {
-    process.removeListener("SIGINT", shutdown);
-    process.removeListener("SIGTERM", shutdown);
+    try {
+      await proxy?.close();
+    } finally {
+      process.removeListener("SIGINT", shutdown);
+      process.removeListener("SIGTERM", shutdown);
+    }
   }
 }
 

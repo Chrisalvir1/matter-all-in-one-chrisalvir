@@ -110,3 +110,36 @@ test("storage migration preflight preserves accented Unicode storeId directories
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("storage migration preflight skips incomplete historical entries when tolerateIncompleteEntries is enabled", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "miao-preflight-tolerant-"));
+  const storageRoot = path.join(dir, ".matterbridge", "matterstorage");
+  try {
+    await mkdir(path.join(storageRoot, "SmartPlugDuo3Láserexterior"), { recursive: true });
+    await writeFile(
+      path.join(dir, "node-identities.json"),
+      JSON.stringify({
+        "switch.laser": "Smart Plug Duo 3 Láser exterior",
+        "light.stale_deleted": "Stale Deleted Light",
+      }),
+    );
+    await writeFile(path.join(dir, "exported-devices.json"), JSON.stringify(["switch.laser"]));
+    await writeFile(path.join(storageRoot, "SmartPlugDuo3Láserexterior", "matterbridge.uniqueId"), JSON.stringify("uid-laser-1"));
+    await writeFile(path.join(storageRoot, "SmartPlugDuo3Láserexterior", "matterbridge.serialNumber"), JSON.stringify("sn-laser-1"));
+    await writeFile(path.join(storageRoot, "SmartPlugDuo3Láserexterior", "root.parts.switch_laser.__number__"), JSON.stringify(3));
+
+    const res = await prepareStorageMigrationPreflight({
+      dataDir: dir,
+      storageRoot,
+      writeManifest: true,
+      tolerateIncompleteEntries: true,
+    });
+    assert.equal(res.status, "migrated");
+    assert.equal(res.plans.length, 1);
+    assert.equal(res.plans[0].storeId, "SmartPlugDuo3Láserexterior");
+    assert.equal(res.skipped.length, 1);
+    assert.equal(res.skipped[0].exportId, "light.stale_deleted");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

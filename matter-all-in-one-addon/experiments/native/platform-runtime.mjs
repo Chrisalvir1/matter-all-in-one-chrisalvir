@@ -128,20 +128,39 @@ export class PlatformRuntime {
    try{
      this.#platform=new Platform(this,log,config);
      await this.#platform.onStart("native synthetic lifecycle");
-     for(let i=0;i<300;i++){
+     const maxIterations=this.#mode==="home-assistant"?4800:1200;
+     for(let i=0;i<maxIterations;i++){
        assert.equal(this.#state,"starting","Registration failed before publication");
-       if(this.#platform.inventoryReady===true&&this.#nodes.size===this.#activePlans().length){
+       const ready=this.#platform.inventoryReady===true&&(this.#mode==="home-assistant"||this.#nodes.size===this.#activePlans().length);
+       if(ready){
+         if(this.#mode==="home-assistant"){
+           await this.#serialize(()=>{});
+           for(const p of this.#activePlans()){
+             if(!this.#nodes.has(p.endpointId)){
+               log?.warn?.(`[native-runtime] Planned endpoint ${p.endpointId} (${p.storeId}) was not registered during initial HA sync; continuing with ${this.#nodes.size} active nodes.`);
+             }
+           }
+         }
          assert.ok([...this.#nodes.values()].every(x=>!x.node.lifecycle.isOnline),"Node published before topology barrier");
          await this.#serialize(async()=>{
-           for(const {node} of this.#nodes.values()){
+           for(const [epId,{node}] of [...this.#nodes.entries()]){
              assert.equal(this.#state,"starting","Publication canceled");
-             await ensureNodeNetworkBindable(node);
-             await node.start();
-             this.#publicationCount++;
+             try{
+               await ensureNodeNetworkBindable(node);
+               await node.start();
+               this.#publicationCount++;
+             }catch(nodeError){
+               if(this.#mode!=="home-assistant")throw nodeError;
+               log?.error?.(`[native-runtime] Failed to start Matter node ${epId}: ${nodeError?.message??nodeError}`);
+               this.#nodes.delete(epId);
+               await node.close().catch(()=>{});
+             }
            }
            assert.equal(this.#state,"starting","Publication canceled");
          });
-         assert.ok([...this.#nodes.values()].every(x=>x.node.lifecycle.isOnline),"Incomplete publication");
+         if(this.#mode!=="home-assistant"){
+           assert.ok([...this.#nodes.values()].every(x=>x.node.lifecycle.isOnline),"Incomplete publication");
+         }
          assert.equal(this.#state,"starting","Publication canceled");
          this.#state="running";return this.#platform;
        }
@@ -269,7 +288,7 @@ export class PlatformRuntime {
          throw new AggregateError([error,persistenceError],"Registration recovery requires restart");
        }
      }
-     if(this.#state==="starting"&&!this.#closing)this.#state="failed";
+     if(this.#state==="starting"&&!this.#closing&&this.#mode!=="home-assistant")this.#state="failed";
      throw error;
    }
  });}
