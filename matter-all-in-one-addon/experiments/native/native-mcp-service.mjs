@@ -9,6 +9,8 @@ export async function startNativeMcp({
   remoteTokens = [],
   verifyCredential,
   publicOrigin,
+  listenHost = "127.0.0.1",
+  allowLanHosts = false,
   forbiddenTokens = [],
 } = {}) {
   if (!enabled) return undefined;
@@ -51,6 +53,7 @@ export async function startNativeMcp({
     remoteTokens,
     verifyCredential: guardedVerify,
     publicOrigin,
+    allowLanHosts,
   });
   let closed = false;
   let resolveExit;
@@ -65,7 +68,7 @@ export async function startNativeMcp({
     resolveExit({ reason: "listener-error" });
   });
   try {
-    await gateway.listen(port);
+    await gateway.listen(port, listenHost);
   } catch (error) {
     gateway.server.closeAllConnections();
     throw error;

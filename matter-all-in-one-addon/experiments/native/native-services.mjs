@@ -163,16 +163,28 @@ export async function prepareNativeServices({
     },
     startProxy: () => startIngressProxy(),
     async startMcp({ verifyCredential } = {}) {
-      process.env.MIAO_MCP_ENABLED = options.mcp_enabled === true ? "1" : "0";
+      const enabled = options.mcp_enabled === true;
+      process.env.MIAO_MCP_ENABLED = enabled ? "1" : "0";
       process.env.MIAO_MCP_PORT = String(options.mcp_port ?? 8290);
+      if (!enabled) {
+        console.info("[MCP] Disabled (set mcp_enabled: true in add-on config to enable)");
+        return undefined;
+      }
+      let diagnosticToken = options.diagnostics_token;
+      if (!diagnosticToken) {
+        diagnosticToken = randomBytes(24).toString("hex");
+        process.env.MATTER_AIO_DIAGNOSTICS_TOKEN = diagnosticToken;
+      }
       const { startNativeMcp } = await import("./native-mcp-service.mjs");
       return startNativeMcp({
-        enabled: options.mcp_enabled === true,
+        enabled: true,
         port: options.mcp_port ?? 8290,
-        diagnosticToken: options.diagnostics_token,
+        diagnosticToken,
         remoteTokens: [...(options.mcp_tokens ?? []), ...(options.mcp_credentials ?? [])],
         verifyCredential,
         publicOrigin: options.mcp_public_origin,
+        listenHost: mode === "home-assistant" ? "0.0.0.0" : "127.0.0.1",
+        allowLanHosts: mode === "home-assistant",
         forbiddenTokens: [token, process.env.MATTER_AIO_ADMIN_TOKEN],
       });
     },
