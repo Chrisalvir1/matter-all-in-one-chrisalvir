@@ -1,3 +1,21 @@
+## [2.4.12] — MAIOC Native Engine
+
+- **HKSV + Detector de movimiento unificado en cámaras Omni Tuya:** en cámaras `isOmniTuyaDirect` con HKSV activo, el mismo proceso FFmpeg del pre-buffer emite las líneas de análisis de movimiento (`blackframe` a `2 FPS`) hacia `FfmpegMotionDetector` en lugar de abrir dos lectores RTSP simultáneos contra Omni, evitando colisiones `404 Stream Not Found` y entregando fragmentos fMP4 continuos al Apple Home Hub.
+- **Talkback Omni Tuya más fiable:** consulta capacidad de audio bidireccional mediante `supportsOmniTuyaCameraTalkback()` (`capabilities_only: true`) sin cachear `false` ante fallos transitorios al arranque, y serializa el cierre de `TuyaWebRtcSession` (`closingSpeakers`) para evitar `"Tuya speaker is already in use"`.
+- **Arranque Matter más rápido, logs limpios y restauración de identidad:** inicia los `ServerNode` en lotes concurrentes de `8` en modo `home-assistant`, fija `Logger.level` de `@matter/main` en `LogLevel.INFO` por defecto, amplía `MAX_LOG_LINES` a `2000` y reconcilia `ep.deviceName` con `native-topology.json`.
+
+## [2.4.11] — MAIOC Native Engine
+
+- Apertura de stream Omni Tuya más rápida y sin colisiones (`pauseAndWait` máx. 200 ms) y límite de lectura MCP `miao_devices_diagnostics` ampliado a `512 KB`.
+
+## [2.4.10] — MAIOC Native Engine
+
+- Coexistencia de cámara HAP y control Matter en el mismo `device_id`, eliminación del bucle de restauración de 15 s y corrección de `diagnosticToken` en MCP.
+
+## [2.4.9] — MAIOC Native Engine
+
+- Adopción de almacenamiento histórico en `native-topology.json`, degradación segura de cámara HKSV a H.264 cuando no hay fuente HEVC y concurrencia IoT no-BLE por entidad.
+
 ## [2.4.8] — MAIOC Native Engine
 
 - Apple Casa: la cámara recupera una fuente de video disponible después del arranque sin reconstruir el accesorio HAP existente; si falla la conexión RTSP de Omni Tuya, MAIOC puede pedir un nuevo stream a Home Assistant.
