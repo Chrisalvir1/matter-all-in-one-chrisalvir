@@ -1,3 +1,7 @@
+## [2.4.14] — MAIOC Native Engine
+
+- **Hotfix crítico de almacenamiento Matter (`experiments/native/native-launch.mjs`):** importa `@matter/main` únicamente después de fijar `MATTER_STORAGE_PATH` y `MATTER_PATH_ROOT`, restaurando la lectura de `/data/.matterbridge/matterstorage` y todos los fabrics Matter emparejados.
+
 ## [2.4.13] — MAIOC Native Engine
 
 - **Restauración automática de `pendingRestore` y eliminación de spam `[Composite]` (`src/platform.ts`):** `handleRegistryChanged()`, `handleEntityStateChange()` y un reintento acotado al final de `restoreExportedDevices()` garantizan la restauración de nodos Matter diferidos durante el arranque lento de Home Assistant, y `getCompositeCandidate()` deja de inundar el log en cada actualización de la UI.
