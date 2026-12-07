@@ -143,3 +143,37 @@ test("storage migration preflight skips incomplete historical entries when toler
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("storage migration preflight allows multiple nodes sharing a physical device serialNumber when uniqueIds are distinct", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "miao-preflight-shared-sn-"));
+  const storageRoot = path.join(dir, ".matterbridge", "matterstorage");
+  try {
+    await mkdir(path.join(storageRoot, "SmartPlugDuo3Láserexterior"), { recursive: true });
+    await mkdir(path.join(storageRoot, "SmartPlugDuo3Inflable3"), { recursive: true });
+    await writeFile(
+      path.join(dir, "node-identities.json"),
+      JSON.stringify({
+        "switch.duo_laser": "Smart Plug Duo 3 Láser exterior",
+        "switch.duo_inflable": "Smart Plug Duo 3 Inflable 3",
+      }),
+    );
+    await writeFile(path.join(dir, "exported-devices.json"), JSON.stringify(["switch.duo_laser", "switch.duo_inflable"]));
+    await writeFile(path.join(storageRoot, "SmartPlugDuo3Láserexterior", "matterbridge.uniqueId"), JSON.stringify("uid-duo-1"));
+    await writeFile(path.join(storageRoot, "SmartPlugDuo3Láserexterior", "matterbridge.serialNumber"), JSON.stringify("bf36e4d593706cf0f9sokk"));
+    await writeFile(path.join(storageRoot, "SmartPlugDuo3Láserexterior", "root.parts.switch_duo_laser.__number__"), JSON.stringify(1));
+    await writeFile(path.join(storageRoot, "SmartPlugDuo3Inflable3", "matterbridge.uniqueId"), JSON.stringify("uid-duo-2"));
+    await writeFile(path.join(storageRoot, "SmartPlugDuo3Inflable3", "matterbridge.serialNumber"), JSON.stringify("bf36e4d593706cf0f9sokk"));
+    await writeFile(path.join(storageRoot, "SmartPlugDuo3Inflable3", "root.parts.switch_duo_inflable.__number__"), JSON.stringify(1));
+
+    const res = await prepareStorageMigrationPreflight({
+      dataDir: dir,
+      storageRoot,
+      writeManifest: true,
+      tolerateIncompleteEntries: true,
+    });
+    assert.equal(res.status, "migrated");
+    assert.equal(res.plans.length, 2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -1,3 +1,7 @@
+## [2.4.4] — MAIOC Native Engine
+
+- **Migración de dispositivos multi-salida (Tuya/LocalTuya):** permite que múltiples nodos independientes compartan el mismo `serialNumber` físico del dispositivo cuando sus `uniqueId` son distintos (corrigiendo `Duplicate serialNumber` durante el preflight).
+
 ## [2.4.3] — MAIOC Native Engine
 
 - **Arranque resiliente en Home Assistant:** apertura temprana de Ingress (`8283`) antes de la inicialización de los nodos, presupuesto de arranque ampliado a 120 s en modo `home-assistant`, tolerancia por nodo en preflight/registro y conservación de identidades y fabrics emparejados (incluidos nombres con acentos/Unicode).
