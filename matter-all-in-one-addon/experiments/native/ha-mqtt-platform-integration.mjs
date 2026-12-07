@@ -163,11 +163,18 @@ try{
    assert.deepEqual(reserved.previous,identity);
    const { NativeEndpoint, onOffLight } = await import("@miao/native-endpoints");
    const duplicate = new NativeEndpoint(onOffLight,{id:"switch_duplicate",mode:"server"});
-   duplicate.createDefaultBasicInformationClusterServer("Lab Duplicate",identity.serialNumber,0xfff1,"MIAO lab",0x8000,"Lab Duplicate");
+   // Composite endpoints can share a physical serial; the reserved Matter unique ID cannot be reused.
+   duplicate.createDefaultBasicInformationClusterServer("Lab Duplicate","synthetic-distinct-serial",0xfff1,"MIAO lab",0x8000,"Lab Duplicate");
    duplicate.createDefaultOnOffClusterServer(false);duplicate.addRequiredClusterServers();
+   assert.notEqual(duplicate.uniqueId,identity.uniqueId);
+   duplicate.uniqueId=identity.uniqueId;
+   assert.notEqual(duplicate.serialNumber,identity.serialNumber);
    const beforeDuplicate=readFileSync(join(root,"native-topology.json"),"utf8");
-   await assert.rejects(runtime.registerEndpoint(duplicate),/identity|serial/i);
+   const beforeEndpointCount=runtime.status().endpointCount;
+   await assert.rejects(runtime.registerEndpoint(duplicate),/Reserved identity conflict/);
    assert.equal(readFileSync(join(root,"native-topology.json"),"utf8"),beforeDuplicate);
+   assert.equal(runtime.status().endpointCount,beforeEndpointCount);
+   assert.equal(server.lifecycle.isOnline,true);
 
    assert.equal((await get("/api/custom/devices")).body.find(device=>device.entityId===addedId).exported,false);
    console.log("MIAO_UNPLANNED_API_HA_INVENTORY_OK");
