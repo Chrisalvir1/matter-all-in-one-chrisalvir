@@ -280,12 +280,12 @@ test("real v2.3.35 -> MAIOC v2.4.0 migration, Multi-Admin reconnection, dynamic 
     await ctrl2After.close();
     await v240Node.close();
 
-    // 6. Simulate future version upgrade (v2.4.2) and verify dynamic update without identity change
-    process.env.MAIOC_VERSION_OVERRIDE = "2.4.2";
+    // 6. Simulate future version upgrade (v2.4.99) and verify dynamic update without identity change
+    process.env.MAIOC_VERSION_OVERRIDE = "2.4.99";
     const v241Version = getMaiocVersion();
     const v241SwStr = formatMatterSoftwareVersionString(v241Version);
     const v241SwNum = computeMonotonicMatterSoftwareVersion(v241Version, v240SwNum);
-    assert.equal(v241SwStr, "Matter 1.6.1 MAIOC v2.4.2");
+    assert.equal(v241SwStr, "Matter 1.6.1 MAIOC v2.4.99");
     assert.ok(v241SwNum > v240SwNum);
 
     const v241Node = await ServerNode.create({
