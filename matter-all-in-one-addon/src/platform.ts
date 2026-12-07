@@ -3828,6 +3828,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             await this.activateEntity(exportedId);
           } catch (err) {
             this.deferRestore(exportedId);
+            this.recordEntityDiagnostic(
+              exportedId,
+              `Error al restaurar accesorio Matter: ${String(err)}`,
+            );
             this.log.error(
               `Failed to restore exported device ${exportedId}: ${err}`,
             );
@@ -3853,6 +3857,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         await new Promise<void>((resolve) => setTimeout(resolve, 750));
       } catch (err) {
         this.deferRestore(exportedId);
+        this.recordEntityDiagnostic(
+          exportedId,
+          `Error al restaurar cámara HAP: ${String(err)}`,
+        );
         this.log.error(`Failed to restore HAP camera ${exportedId}: ${err}`);
       }
     }
@@ -3870,6 +3878,19 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
     }
     this.pendingRestore.add(exportedId);
+    if (!this.pendingRestoreTimer && this.ha?.connected) {
+      this.pendingRestoreTimer = setTimeout(() => {
+        this.pendingRestoreTimer = undefined;
+        if (this.pendingRestore.size && this.ha?.connected) {
+          void this.restoreExportedDevices().catch((error) =>
+            this.log.warn(
+              `[Restore] Periodic accessory restore failed: ${String(error)}`,
+            ),
+          );
+        }
+      }, 15_000);
+      this.pendingRestoreTimer.unref?.();
+    }
   }
 
   private pendingRestoreTimer?: NodeJS.Timeout;

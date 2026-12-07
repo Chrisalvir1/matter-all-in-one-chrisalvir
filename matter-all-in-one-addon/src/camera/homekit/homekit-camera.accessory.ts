@@ -394,9 +394,11 @@ export class HomeKitCameraAccessory {
       this.capabilities.resolution?.height > 0 &&
       !!resolveCameraSourceFps(this.capabilities, this.record);
     if (pairedController === "SecureVideoController" && !nativeHevc) {
-      throw new Error(
-        "The paired Secure Video camera requires a compatible measured HEVC source",
+      this.platform?.log?.warn?.(
+        `[HomeKitCamera][${this.entityId}] Paired SecureVideoController lacks compatible HEVC source; falling back to CameraController/H.264 to keep camera published.`,
       );
+      this.configureCameraController(false);
+      return;
     }
     this.configureCameraController(nativeHevc);
   }
@@ -590,6 +592,9 @@ export class HomeKitCameraAccessory {
     // Native delegates retain this descriptor by reference. The classic
     // delegates can replace theirs during a live/recording retry.
     Object.assign(this.streamSource, source);
+    if (!this.capabilities.hasLiveStream) {
+      this.capabilities.hasLiveStream = true;
+    }
     this.delegate?.applyRecoveredStreamSource(this.streamSource);
     if (this.recordingDelegate instanceof HomeKitCameraRecordingDelegate) {
       this.recordingDelegate.applyRecoveredStreamSource(this.streamSource);

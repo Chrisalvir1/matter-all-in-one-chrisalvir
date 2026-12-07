@@ -1,3 +1,9 @@
+## [2.4.9] — MAIOC Native Engine
+
+- **Comedero de Michi y restauración de nodos (`experiments/native/platform-runtime.mjs`, `src/platform.ts`):** en modo `home-assistant`, los nodos cuyo almacenamiento histórico existe en disco pero quedaron fuera de `native-topology.json` (como `switch.alimentador_michi_alimentar_ahora`) ahora adoptan su carpeta, puerto, discriminador e identidad históricos en lugar de quedar bloqueados en `pendingRestore`. Además, `deferRestore()` programa reintento periódico (15 s) y registra diagnósticos visibles ante fallos de restauración.
+- **Cámara del comedero de Michi (`src/camera/homekit/homekit-camera.accessory.ts`):** cuando una cámara emparejada tenía `activeController: "SecureVideoController"` sin fuente HEVC compatible (por ejemplo H.264 / Omni Tuya), ahora degrada de forma segura a `CameraController` (H.264) en lugar de lanzar error y quedar sin publicar (`published: false`). Al recuperar fuente tardía, actualiza `hasLiveStream: true`.
+- **Latencia y precisión IoT (`src/homeAssistant.ts`, `src/entities/base.entity.ts`):** solo los dispositivos BLE serializan comandos por `device_id`; los dispositivos Wi-Fi / Tuya / multi-switch ejecutan por entidad en paralelo (`queue_ms=0`). En luces/dimmers se omiten escrituras redundantes de rango `colorTempPhysical*`, y en ventiladores `fan.turn_on` ya no se descarta tras un apagado rápido (<150 ms).
+
 ## [2.4.8] — MAIOC Native Engine
 
 - Apple Casa: al recuperar una fuente de cámara que no estaba disponible al iniciar, el accesorio HAP existente recibe el nuevo transporte sin recrear la identidad ni el controlador.

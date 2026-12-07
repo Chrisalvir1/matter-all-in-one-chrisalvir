@@ -736,7 +736,12 @@ export class BaseEntity {
         } else if (domain === "fan") {
           this.setCommandLockout("fan_state", true);
           this.setCommandLockout("onOff", true);
-          if (Date.now() - this.lastFanCommandTime < 150) return;
+          if (
+            this.lastFanCommandPct !== undefined &&
+            this.lastFanCommandPct > 0 &&
+            Date.now() - this.lastFanCommandTime < 150
+          )
+            return;
           await this.callHaServiceWithRetry(domain, "turn_on");
         } else
           await this.platform.ha.callService(
@@ -1574,7 +1579,11 @@ export class BaseEntity {
               this.endpoint.hasAttributeServer(
                 ColorControl.id,
                 "colorTempPhysicalMinMireds",
-              )
+              ) &&
+              this.endpoint.getAttribute(
+                ColorControl.id,
+                "colorTempPhysicalMinMireds",
+              ) !== range.minMireds
             ) {
               await updateFn(
                 this.endpoint,
@@ -1588,7 +1597,11 @@ export class BaseEntity {
               this.endpoint.hasAttributeServer(
                 ColorControl.id,
                 "colorTempPhysicalMaxMireds",
-              )
+              ) &&
+              this.endpoint.getAttribute(
+                ColorControl.id,
+                "colorTempPhysicalMaxMireds",
+              ) !== range.maxMireds
             ) {
               await updateFn(
                 this.endpoint,
@@ -1602,7 +1615,11 @@ export class BaseEntity {
               this.endpoint.hasAttributeServer(
                 ColorControl.id,
                 "coupleColorTempToLevelMinMireds",
-              )
+              ) &&
+              this.endpoint.getAttribute(
+                ColorControl.id,
+                "coupleColorTempToLevelMinMireds",
+              ) !== range.minMireds
             ) {
               await updateFn(
                 this.endpoint,

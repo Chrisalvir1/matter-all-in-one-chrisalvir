@@ -2395,7 +2395,8 @@ export class HomeAssistant extends EventEmitter {
       `[HACommandTrace][${entityId}] queued service=${domain}.${service}`,
     );
     const deviceId = this.hassEntities?.get(entityId)?.device_id;
-    const queueKey = deviceId ? `dev:${deviceId}` : `ent:${entityId}`;
+    const isBle = this.isBleDevice(entityId, deviceId);
+    const queueKey = deviceId && isBle ? `dev:${deviceId}` : `ent:${entityId}`;
     // Replace only the last queued continuous value, never discrete actions or
     // requests already sent to HA. A discrete command closes the merge window.
     const fields = Object.keys(serviceData).sort();
@@ -2518,6 +2519,30 @@ export class HomeAssistant extends EventEmitter {
       .catch(() => undefined);
 
     return nextPromise;
+  }
+
+  private isBleDevice(entityId: string, deviceId?: string | null): boolean {
+    const ent = this.hassEntities?.get(entityId);
+    const platform = String(ent?.platform ?? "").toLowerCase();
+    if (
+      platform.includes("ble") ||
+      platform.includes("bluetooth") ||
+      platform.includes("switchbot") ||
+      platform.includes("bthome")
+    ) {
+      return true;
+    }
+    if (/(?:^|[._])ble(?:$|[._])/i.test(entityId)) return true;
+    const dev = deviceId ? this.hassDevices?.get(deviceId) : undefined;
+    if (
+      Array.isArray(dev?.connections) &&
+      dev.connections.some(
+        (c: any) => String(c?.[0] ?? "").toLowerCase() === "bluetooth",
+      )
+    ) {
+      return true;
+    }
+    return false;
   }
 
   private async waitForConnection(timeoutMs: number): Promise<void> {

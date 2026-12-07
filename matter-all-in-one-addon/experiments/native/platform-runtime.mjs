@@ -200,22 +200,37 @@ export class PlatformRuntime {
    }
    let p=this.#plans.get(ep.id);
    if(!p){
-     assert.equal(this.#state,"running","Unplanned startup identity");
+     if(this.#mode!=="home-assistant"){
+       assert.equal(this.#state,"running","Unplanned startup identity");
+     }
      assert.ok(this.#plans.size<128,"Topology limit reached");
      assert.match(ep.id,/^[a-zA-Z0-9_-]+$/);
      const storeId=ep.deviceName.replace(/[ .]/g,"");
      assert.match(storeId,/^[^\s./\\\0]+$/);
      assert.ok(![...this.#plans.values()].some(plan=>plan.storeId===storeId),"Conflicting store");
      const saved=await lstat(join(this.#root,storeId)).catch(error=>{if(error.code==="ENOENT")return undefined;throw error;});
-     assert.equal(saved,undefined,"Unplanned identity has existing storage");
+     if(this.#mode!=="home-assistant"){
+       assert.equal(saved,undefined,"Unplanned identity has existing storage");
+     }else if(saved){
+       assert.ok(saved.isDirectory()&&!saved.isSymbolicLink(),"Unsafe saved node");
+     }
      const ports=new Set([...this.#plans.values()].map(plan=>plan.port));
-     let port=6000;
+     const readOptJson=async f=>{try{return JSON.parse(await readFile(join(this.#root,storeId,f),"utf8"));}catch{return undefined;}};
+     const storedPort=saved?await readOptJson("root.network.port"):undefined;
+     let port=(Number.isInteger(storedPort)&&storedPort>=1024&&storedPort<=65535&&!ports.has(storedPort)&&(await isPortFree(storedPort,"tcp+udp")))?storedPort:6000;
      while(port<65535&&(ports.has(port)||!(await isPortFree(port,"tcp+udp"))))port++;
      assert.ok(!ports.has(port)&&await isPortFree(port,"tcp+udp"),"No available port");
      const discriminators=new Set([...this.#plans.values()].map(plan=>plan.discriminator));
-     let discriminator=0;
+     const storedDisc=saved?await readOptJson("root.commissioning.discriminator"):undefined;
+     let discriminator=(Number.isInteger(storedDisc)&&storedDisc>=0&&storedDisc<=4095&&!discriminators.has(storedDisc))?storedDisc:0;
      while(discriminators.has(discriminator)&&discriminator<4095)discriminator++;
      assert.ok(!discriminators.has(discriminator),"No discriminator available");
+     if(saved&&this.#mode==="home-assistant"){
+       const histUnique=(await readOptJson("matterbridge.uniqueId"))??(await readOptJson("root.basicInformation.uniqueId"));
+       const histSerial=(await readOptJson("matterbridge.serialNumber"))??(await readOptJson("root.basicInformation.serialNumber"));
+       if(typeof histUnique==="string"&&histUnique.length>0)ep.uniqueId=histUnique;
+       if(typeof histSerial==="string"&&histSerial.length>0)ep.serialNumber=histSerial;
+     }
      p={endpointId:ep.id,storeId,name:ep.deviceName,port,discriminator,active:false,transaction:"creating",reservedIdentity:{uniqueId:ep.uniqueId,serialNumber:ep.serialNumber}};
      this.#plans.set(ep.id,p);
      try{await this.#persist();}catch(error){this.#plans.delete(ep.id);throw error;}
