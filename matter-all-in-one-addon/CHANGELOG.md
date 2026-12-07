@@ -1,3 +1,14 @@
+## [2.4.7] — MAIOC Native Engine
+
+- **Latencia de sincronización y cola (`src/platform.ts`, `src/homeAssistant.ts`):** `flushStateUpdates()` ahora despacha actualizaciones por entidad mediante colas serializadas independientes (`entityStateUpdateQueues`) y emite eventos SSE de inmediato sin bloquearse en dispositivos lentos mediante un `Promise.allSettled()` global. En `callService()`, las acciones no idempotentes (`button.press`) no se reintentan automáticamente tras desconexiones WebSocket para evitar doble dispensación.
+- **Comedero de Michi (`src/utils/ha-state.ts`, `src/entities/pet_feeder.entity.ts`):** `isUnavailable()` reconoce el estado `"unknown"` legítimo de entidades `button.*` antes de su primera pulsación sin marcarlas como desconectadas (manteniendo `"unavailable"` como desconexión real). `PetFeederEntity` usa `controlEntityId`, actualiza `reachability` al recuperarse en HA, incorpora enfriamiento de 1500 ms contra doble dispensación y reinicia el indicador visual `onOff` de forma no bloqueante.
+- **Cámara del comedero de Michi (`src/platform.ts`, `src/camera/camera-source-resolver.ts`, `src/entities/camera.entity.ts`):** `restoreExportedDevices()` difiere correctamente las cámaras ausentes o fallidas al arranque (`deferRestore`) para su recuperación automática cuando Home Assistant/Omni Tuya Local termina de cargar, y `CameraEntity.updateState()` refresca capacidades si la fuente inicial era `unknown` sin recrear el accesorio HAP ni alterar sus identidades.
+
+## [2.4.6] — MAIOC Native Engine
+
+- **Migración de identidades históricas (`experiments/native/platform-runtime.mjs`):** en modo `home-assistant`, `registerEndpoint` preserva `uniqueId` y `serialNumber` históricos almacenados en disco (`p.previous`) cuando los metadatos actuales de Home Assistant generan un hash diferente.
+- **Gateway MCP en red local (`experiments/native/mcp/http-gateway.mjs`, `experiments/native/native-mcp-service.mjs`, `experiments/native/native-services.mjs`):** escucha en `0.0.0.0` en modo `home-assistant` cuando `mcp_enabled: true`, acepta cabeceras `Host` de red local privada/`.local` y genera automáticamente el token interno de diagnóstico si se omite `diagnostics_token`.
+
 ## [2.4.5] — MAIOC Native Engine
 
 - **Preflight de migración:** prioriza los dispositivos activos de `exported-devices.json` y omite entradas duplicadas o heredadas en `node-identities.json` con el mismo `storeId` (como `ROBOTINA`) sin bloquear el arranque.

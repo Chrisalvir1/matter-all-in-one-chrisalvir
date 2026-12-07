@@ -1269,7 +1269,11 @@ export class HomeAssistant extends EventEmitter {
   private _serviceTimeout: number = 25000; // Dedicated timeout for call_service to accommodate BLE and slow integrations
   private readonly pendingContinuous = new Map<
     string,
-    { data: Record<string, HomeAssistantPrimitive>; promise: Promise<any> }
+    {
+      data: Record<string, HomeAssistantPrimitive>;
+      promise: Promise<any>;
+      cancelled?: boolean;
+    }
   >();
   private readonly deviceCommandQueues = new Map<string, Promise<any>>();
   private readonly certificatePath: string | undefined = undefined; // Full path to the CA certificate for secure connections
@@ -2446,7 +2450,9 @@ export class HomeAssistant extends EventEmitter {
 
       let response: HassWebSocketResponseResult | undefined;
       let lastError: unknown;
-      for (let attempt = 0; attempt < 3; attempt++) {
+      const nonIdempotent = domain === "button";
+      const maxAttempts = nonIdempotent ? 1 : 3;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
           if (attempt > 0) await this.waitForConnection(15000);
           response = await this.request(payload, this._serviceTimeout);
@@ -2455,6 +2461,7 @@ export class HomeAssistant extends EventEmitter {
         } catch (error) {
           lastError = error;
           if (
+            nonIdempotent ||
             !/not connected to Home Assistant|WebSocket closed|WebSocket unavailable/i.test(
               String(error),
             )

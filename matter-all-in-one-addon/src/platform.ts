@@ -255,6 +255,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
    * piling up behind slow controller subscriptions.
    */
   private readonly pendingStateUpdates = new Map<string, HassState>();
+  private readonly entityStateUpdateQueues = new Map<string, Promise<void>>();
   /** Recent, entity-scoped failures shown in the UI for troubleshooting. */
   private readonly entityDiagnostics = new Map<string, EntityDiagnostic[]>();
   private readonly entityProblems = new Set<string>();
@@ -3839,11 +3840,19 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     // with Camera.UI mounts and left Apple Home showing every camera offline.
     for (const exportedId of cameraEntries) {
       try {
-        if (!this.entities.has(exportedId)) continue;
-        if (this.hapAccessoryRecords.get(exportedId)?.published) continue;
+        if (!this.entities.has(exportedId)) {
+          this.deferRestore(exportedId);
+          continue;
+        }
+        if (this.hapAccessoryRecords.get(exportedId)?.published) {
+          this.pendingRestore.delete(exportedId);
+          continue;
+        }
         await this.activateEntity(exportedId);
+        this.pendingRestore.delete(exportedId);
         await new Promise<void>((resolve) => setTimeout(resolve, 750));
       } catch (err) {
+        this.deferRestore(exportedId);
         this.log.error(`Failed to restore HAP camera ${exportedId}: ${err}`);
       }
     }
@@ -5654,79 +5663,87 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       while (this.pendingStateUpdates.size) {
         const updates = [...this.pendingStateUpdates.entries()];
         this.pendingStateUpdates.clear();
-        const results = await Promise.allSettled(
-          updates.map(async ([entityId, state]) => {
-            // A vacuum's battery and charging status can be separate HA entities.
-            // Refresh the RVC endpoint when a sensor on the same device changes.
-            if (entityId.startsWith("sensor.")) {
-              const deviceId = this.ha?.hassEntities?.get(entityId)?.device_id;
-              if (deviceId) {
-                for (const [vacuumId, vacuum] of this.entities) {
-                  if (
-                    vacuumId.startsWith("vacuum.") &&
-                    this.isEntityExported(vacuumId) &&
-                    this.ha?.hassEntities?.get(vacuumId)?.device_id === deviceId
-                  ) {
-                    const current =
-                      this.ha?.hassStates?.get(vacuumId) ?? vacuum.state;
-                    if (current) this.queueStateUpdate(vacuumId, current);
-                  }
-                }
-              }
-            }
-            const compositeDeviceId = this.compositeMembership.get(entityId);
-            if (compositeDeviceId) {
-              const composite = this.compositeDevices.get(compositeDeviceId);
-              if (!composite)
-                throw new Error(
-                  `Composite runtime ${compositeDeviceId} is not attached.`,
-                );
-              await composite.updateEntity(entityId, state);
-              if (
-                !isUnavailable(state) &&
-                !composite.hasCommandCommunicationFailure(entityId)
-              )
-                this.clearMatterAccessoryProblems(entityId, compositeDeviceId);
-              return;
-            }
-            const entity = this.entities.get(entityId);
-            if (entity && this.isEntityExported(entityId)) {
-              await entity.updateState(state);
-              if (
-                !isUnavailable(state) &&
-                !entity.hasCommandCommunicationFailure
-              ) {
-                this.clearEntityProblem(entityId);
-              }
-            }
-            // A native HAP accessory represents a Home Assistant device, not
-            // only its primary entity. Forward changes from every discovered
-            // member so its real sensors stay current in Apple Home.
-            for (const hapAcc of this.hapAccessories.values()) {
-              if (
-                hapAcc.entityId !== entityId &&
-                hapAcc.handlesEntityId(entityId)
-              ) {
-                hapAcc.updateFromHassState(state, entityId);
-              }
-            }
-          }),
-        );
-        results.forEach((result, index) => {
-          if (result.status === "rejected") {
-            const [entityId] = updates[index];
-            const message = `No se pudo sincronizar el estado con Matter: ${String(result.reason)}`;
-            this.log.error(`${message} (${entityId})`);
-            this.recordEntityDiagnostic(entityId, message);
-          }
-        });
-        updates.forEach(([entityId, state]) => {
+        for (const [entityId, state] of updates) {
           this.broadcastSseMessage("state_changed", {
             entityId,
             state: state.state,
             attributes: state.attributes,
           });
-        });
+          const prev =
+            this.entityStateUpdateQueues.get(entityId) ?? Promise.resolve();
+          const next = prev
+            .catch(() => {})
+            .then(async () => {
+              // A vacuum's battery and charging status can be separate HA entities.
+              // Refresh the RVC endpoint when a sensor on the same device changes.
+              if (entityId.startsWith("sensor.")) {
+                const deviceId = this.ha?.hassEntities?.get(entityId)?.device_id;
+                if (deviceId) {
+                  for (const [vacuumId, vacuum] of this.entities) {
+                    if (
+                      vacuumId.startsWith("vacuum.") &&
+                      this.isEntityExported(vacuumId) &&
+                      this.ha?.hassEntities?.get(vacuumId)?.device_id === deviceId
+                    ) {
+                      const current =
+                        this.ha?.hassStates?.get(vacuumId) ?? vacuum.state;
+                      if (current) this.queueStateUpdate(vacuumId, current);
+                    }
+                  }
+                }
+              }
+              const compositeDeviceId = this.compositeMembership.get(entityId);
+              if (compositeDeviceId) {
+                const composite = this.compositeDevices.get(compositeDeviceId);
+                if (!composite)
+                  throw new Error(
+                    `Composite runtime ${compositeDeviceId} is not attached.`,
+                  );
+                await composite.updateEntity(entityId, state);
+                if (
+                  !isUnavailable(state) &&
+                  !composite.hasCommandCommunicationFailure(entityId)
+                )
+                  this.clearMatterAccessoryProblems(entityId, compositeDeviceId);
+                return;
+              }
+              const entity = this.entities.get(entityId);
+              if (entity && this.isEntityExported(entityId)) {
+                await entity.updateState(state);
+                if (
+                  !isUnavailable(state) &&
+                  !entity.hasCommandCommunicationFailure
+                ) {
+                  this.clearEntityProblem(entityId);
+                }
+              }
+              // A native HAP accessory represents a Home Assistant device, not
+              // only its primary entity. Forward changes from every discovered
+              // member so its real sensors stay current in Apple Home.
+              for (const hapAcc of this.hapAccessories.values()) {
+                if (
+                  hapAcc.entityId !== entityId &&
+                  hapAcc.handlesEntityId(entityId)
+                ) {
+                  hapAcc.updateFromHassState(state, entityId);
+                }
+              }
+            })
+            .catch((reason) => {
+              const message = `No se pudo sincronizar el estado con Matter: ${String(reason)}`;
+              this.log.error(`${message} (${entityId})`);
+              this.recordEntityDiagnostic(entityId, message);
+            })
+            .finally(() => {
+              if (this.entityStateUpdateQueues.get(entityId) === next) {
+                this.entityStateUpdateQueues.delete(entityId);
+              }
+            });
+          this.entityStateUpdateQueues.set(entityId, next);
+        }
+        if (this.entityStateUpdateQueues.size) {
+          await Promise.allSettled([...this.entityStateUpdateQueues.values()]);
+        }
       }
     })().finally(() => {
       this.stateUpdateFlushInFlight = undefined;

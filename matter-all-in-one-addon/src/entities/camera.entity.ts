@@ -11,6 +11,7 @@ import { applyMatterFirmware } from "../utils/matter-firmware.js";
 import { ClusterId } from "@matter/types";
 import { MatterbridgeEndpoint } from "@miao/native-endpoints";
 import type { HassState } from "../utils/ha-state.js";
+import { isUnavailable } from "../utils/ha-state.js";
 import { detectCameraCapabilities } from "../camera/camera-capabilities.js";
 import { CameraSourceResolver } from "../camera/camera-source-resolver.js";
 import {
@@ -248,6 +249,7 @@ export class CameraEntity extends BaseEntity {
    * Sets up or updates the HomeKit standalone accessory for Apple Home live streaming.
    */
   private omniTalkbackCapability?: Promise<boolean>;
+  private lateCapabilityRefreshInFlight = false;
 
   public async setupHomeKitAccessory(
     record: HomeKitCameraStorageRecord,
@@ -339,6 +341,20 @@ export class CameraEntity extends BaseEntity {
   ): Promise<void> {
     this.state = state;
     this.updateHomeKitState(state);
+
+    if (
+      this.homekitAccessory &&
+      (!this.streamSource || this.streamSource.sourceType === "unknown") &&
+      !isUnavailable(state) &&
+      !this.lateCapabilityRefreshInFlight
+    ) {
+      this.lateCapabilityRefreshInFlight = true;
+      void this.refreshCapabilities()
+        .catch(() => undefined)
+        .finally(() => {
+          this.lateCapabilityRefreshInFlight = false;
+        });
+    }
 
     if (!this.endpoint) return;
 

@@ -24,10 +24,15 @@ import {
 } from "@miao/native-endpoints";
 import { BaseEntity } from "./base.entity.js";
 import type { HassState } from "../utils/ha-state.js";
+import { isUnavailable } from "../utils/ha-state.js";
 import { safeUpdateAttribute } from "../utils/matter-attributes.js";
+
+const BUTTON_FEED_COOLDOWN_MS = 1500;
 
 export class PetFeederEntity extends BaseEntity {
   private inFlight = false;
+  private lastFeedAt = 0;
+  private resetTimer?: NodeJS.Timeout;
   constructor(
     platform: any,
     state: HassState,
@@ -42,7 +47,9 @@ export class PetFeederEntity extends BaseEntity {
     newState: HassState,
     _isInitialSync = false,
   ): Promise<void> {
+    this.state = newState;
     if (!this.endpoint) return;
+    await this.setReachability(!isUnavailable(newState));
     const isOn = newState.state === "on";
     await safeUpdateAttribute(
       this.endpoint,
@@ -51,7 +58,6 @@ export class PetFeederEntity extends BaseEntity {
       isOn,
       this.platform.log,
     );
-    this.state = newState;
   }
 
   // ─── Command handlers (Matter → HA) ───────────────────────────────────
@@ -60,31 +66,46 @@ export class PetFeederEntity extends BaseEntity {
     endpoint?: MatterbridgeEndpoint,
   ): void {
     if (!endpoint) endpoint = this.endpoint;
-    const [domain] = this.entityId.split(".");
+    const [domain] = this.controlEntityId.split(".");
 
     endpoint.addCommandHandler("on", async () => {
       this.assertOnline();
       if (this.inFlight) return;
+      if (
+        domain === "button" &&
+        Date.now() - this.lastFeedAt < BUTTON_FEED_COOLDOWN_MS
+      ) {
+        return;
+      }
       this.inFlight = true;
+      if (this.resetTimer) {
+        clearTimeout(this.resetTimer);
+        this.resetTimer = undefined;
+      }
       try {
         if (domain === "button") {
-          await safeUpdateAttribute(
+          this.lastFeedAt = Date.now();
+          void safeUpdateAttribute(
             endpoint!,
             "onOff" as any,
             "onOff",
             true,
             this.platform.log,
           );
-          await this.platform.ha?.callService("button", "press", this.entityId);
+          await this.platform.ha?.callService(
+            "button",
+            "press",
+            this.controlEntityId,
+          );
         } else {
           await this.platform.ha?.callService(
             "switch",
             "turn_on",
-            this.entityId,
+            this.controlEntityId,
           );
         }
         this.platform.log?.info?.(
-          `[PetFeederEntity] Feed triggered on ${this.entityId}`,
+          `[PetFeederEntity] Feed triggered on ${this.controlEntityId}`,
         );
       } catch (err) {
         this.platform.log?.error?.(
@@ -92,17 +113,20 @@ export class PetFeederEntity extends BaseEntity {
         );
         throw err instanceof Error ? err : new Error(String(err));
       } finally {
-        if (domain === "button") {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          await safeUpdateAttribute(
-            endpoint!,
-            "onOff" as any,
-            "onOff",
-            false,
-            this.platform.log,
-          );
-        }
         this.inFlight = false;
+        if (domain === "button") {
+          this.resetTimer = setTimeout(() => {
+            this.resetTimer = undefined;
+            void safeUpdateAttribute(
+              endpoint!,
+              "onOff" as any,
+              "onOff",
+              false,
+              this.platform.log,
+            );
+          }, 1000);
+          this.resetTimer.unref?.();
+        }
       }
     });
 
@@ -113,11 +137,11 @@ export class PetFeederEntity extends BaseEntity {
           await this.platform.ha?.callService(
             "switch",
             "turn_off",
-            this.entityId,
+            this.controlEntityId,
           );
         }
         this.platform.log?.info?.(
-          `[PetFeederEntity] Off command on ${this.entityId}`,
+          `[PetFeederEntity] Off command on ${this.controlEntityId}`,
         );
       } catch (err) {
         this.platform.log?.error?.(

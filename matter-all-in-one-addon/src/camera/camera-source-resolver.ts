@@ -543,6 +543,14 @@ export class CameraSourceResolver {
       snapshotUrl,
       supportsPassthrough: false,
       requiresBridge: false,
+      ...(isOmniPlatform
+        ? {
+            metadata: {
+              isOmniTuyaDirect: true,
+              sourceCameraEntityId: entityId,
+            },
+          }
+        : {}),
     };
   }
 

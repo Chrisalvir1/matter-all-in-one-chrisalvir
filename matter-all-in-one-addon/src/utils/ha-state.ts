@@ -50,10 +50,13 @@ export function isUnavailable(state: HassState | null | undefined): boolean {
   const s = String(state.state ?? "")
     .trim()
     .toLowerCase();
+  const isStatelessButton =
+    typeof state.entity_id === "string" &&
+    state.entity_id.startsWith("button.");
   if (
     s === "" ||
     s === "unavailable" ||
-    s === "unknown" ||
+    (s === "unknown" && !isStatelessButton) ||
     s === "offline" ||
     s === "none" ||
     s === "disconnected"
