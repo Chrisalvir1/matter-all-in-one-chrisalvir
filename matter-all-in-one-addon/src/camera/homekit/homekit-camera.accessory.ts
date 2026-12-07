@@ -446,6 +446,16 @@ export class HomeKitCameraAccessory {
         "Apple Home Live View",
       );
     });
+    this.delegate.on("session-start-wait", (done: () => void) => {
+      this.recordingDelegate?.pausePrebuffer();
+      if (!this.localMotionDetector) {
+        done();
+        return;
+      }
+      void this.localMotionDetector
+        .pauseAndWait(this.platform?.log, "Apple Home Live View", 200)
+        .finally(done);
+    });
     this.delegate.on("motion-analysis-line", (line: string) => {
       this.localMotionDetector?.observeLiveStreamLine(line, this.platform?.log);
     });

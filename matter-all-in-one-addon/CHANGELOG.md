@@ -1,3 +1,8 @@
+## [2.4.11] — MAIOC Native Engine
+
+- **Apertura de stream Omni Tuya más rápida y sin colisiones (`src/camera/motion/ffmpeg-motion-detector.ts`, `src/camera/homekit/homekit-camera.accessory.ts`, `src/camera/homekit/homekit-camera-stream.delegate.ts`):** al abrir Live View en Apple Casa, `session-start-wait` espera el cierre real del proceso FFmpeg de `FfmpegMotionDetector` (`pauseAndWait`, máx. 200 ms) antes de solicitar la nueva URL RTSP firmada de Omni Tuya, evitando colisiones de lector único y reintentos innecesarios.
+- **MCP `miao_devices_diagnostics` para instalaciones grandes (`experiments/native/mcp/reader.mjs`):** ampliado el límite de lectura de respuesta a `512 KB` (`524288` bytes) para evitar `Response too large` en instalaciones con más de 200 dispositivos.
+
 ## [2.4.10] — MAIOC Native Engine
 
 - **Desbloqueo del Comedero de Michi y su cámara (`src/platform.ts`):** `exportProtocolConflict()` ahora permite que una cámara HAP independiente (`camera.*`) y un control Matter (`switch.alimentador_michi_alimentar_ahora`) del mismo `device_id` coexistan sin bloquearse mutuamente (`HAP export already exists` / `Matter export already exists`).

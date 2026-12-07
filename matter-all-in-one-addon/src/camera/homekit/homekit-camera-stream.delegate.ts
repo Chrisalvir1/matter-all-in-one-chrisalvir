@@ -1055,15 +1055,6 @@ export class HomeKitCameraStreamingDelegate
     );
 
     const ffmpegPath = resolveFfmpegPath();
-    // Pause recording/motion readers BEFORE allocating an Omni session.
-    // Tuya allocation by a competing reader can invalidate the live URL.
-    this.emit("session-start", session.sessionId);
-    await new Promise((resolve) => setImmediate(resolve));
-    let sourceUrl = this.getCleanSourceUrl();
-    // An already-paired HAP camera may have been created before Omni metadata
-    // was persisted. Its durable record still contains the real HA camera
-    // entity. Treat a Tuya record with that entity as renewable; a saved RTSP
-    // URL is only a stale diagnostic value and must never decide Live View.
     const recordedHaCameraEntityId = (this.record as any)?.sourceCameraEntityId;
     const isRecordedTuyaCamera = /tuya/i.test(
       `${this.record?.manufacturer || ""} ${this.record?.model || ""} ${this.record?.name || ""}`,
@@ -1078,6 +1069,25 @@ export class HomeKitCameraStreamingDelegate
         (isRecordedTuyaCamera &&
           /^camera\.[a-z0-9_]+$/.test(recordedHaCameraEntityId || "")),
       );
+    // Pause recording/motion readers BEFORE allocating an Omni session.
+    // Tuya allocation by a competing reader can invalidate the live URL.
+    this.emit("session-start", session.sessionId);
+    if (
+      isRenewableOmniCandidate &&
+      this.listenerCount("session-start-wait") > 0
+    ) {
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 250);
+        t.unref?.();
+        this.emit("session-start-wait", () => {
+          clearTimeout(t);
+          resolve();
+        });
+      });
+    } else {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    let sourceUrl = this.getCleanSourceUrl();
 
     // HA and Omni sources can expire. A configured relay owns its upstream session.
     if (

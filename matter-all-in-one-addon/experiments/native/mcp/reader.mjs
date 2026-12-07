@@ -36,7 +36,7 @@ export function createReader({port=8285,token}){
     if(!response.ok&&!(name==="miao_health"&&response.status===503)){await response.body?.cancel();throw Error("Local API unavailable");}
     if(!response.headers.get("content-type")?.startsWith("application/json")){await response.body?.cancel();throw Error("Invalid response");}
     const stream=response.body.getReader();let chunks=[],size=0;
-    try{while(true){const {done,value}=await stream.read();if(done)break;size+=value.byteLength;if(size>16384)throw Error("Response too large");chunks.push(value);}}
+    try{while(true){const {done,value}=await stream.read();if(done)break;size+=value.byteLength;if(size>524288)throw Error("Response too large");chunks.push(value);}}
     finally{await stream.cancel().catch(()=>{});stream.releaseLock();}
     const data=JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if(data.apiVersion!=="1"&&data.status?.apiVersion!=="1")throw Error("Unsupported API response");

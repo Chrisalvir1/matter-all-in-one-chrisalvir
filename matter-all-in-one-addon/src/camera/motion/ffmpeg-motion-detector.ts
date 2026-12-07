@@ -87,6 +87,37 @@ export class FfmpegMotionDetector extends EventEmitter {
     }
   }
 
+  public async pauseAndWait(
+    log?: any,
+    reason = "Live View",
+    timeoutMs = 200,
+  ): Promise<void> {
+    const activeProc = this.proc;
+    this.pause(log, reason);
+    if (
+      !activeProc ||
+      activeProc.exitCode !== null ||
+      activeProc.signalCode !== null
+    ) {
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        activeProc.off("close", finish);
+        activeProc.off("exit", finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      timer.unref?.();
+      activeProc.once("close", finish);
+      activeProc.once("exit", finish);
+    });
+  }
+
   /** Consume the same blackframe measurements when Live View already owns the RTSP reader. */
   public observeLiveStreamLine(line: string, log?: any): void {
     if (!this.running || !this.paused || !/pblack:\d+/.test(line)) return;
