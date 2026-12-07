@@ -173,8 +173,15 @@ export class CameraEntity extends BaseEntity {
     );
     if (this.streamSource.metadata?.isOmniTuyaDirect) {
       this.omniTalkbackCapability ??= Promise.resolve()
-        .then(() => this.platform.ha.requestOmniTuyaCameraWebRtc(this.entityId))
-        .then((bundle) => {
+        .then(async () => {
+          if (this.platform.ha.supportsOmniTuyaCameraTalkback) {
+            return await this.platform.ha.supportsOmniTuyaCameraTalkback(
+              this.entityId,
+            );
+          }
+          const bundle = await this.platform.ha.requestOmniTuyaCameraWebRtc(
+            this.entityId,
+          );
           const a = bundle.audioAttributes;
           const hasMode =
             !a?.call_mode?.length ||
@@ -186,7 +193,14 @@ export class CameraEntity extends BaseEntity {
             a.hardware_capability.includes(2);
           return hasMode && hasHw;
         })
-        .catch(() => false);
+        .then((supported) => {
+          if (!supported) this.omniTalkbackCapability = undefined;
+          return supported;
+        })
+        .catch(() => {
+          this.omniTalkbackCapability = undefined;
+          return false;
+        });
       this.streamSource.metadata.omniTwoWayAudio =
         await this.omniTalkbackCapability;
     }

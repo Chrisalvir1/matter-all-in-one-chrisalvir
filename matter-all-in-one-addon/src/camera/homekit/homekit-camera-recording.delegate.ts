@@ -251,6 +251,20 @@ export class HomeKitCameraRecordingDelegate
   private consecutivePrebufferFailures = 0;
   /** A direct Omni RTSP 404 means future HKSV readers should use HA's route. */
   private preferOmniTuyaHaFallback = false;
+  private omniMotionAnalysisEnabled = false;
+  private onBeforeOmniPrebufferStart?: () => Promise<void>;
+
+  public isRecordingActive(): boolean {
+    return this.recordingActive;
+  }
+
+  public setOmniMotionAnalysis(
+    enabled: boolean,
+    onBeforeStart?: () => Promise<void>,
+  ): void {
+    this.omniMotionAnalysisEnabled = enabled;
+    this.onBeforeOmniPrebufferStart = onBeforeStart;
+  }
 
   constructor(
     private readonly platform: any,
@@ -729,8 +743,16 @@ export class HomeKitCameraRecordingDelegate
         cameraIdentity,
       );
 
+    const emitOmniMotion =
+      this.omniMotionAnalysisEnabled &&
+      this.streamSource.metadata?.isOmniTuyaDirect === true;
+
     // Build FFmpeg fMP4 args
-    const args = ["-hide_banner", "-loglevel", "warning"];
+    const args = [
+      "-hide_banner",
+      "-loglevel",
+      emitOmniMotion ? "info" : "warning",
+    ];
 
     if (
       (sourceUrl.startsWith("http://") || sourceUrl.startsWith("https://")) &&
@@ -1015,6 +1037,22 @@ export class HomeKitCameraRecordingDelegate
       "pipe:1",
     );
 
+    if (
+      this.omniMotionAnalysisEnabled &&
+      this.streamSource.metadata?.isOmniTuyaDirect === true
+    ) {
+      args.push(
+        "-map",
+        "0:v:0",
+        "-vf",
+        "fps=2,scale=160:90,format=gray,tblend=all_mode=difference,blackframe=amount=95:thresh=18",
+        "-an",
+        "-f",
+        "null",
+        "-",
+      );
+    }
+
     return args;
   }
 
@@ -1029,6 +1067,10 @@ export class HomeKitCameraRecordingDelegate
     this.isStartingPipeline = true;
 
     try {
+      if (this.onBeforeOmniPrebufferStart) {
+        await this.onBeforeOmniPrebufferStart();
+        if (this.isPausedByLiveStream || !this.recordingActive) return;
+      }
       const ffmpegPath = resolveFfmpegPath();
       if (!ffmpegPath) {
         this.platform?.log?.warn?.(
@@ -1230,6 +1272,13 @@ export class HomeKitCameraRecordingDelegate
       process.stderr?.on("data", (data: Buffer) => {
         if (this.ffmpegProcess !== process) return;
         const msg = data.toString();
+        if (this.omniMotionAnalysisEnabled && /pblack:\d+/.test(msg)) {
+          for (const line of msg.split(/\r?\n/)) {
+            if (/pblack:\d+/.test(line)) {
+              this.emit("motion-line", line);
+            }
+          }
+        }
         if (
           this.streamSource.metadata?.isOmniTuyaDirect === true &&
           /(?:DESCRIBE failed:\s*404|404\s+Stream Not Found)/i.test(msg)
@@ -1252,9 +1301,19 @@ export class HomeKitCameraRecordingDelegate
         // Repeated RTSP/AAC timestamp warnings can arrive thousands of times
         // per minute. Logging every chunk blocks Node's event loop and makes
         // the dashboard and HomeKit accessory appear offline.
-        if (msg.trim() && now - this.lastPrebufferStderrAt >= 30000) {
+        const filteredMsg = this.omniMotionAnalysisEnabled
+          ? msg
+              .split(/\r?\n/)
+              .filter(
+                (line) =>
+                  line.trim() &&
+                  !/pblack:\d+|\[Parsed_blackframe|^frame=\s*\d+/i.test(line),
+              )
+              .join("\n")
+          : msg.trim();
+        if (filteredMsg && now - this.lastPrebufferStderrAt >= 30000) {
           this.lastPrebufferStderrAt = now;
-          const safe = sanitizeDiagnosticText(msg.trim());
+          const safe = sanitizeDiagnosticText(filteredMsg);
           if (safe) {
             this.platform?.log?.warn?.(
               `[HKSV][${this.entityId}][ffmpeg] ${safe}`,

@@ -143,18 +143,24 @@ export class PlatformRuntime {
          }
          assert.ok([...this.#nodes.values()].every(x=>!x.node.lifecycle.isOnline),"Node published before topology barrier");
          await this.#serialize(async()=>{
-           for(const [epId,{node}] of [...this.#nodes.entries()]){
+           const entries=[...this.#nodes.entries()];
+           const batchSize=this.#mode==="home-assistant"?8:1;
+           for(let i=0;i<entries.length;i+=batchSize){
              assert.equal(this.#state,"starting","Publication canceled");
-             try{
-               await ensureNodeNetworkBindable(node);
-               await node.start();
-               this.#publicationCount++;
-             }catch(nodeError){
-               if(this.#mode!=="home-assistant")throw nodeError;
-               log?.error?.(`[native-runtime] Failed to start Matter node ${epId}: ${nodeError?.message??nodeError}`);
-               this.#nodes.delete(epId);
-               await node.close().catch(()=>{});
-             }
+             const batch=entries.slice(i,i+batchSize);
+             await Promise.all(batch.map(async([epId,{node}])=>{
+               assert.equal(this.#state,"starting","Publication canceled");
+               try{
+                 await ensureNodeNetworkBindable(node);
+                 await node.start();
+                 this.#publicationCount++;
+               }catch(nodeError){
+                 if(this.#mode!=="home-assistant")throw nodeError;
+                 log?.error?.(`[native-runtime] Failed to start Matter node ${epId}: ${nodeError?.message??nodeError}`);
+                 this.#nodes.delete(epId);
+                 await node.close().catch(()=>{});
+               }
+             }));
            }
            assert.equal(this.#state,"starting","Publication canceled");
          });
@@ -237,6 +243,9 @@ export class PlatformRuntime {
    }
    plan=p;
    if(this.#mode==="home-assistant"&&p.previous){
+     if(typeof p.name==="string"&&p.name.length>0&&ep.deviceName!==p.name){
+       ep.deviceName=p.name;
+     }
      if(typeof p.previous.uniqueId==="string"&&p.previous.uniqueId.length>0&&ep.uniqueId!==p.previous.uniqueId){
        ep.uniqueId=p.previous.uniqueId;
      }

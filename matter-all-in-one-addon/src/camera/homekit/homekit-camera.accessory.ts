@@ -476,10 +476,16 @@ export class HomeKitCameraAccessory {
         return;
       }
       this.recordingDelegate?.resumePrebuffer();
-      this.localMotionDetector?.resume(
-        this.platform?.log,
-        "Apple Home Live View ended",
-      );
+      const recordingActive =
+        this.recordingDelegate &&
+        "isRecordingActive" in this.recordingDelegate &&
+        this.recordingDelegate.isRecordingActive();
+      if (!(this.streamSource.metadata?.isOmniTuyaDirect && recordingActive)) {
+        this.localMotionDetector?.resume(
+          this.platform?.log,
+          "Apple Home Live View ended",
+        );
+      }
     });
 
     const classic = this.buildControllerOptions();
@@ -1475,7 +1481,41 @@ export class HomeKitCameraAccessory {
         `[HomeKitCamera][${this.entityId}] Local FFmpeg motion=${detected ? "detected" : "cleared"} → HomeKit/HKSV`,
       );
     });
-    this.localMotionDetector.start(this.platform?.log);
+    this.recordingDelegate?.on("motion-line", (line: string) => {
+      this.localMotionDetector?.observeLiveStreamLine(line, this.platform?.log);
+    });
+    this.recordingDelegate?.on("recording-active", (active: boolean) => {
+      if (!active && !this.hasLiveSessions()) {
+        this.localMotionDetector?.resume(
+          this.platform?.log,
+          "HKSV recording disabled",
+        );
+      }
+    });
+    if (
+      this.recordingDelegate &&
+      "setOmniMotionAnalysis" in this.recordingDelegate
+    ) {
+      this.recordingDelegate.setOmniMotionAnalysis(true, async () => {
+        await this.localMotionDetector?.pauseAndWait(
+          this.platform?.log,
+          "HKSV prebuffer",
+          200,
+        );
+      });
+    }
+    const recordingActive =
+      this.recordingDelegate &&
+      "isRecordingActive" in this.recordingDelegate &&
+      this.recordingDelegate.isRecordingActive();
+    if (recordingActive) {
+      this.localMotionDetector.startPaused(
+        this.platform?.log,
+        "HKSV prebuffer",
+      );
+    } else {
+      this.localMotionDetector.start(this.platform?.log);
+    }
   }
 
   public async probeAndAdaptCapabilities(): Promise<void> {

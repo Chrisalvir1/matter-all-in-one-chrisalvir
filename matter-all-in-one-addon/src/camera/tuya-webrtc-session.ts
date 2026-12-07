@@ -30,6 +30,7 @@ export interface TuyaWebRtcBundle {
 /** One transient peer. No SDP, ICE credentials, MQTT secrets or payloads are logged. */
 export class TuyaWebRtcSession extends EventEmitter {
   private static readonly speakers = new Set<string>();
+  private static readonly closingSpeakers = new Map<string, Promise<void>>();
   private ownsSpeaker = false;
   private client?: MqttClient;
   private pc?: RTCPeerConnection;
@@ -93,6 +94,13 @@ export class TuyaWebRtcSession extends EventEmitter {
     const broker = this.bundle.mqtt.url.replace(/^ssl:\/\//, "mqtts://");
     if (!broker.startsWith("mqtts://"))
       throw new Error("Tuya signaling requires TLS");
+    const pendingClose = TuyaWebRtcSession.closingSpeakers.get(
+      this.bundle.deviceId,
+    );
+    if (pendingClose) {
+      await pendingClose.catch(() => {});
+    }
+    if (this.stopped) return;
     if (TuyaWebRtcSession.speakers.has(this.bundle.deviceId))
       throw new Error("Tuya speaker is already in use");
     TuyaWebRtcSession.speakers.add(this.bundle.deviceId);
@@ -320,57 +328,72 @@ export class TuyaWebRtcSession extends EventEmitter {
   async close(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
-    clearTimeout(this.negotiationTimeout);
-    clearTimeout(this.expiry);
-    if (this.pc) {
-      try {
-        const stats = await this.pc.getStats();
-        let packetsSent = 0;
-        let bytesSent = 0;
-        let inboundAudioPackets = 0;
-        let inboundVideoPackets = 0;
-        for (const report of stats.values()) {
-          const r = report as any;
-          if (r?.type === "outbound-rtp" && r?.kind === "audio") {
-            packetsSent += Number(r.packetsSent || 0);
-            bytesSent += Number(r.bytesSent || 0);
-          } else if (r?.type === "inbound-rtp" && r?.kind === "audio") {
-            inboundAudioPackets += Number(r.packetsReceived || 0);
-          } else if (r?.type === "inbound-rtp" && r?.kind === "video") {
-            inboundVideoPackets += Number(r.packetsReceived || 0);
+    const closeWork = (async () => {
+      clearTimeout(this.negotiationTimeout);
+      clearTimeout(this.expiry);
+      if (this.pc) {
+        try {
+          const stats = await this.pc.getStats();
+          let packetsSent = 0;
+          let bytesSent = 0;
+          let inboundAudioPackets = 0;
+          let inboundVideoPackets = 0;
+          for (const report of stats.values()) {
+            const r = report as any;
+            if (r?.type === "outbound-rtp" && r?.kind === "audio") {
+              packetsSent += Number(r.packetsSent || 0);
+              bytesSent += Number(r.bytesSent || 0);
+            } else if (r?.type === "inbound-rtp" && r?.kind === "audio") {
+              inboundAudioPackets += Number(r.packetsReceived || 0);
+            } else if (r?.type === "inbound-rtp" && r?.kind === "video") {
+              inboundVideoPackets += Number(r.packetsReceived || 0);
+            }
           }
-        }
-        this.emit("diagnostic", {
-          stage: "outbound-stats",
-          packetsSent,
-          bytesSent,
-          inboundAudioPackets,
-          inboundVideoPackets,
-        });
-      } catch {}
+          this.emit("diagnostic", {
+            stage: "outbound-stats",
+            packetsSent,
+            bytesSent,
+            inboundAudioPackets,
+            inboundVideoPackets,
+          });
+        } catch {}
+      }
+      if (this.offerSent && this.client?.connected) {
+        let timeout: NodeJS.Timeout | undefined;
+        await Promise.race([
+          this.signal("speaker", { cmdValue: 0 }, 312)
+            .catch(() => {})
+            .then(() => this.signal("disconnect", {})),
+          new Promise<void>((resolve) => {
+            timeout = setTimeout(resolve, 1500);
+            timeout.unref();
+          }),
+        ]);
+        if (timeout) clearTimeout(timeout);
+      }
+      this.track?.stop();
+      await this.pc?.close().catch(() => {});
+      this.client?.end(true);
+      if (this.ownsSpeaker)
+        TuyaWebRtcSession.speakers.delete(this.bundle.deviceId);
+      this.ownsSpeaker = false;
+      this.localCandidates = [];
+      this.remoteCandidates = [];
+      this.emit("closed");
+    })();
+    if (this.ownsSpeaker) {
+      TuyaWebRtcSession.closingSpeakers.set(this.bundle.deviceId, closeWork);
     }
-    if (this.offerSent && this.client?.connected) {
-      let timeout: NodeJS.Timeout | undefined;
-      await Promise.race([
-        this.signal("speaker", { cmdValue: 0 }, 312)
-          .catch(() => {})
-          .then(() => this.signal("disconnect", {})),
-        new Promise<void>((resolve) => {
-          timeout = setTimeout(resolve, 1500);
-          timeout.unref();
-        }),
-      ]);
-      if (timeout) clearTimeout(timeout);
+    try {
+      await closeWork;
+    } finally {
+      if (
+        TuyaWebRtcSession.closingSpeakers.get(this.bundle.deviceId) ===
+        closeWork
+      ) {
+        TuyaWebRtcSession.closingSpeakers.delete(this.bundle.deviceId);
+      }
     }
-    this.track?.stop();
-    await this.pc?.close().catch(() => {});
-    this.client?.end(true);
-    if (this.ownsSpeaker)
-      TuyaWebRtcSession.speakers.delete(this.bundle.deviceId);
-    this.ownsSpeaker = false;
-    this.localCandidates = [];
-    this.remoteCandidates = [];
-    this.emit("closed");
   }
 }
 

@@ -72,6 +72,16 @@ export class FfmpegMotionDetector extends EventEmitter {
     this.spawnProcess(log);
   }
 
+  public startPaused(log?: any, reason = "HKSV prebuffer"): void {
+    if (this.running) return;
+    this.running = true;
+    this.paused = true;
+    this.consecutiveErrors = 0;
+    log?.notice?.(
+      `[MotionDetector][${this.opts.cameraName}] Motion detector ready in shared-stream mode (${reason})`,
+    );
+  }
+
   private paused = false;
 
   public pause(log?: any, reason = "Live View"): void {

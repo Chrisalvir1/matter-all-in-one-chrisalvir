@@ -37,6 +37,9 @@ export async function startNativeLab(
 }
 
 async function main() {
+  const { Logger, LogLevel } = await import("@matter/main");
+  Logger.level =
+    process.env.MIAO_MATTER_DEBUG === "1" ? LogLevel.DEBUG : LogLevel.INFO;
   const isLab = process.env.MIAO_SYNTHETIC_CI === "1";
   const isContractTest = process.env.MIAO_HA_OS_CONTRACT_TEST === "1";
   if (process.argv.length !== 2 && process.argv.length !== 3) {

@@ -6,7 +6,7 @@ import { redactDiagnosticLine } from "./diagnostic-redaction.js";
  * of the last N log lines, clean of ANSI escape color codes.
  */
 
-const MAX_LOG_LINES = 1000;
+const MAX_LOG_LINES = 2000;
 const logBuffer: string[] = [];
 
 // Regular expression to strip ANSI color codes
