@@ -77,7 +77,10 @@ jobs:
         run: |
           test "$(docker image inspect matter-native:ci --format '{{.Architecture}}')" = '${{ matrix.arch }}'
           docker run --rm --network none --entrypoint node matter-native:ci scripts/verify-runtime.mjs
-          (docker run --rm --network none matter-native:ci; test $? -eq 78)
+          # Starting without Supervisor configuration must fail closed (78).
+          status=0
+          docker run --rm --network none matter-native:ci || status=$?
+          test "$status" -eq 78
           docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg matter-native:ci -version
           docker run --rm --network none --entrypoint ffprobe matter-native:ci -version
 

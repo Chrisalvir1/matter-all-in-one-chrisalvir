@@ -8,6 +8,6 @@ Parche del motor nativo de MAIOC para Home Assistant, Matter y Apple Casa.
 
 ## Actualización del add-on
 
-La imagen de GitHub Container Registry incluye ARM64 (Raspberry Pi 5) y AMD64. Haz un respaldo del add-on antes de actualizar desde su ficha existente. Conserva el almacenamiento y no elimines el accesorio de Apple Casa. Comprueba el directo de la cámara en Home Assistant y en Apple Casa, vuelve a abrirlo y verifica que se mantiene tras reiniciar el add-on. No hace falta accionar el comedero.
+La imagen de GitHub Container Registry incluye ARM64 (Raspberry Pi 5) y AMD64. Haz un respaldo del add-on antes de actualizar desde su ficha existente. El contenedor necesita la configuración que proporciona el Supervisor de Home Assistant; no arranca por sí solo sin ella. Conserva el almacenamiento y no elimines el accesorio de Apple Casa. Comprueba el directo de la cámara en Home Assistant y en Apple Casa, vuelve a abrirlo y verifica que se mantiene tras reiniciar el add-on. No hace falta accionar el comedero.
 
 Las comprobaciones automatizadas prueban la compilación, el contenedor y los escenarios de laboratorio. No son una garantía del video de Michi, Talk o HKSV/iCloud en una instalación concreta.
