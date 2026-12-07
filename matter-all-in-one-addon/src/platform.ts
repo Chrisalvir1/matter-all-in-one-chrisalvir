@@ -685,24 +685,31 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     entityId: string,
     requested: "matter" | "hap",
   ): string | undefined {
+    const isCamera = entityId.startsWith("camera.");
     const exportId = this.controlToExportId?.get(entityId) ?? entityId;
     const related = new Set([entityId, exportId]);
     const deviceId = (this.ha as any)?.hassEntities?.get(entityId)?.device_id;
-    if (deviceId) {
+    // Standalone HAP cameras (e.g. a pet feeder's built-in camera) coexist
+    // with Matter controls (e.g. feed switch/button) on the same HA device_id.
+    if (deviceId && !isCamera) {
       for (const [siblingId, siblingMeta] of (
         this.ha as any
       )?.hassEntities?.entries?.() ?? []) {
-        if (siblingMeta?.device_id === deviceId) {
+        if (
+          siblingMeta?.device_id === deviceId &&
+          !siblingId.startsWith("camera.")
+        ) {
           related.add(siblingId);
           const mappedExport = this.controlToExportId?.get(siblingId);
           if (mappedExport) related.add(mappedExport);
         }
       }
     }
-    const composite = deviceId
-      ? this.getCompositeCandidate(entityId)
-      : undefined;
-    for (const member of composite?.members ?? []) related.add(member.entityId);
+    const composite =
+      deviceId && !isCamera ? this.getCompositeCandidate(entityId) : undefined;
+    for (const member of composite?.members ?? []) {
+      if (!member.entityId.startsWith("camera.")) related.add(member.entityId);
+    }
     if (requested === "hap") {
       const selected =
         [...related].some(
@@ -711,6 +718,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             (!id.startsWith("camera.") && this.exportedDevices.has(id)),
         ) ||
         Boolean(
+          !isCamera &&
           deviceId &&
           this.exportedDevices.has(this.compositeStorageKey(deviceId)),
         );
@@ -721,7 +729,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         (id) =>
           this.hapAccessories.has(id) ||
           this.hapAccessoryRecords.get(id)?.published ||
-          this.homekitCameraRecords.get(id)?.published,
+          (isCamera && this.homekitCameraRecords.get(id)?.published),
       );
       if (selected)
         return "HAP export already exists. Protocol migration requires explicit authorization; the existing accessory is preserved.";
@@ -3878,19 +3886,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       );
     }
     this.pendingRestore.add(exportedId);
-    if (!this.pendingRestoreTimer && this.ha?.connected) {
-      this.pendingRestoreTimer = setTimeout(() => {
-        this.pendingRestoreTimer = undefined;
-        if (this.pendingRestore.size && this.ha?.connected) {
-          void this.restoreExportedDevices().catch((error) =>
-            this.log.warn(
-              `[Restore] Periodic accessory restore failed: ${String(error)}`,
-            ),
-          );
-        }
-      }, 15_000);
-      this.pendingRestoreTimer.unref?.();
-    }
   }
 
   private pendingRestoreTimer?: NodeJS.Timeout;

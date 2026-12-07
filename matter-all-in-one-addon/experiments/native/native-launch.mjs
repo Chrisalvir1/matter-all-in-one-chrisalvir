@@ -131,6 +131,9 @@ async function main() {
       mode: config.mode || mode,
     });
     config.platformConfig = services.platformConfig;
+    if (!config.diagnosticToken && services.diagnosticToken) {
+      config.diagnosticToken = services.diagnosticToken;
+    }
     config.prepareStorage = async () => {
       await services.prepareStorage?.();
       if (config.needsPreflight) {

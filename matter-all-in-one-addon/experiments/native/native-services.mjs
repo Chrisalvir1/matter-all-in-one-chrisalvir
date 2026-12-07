@@ -133,10 +133,14 @@ export async function prepareNativeServices({
   process.env.MATTER_AIO_GO2RTC_CAMERAS = JSON.stringify(
     options.go2rtc_cameras || [],
   );
-  if (options.diagnostics_token) {
-    assert.ok(options.diagnostics_token.length >= 32);
-    assert.notEqual(options.diagnostics_token, token);
-    process.env.MATTER_AIO_DIAGNOSTICS_TOKEN = options.diagnostics_token;
+  let diagnosticToken = options.diagnostics_token;
+  if (diagnosticToken) {
+    assert.ok(diagnosticToken.length >= 32);
+    assert.notEqual(diagnosticToken, token);
+    process.env.MATTER_AIO_DIAGNOSTICS_TOKEN = diagnosticToken;
+  } else if (options.mcp_enabled === true) {
+    diagnosticToken = randomBytes(24).toString("hex");
+    process.env.MATTER_AIO_DIAGNOSTICS_TOKEN = diagnosticToken;
   }
   if (options.mdnsinterface) {
     assert.ok(
@@ -155,6 +159,7 @@ export async function prepareNativeServices({
       const { HAPStorage } = await import("@homebridge/hap-nodejs");
       HAPStorage.setCustomStoragePath("/data/hap-persist");
     },
+    diagnosticToken,
     platformConfig: {
       name: "matter-all-in-one-addon",
       host,
@@ -169,11 +174,6 @@ export async function prepareNativeServices({
       if (!enabled) {
         console.info("[MCP] Disabled (set mcp_enabled: true in add-on config to enable)");
         return undefined;
-      }
-      let diagnosticToken = options.diagnostics_token;
-      if (!diagnosticToken) {
-        diagnosticToken = randomBytes(24).toString("hex");
-        process.env.MATTER_AIO_DIAGNOSTICS_TOKEN = diagnosticToken;
       }
       const { startNativeMcp } = await import("./native-mcp-service.mjs");
       return startNativeMcp({

@@ -1,3 +1,9 @@
+## [2.4.10] — MAIOC Native Engine
+
+- **Desbloqueo del Comedero de Michi y su cámara (`src/platform.ts`):** `exportProtocolConflict()` ahora permite que una cámara HAP independiente (`camera.*`) y un control Matter (`switch.alimentador_michi_alimentar_ahora`) del mismo `device_id` coexistan sin bloquearse mutuamente (`HAP export already exists` / `Matter export already exists`).
+- **Estabilidad de HomeKit (`src/platform.ts`):** eliminado el temporizador de `15 s` en `deferRestore()` que re-ejecutaba `restoreExportedDevices()` en bucle cuando un accesorio permanecía pendiente de restauración.
+- **MCP completo (`experiments/native/native-services.mjs`, `experiments/native/native-launch.mjs`):** cuando `mcp_enabled: true` y se omite `diagnostics_token`, el token interno se genera antes de crear `PlatformRuntime` para que `/api/v1/*` responda sin `Local API unavailable`.
+
 ## [2.4.9] — MAIOC Native Engine
 
 - **Comedero de Michi y restauración de nodos (`experiments/native/platform-runtime.mjs`, `src/platform.ts`):** en modo `home-assistant`, los nodos cuyo almacenamiento histórico existe en disco pero quedaron fuera de `native-topology.json` (como `switch.alimentador_michi_alimentar_ahora`) ahora adoptan su carpeta, puerto, discriminador e identidad históricos en lugar de quedar bloqueados en `pendingRestore`. Además, `deferRestore()` programa reintento periódico (15 s) y registra diagnósticos visibles ante fallos de restauración.
