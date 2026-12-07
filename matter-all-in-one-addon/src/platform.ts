@@ -240,6 +240,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   );
   /** Exported keys whose HA entities were absent at restore time (late integrations). */
   private readonly pendingRestore = new Set<string>();
+  private readonly loggedCompositeCandidates = new Set<string>();
   private readonly atomicJsonStore = new AtomicJsonStore();
   public readonly mcpAdminManager = new McpAdminManager(
     () => process.env.MIAO_MCP_STATE_DIR || "/data",
@@ -2525,9 +2526,12 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       });
     }
 
-    this.log.debug(
-      `[Composite] ${entityId}: device_id=${compositeDeviceId}, candidate members=[${members.map((m) => m.entityId).join(", ")}]`,
-    );
+    if (!this.loggedCompositeCandidates.has(entityId)) {
+      this.loggedCompositeCandidates.add(entityId);
+      this.log.debug(
+        `[Composite] ${entityId}: device_id=${compositeDeviceId}, candidate members=[${members.map((m) => m.entityId).join(", ")}]`,
+      );
+    }
 
     // A composite node is useful when one physical HA device exposes a primary
     // controllable entity plus extra capabilities. This keeps products like
@@ -2536,9 +2540,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     // under a single device_id.
     // Cameras are published as dedicated standalone accessories (HomeKit/HAP & Matter)
     if (members.some((member) => member.entityId.startsWith("camera."))) {
-      this.log.debug(
-        `[Composite] ${entityId}: contains a camera entity — excluded from generic composite to publish as standalone camera accessory`,
-      );
       return undefined;
     }
 
@@ -2555,15 +2556,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     );
 
     if (!hasPrimaryControllable && !isAllSensors && !existingComposite) {
-      this.log.debug(
-        `[Composite] ${entityId}: neither a primary controllable (fan/lock) nor a pure sensor group — not a composite candidate`,
-      );
       return undefined;
     }
     if (members.length < 2) {
-      this.log.debug(
-        `[Composite] ${entityId}: only ${members.length} member(s) — need at least 2 for composite`,
-      );
       return undefined;
     }
 
@@ -3265,6 +3260,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       if (!hassState) continue;
       this.catalogedHaEntityIds.add(entityId);
       await this.registerHAEntity(hassState);
+      this.schedulePendingRestore(entityId);
     }
 
     for (const entityId of diff.removedEntityIds) {
@@ -3479,7 +3475,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       // for Matter. Await it so every available accessory is current.
       if (this.pendingStateUpdates.size) await this.flushStateUpdates();
       for (const entity of this.entities.values()) {
-        if (!isUnavailable(entity.state))
+        if (
+          !isUnavailable(entity.state) &&
+          !this.pendingRestore.has(entity.entityId)
+        )
           this.clearEntityProblem(entity.entityId);
       }
       if (failedNodes) {
@@ -3872,6 +3871,31 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         this.log.error(`Failed to restore HAP camera ${exportedId}: ${err}`);
       }
     }
+    if (
+      this.pendingRestore.size > 0 &&
+      this.ha?.connected &&
+      !this.pendingRestoreTimer &&
+      !this.shuttingDown &&
+      this.pendingRestoreRetries < 6
+    ) {
+      this.pendingRestoreRetries++;
+      this.pendingRestoreTimer = setTimeout(() => {
+        this.pendingRestoreTimer = undefined;
+        if (
+          this.pendingRestore.size &&
+          this.ha?.connected &&
+          !this.shuttingDown
+        )
+          void this.restoreExportedDevices().catch((error) =>
+            this.log.warn(
+              `[Restore] Late accessory restore failed: ${String(error)}`,
+            ),
+          );
+      }, 10_000);
+      this.pendingRestoreTimer.unref?.();
+    } else if (this.pendingRestore.size === 0) {
+      this.pendingRestoreRetries = 0;
+    }
   }
 
   /**
@@ -3889,9 +3913,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   }
 
   private pendingRestoreTimer?: NodeJS.Timeout;
+  private pendingRestoreRetries = 0;
   private schedulePendingRestore(entityId: string): void {
     if (!this.entities.has(entityId)) return;
-    const deviceId = this.ha.hassEntities.get(entityId)?.device_id;
+    const deviceId = this.ha?.hassEntities?.get(entityId)?.device_id;
     if (
       !this.pendingRestore.has(entityId) &&
       !(deviceId && this.pendingRestore.has(`device:${deviceId}`))
@@ -5518,6 +5543,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       return;
     }
     entity.state = newState;
+    this.schedulePendingRestore(entityId);
     // HAP accessories are served independently from Matter. Synchronize their
     // primary HA entity immediately, including HAP-only exports and availability
     // changes (which intentionally return before the Matter update path).

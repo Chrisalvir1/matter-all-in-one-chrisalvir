@@ -1,3 +1,8 @@
+## [2.4.13] — MAIOC Native Engine
+
+- **Restauración automática de `pendingRestore` y diagnósticos visibles (`src/platform.ts`):** `handleRegistryChanged()` y `handleEntityStateChange()` ahora reactivan `schedulePendingRestore(entityId)` también para entidades ya registradas, `restoreExportedDevices()` programa un reintento acotado (hasta 6 intentos cada 10 s) si quedaron accesorios pendientes cuando Home Assistant aún terminaba de cargar integraciones, y `performDiscoverAndSync()` ya no borra `entityProblems` de entidades que siguen en `pendingRestore`.
+- **Eliminación de spam `[Composite]` en logs y UI (`src/platform.ts`):** `getCompositeCandidate()` registra su diagnóstico como máximo una vez por entidad (`loggedCompositeCandidates`) en lugar de emitir cientos de líneas por cada refresco de la interfaz, liberando CPU y conservando los errores reales en `miao_logs_recent`.
+
 ## [2.4.12] — MAIOC Native Engine
 
 - **HKSV + Detector de movimiento unificado en cámaras Omni Tuya (`src/camera/motion/ffmpeg-motion-detector.ts`, `src/camera/homekit/homekit-camera-recording.delegate.ts`, `src/camera/homekit/homekit-camera.accessory.ts`):** en cámaras `isOmniTuyaDirect` con HKSV activo, el mismo proceso FFmpeg del pre-buffer emite las líneas de análisis de movimiento (`blackframe` a `2 FPS`) hacia `FfmpegMotionDetector` en lugar de abrir dos lectores RTSP simultáneos contra Omni, evitando colisiones `404 Stream Not Found` y entregando fragmentos fMP4 continuos al Apple Home Hub para grabación y clasificación (Animal/Persona).

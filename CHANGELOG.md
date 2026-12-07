@@ -1,3 +1,7 @@
+## [2.4.13] — MAIOC Native Engine
+
+- **Restauración automática de `pendingRestore` y eliminación de spam `[Composite]` (`src/platform.ts`):** `handleRegistryChanged()`, `handleEntityStateChange()` y un reintento acotado al final de `restoreExportedDevices()` garantizan la restauración de nodos Matter diferidos durante el arranque lento de Home Assistant, y `getCompositeCandidate()` deja de inundar el log en cada actualización de la UI.
+
 ## [2.4.12] — MAIOC Native Engine
 
 - **HKSV + Detector de movimiento unificado en cámaras Omni Tuya:** en cámaras `isOmniTuyaDirect` con HKSV activo, el mismo proceso FFmpeg del pre-buffer emite las líneas de análisis de movimiento (`blackframe` a `2 FPS`) hacia `FfmpegMotionDetector` en lugar de abrir dos lectores RTSP simultáneos contra Omni, evitando colisiones `404 Stream Not Found` y entregando fragmentos fMP4 continuos al Apple Home Hub.
