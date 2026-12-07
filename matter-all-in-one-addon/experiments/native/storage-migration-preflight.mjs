@@ -84,13 +84,15 @@ export async function prepareStorageMigrationPreflight({
   const exportedList = (await readJsonOptional(join(dataDir, "exported-devices.json"))) ?? [];
   const exportedSet = new Set(Array.isArray(exportedList) ? exportedList : []);
 
-  const entries = Object.entries(nodeIdentities).filter(
-    ([exportId, name]) =>
-      typeof exportId === "string" &&
-      typeof name === "string" &&
-      !exportId.startsWith("camera.") &&
-      !exportId.startsWith("mode:"),
-  );
+  const entries = Object.entries(nodeIdentities)
+    .filter(
+      ([exportId, name]) =>
+        typeof exportId === "string" &&
+        typeof name === "string" &&
+        !exportId.startsWith("camera.") &&
+        !exportId.startsWith("mode:"),
+    )
+    .sort(([idA], [idB]) => Number(exportedSet.has(idB)) - Number(exportedSet.has(idA)));
 
   if (entries.length === 0) {
     return { status: "empty-topology", manifestPath, plans: [] };
@@ -117,6 +119,11 @@ export async function prepareStorageMigrationPreflight({
       throw new Error(`Invalid pinned storeId derived from "${pinnedName}" (${exportId})`);
     }
     if (seenStoreIds.has(storeId)) {
+      if (tolerateIncompleteEntries) {
+        console.warn(`[preflight] Skipping conflicting storeId "${storeId}" for ${exportId}`);
+        skipped.push({ exportId, storeId, reason: "conflicting-store-id" });
+        continue;
+      }
       throw new Error(`Conflicting storeId "${storeId}" in node-identities.json`);
     }
     seenStoreIds.add(storeId);
@@ -158,6 +165,11 @@ export async function prepareStorageMigrationPreflight({
       throw new Error(`Incomplete Matter identity metadata (uniqueId/serialNumber) in ${storeId}`);
     }
     if (seenUniqueIds.has(uniqueId)) {
+      if (tolerateIncompleteEntries) {
+        console.warn(`[preflight] Skipping duplicate uniqueId "${uniqueId}" for ${exportId} (${storeId})`);
+        skipped.push({ exportId, storeId, reason: "duplicate-unique-id" });
+        continue;
+      }
       throw new Error(`Duplicate uniqueId "${uniqueId}" detected during migration preflight`);
     }
     seenUniqueIds.add(uniqueId);

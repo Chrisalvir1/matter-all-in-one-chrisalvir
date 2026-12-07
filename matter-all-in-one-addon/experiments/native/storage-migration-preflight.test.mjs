@@ -177,3 +177,37 @@ test("storage migration preflight allows multiple nodes sharing a physical devic
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("storage migration preflight prioritizes active exported device and skips duplicate storeId in tolerant mode", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "miao-preflight-dup-store-"));
+  const storageRoot = path.join(dir, ".matterbridge", "matterstorage");
+  try {
+    await mkdir(path.join(storageRoot, "ROBOTINA"), { recursive: true });
+    await writeFile(
+      path.join(dir, "node-identities.json"),
+      JSON.stringify({
+        "vacuum.robotina_old": "ROBOTINA",
+        "vacuum.robotina": "ROBOTINA",
+      }),
+    );
+    await writeFile(path.join(dir, "exported-devices.json"), JSON.stringify(["vacuum.robotina"]));
+    await writeFile(path.join(storageRoot, "ROBOTINA", "matterbridge.uniqueId"), JSON.stringify("uid-robotina"));
+    await writeFile(path.join(storageRoot, "ROBOTINA", "matterbridge.serialNumber"), JSON.stringify("sn-robotina"));
+    await writeFile(path.join(storageRoot, "ROBOTINA", "root.parts.vacuum_robotina.__number__"), JSON.stringify(1));
+
+    const res = await prepareStorageMigrationPreflight({
+      dataDir: dir,
+      storageRoot,
+      writeManifest: true,
+      tolerateIncompleteEntries: true,
+    });
+    assert.equal(res.status, "migrated");
+    assert.equal(res.plans.length, 1);
+    assert.equal(res.plans[0].endpointId, "vacuum_robotina");
+    assert.equal(res.plans[0].active, true);
+    assert.equal(res.skipped.length, 1);
+    assert.equal(res.skipped[0].exportId, "vacuum.robotina_old");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
