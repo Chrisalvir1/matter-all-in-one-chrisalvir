@@ -1,3 +1,9 @@
+## [2.4.8] — MAIOC Native Engine
+
+- Apple Casa: la cámara recupera una fuente de video disponible después del arranque sin reconstruir el accesorio HAP existente; si falla la conexión RTSP de Omni Tuya, MAIOC puede pedir un nuevo stream a Home Assistant.
+- CI: se sincronizan los manifiestos y se verifica la identidad Matter reservada en las pruebas de Home Assistant, con builds AMD64 y ARM64.
+- Esta versión no cambia los emparejamientos de forma intencional ni modifica el botón de alimentar. La reproducción de Michi en Apple Casa con hardware real queda por verificar.
+
 ## [2.4.0] — MAIOC Native Engine (candidato preparado)
 
 > **Estado:** candidato de lanzamiento v2.4.0, aún no publicado como latest. La validación física, el respaldo verificado y la comprobación del empaquetado de distribución son requisitos previos. No instalar un artefacto experimental en producción.
