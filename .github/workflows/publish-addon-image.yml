@@ -2,6 +2,8 @@ name: Publish Home Assistant add-on image
 
 on:
   push:
+    branches: [main]
+    paths: ['docs/RELEASE_NOTES_2.4.8.md']
     tags:
       - 'v*'
   workflow_dispatch:
@@ -35,6 +37,20 @@ jobs:
       - name: Verify synchronized toolchain
         run: npm run check:toolchain
       - run: node scripts/verify-ha-changelog.mjs
+      - name: Verify requested release version
+        run: |
+          VERSION="$(node -p 'require("./package.json").version')"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$VERSION"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            test "$VERSION" = 2.4.8
+            EXISTING="$(git ls-remote origin "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}")"
+            if test -n "$EXISTING"; then
+              TAG_SHA="$(printf '%s\n' "$EXISTING" | tail -n 1 | cut -f 1)"
+              test "$TAG_SHA" = "$GITHUB_SHA"
+            fi
+          fi
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
@@ -114,36 +130,68 @@ jobs:
           push: true
           tags: |
             ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${{ steps.metadata.outputs.version }}
-            ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:latest
           labels: |
             io.hass.type=app
             io.hass.name=Matter All-in-One Bridge
             io.hass.description=Expose Home Assistant entities through one stable Matter bridge with HomeKit-compatible mappings.
             org.opencontainers.image.source=https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir
             org.opencontainers.image.version=${{ steps.metadata.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
 
   verify-public:
-    name: Verify Home Assistant can download the image
+    name: Verify image and promote exact digest to latest
     needs: build-and-publish
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build-and-publish.outputs.version }}
+      IMAGE: ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir
     steps:
-      - name: Inspect image without registry credentials
+      - name: Verify the public version includes both architectures
+        id: public-image
         run: |
+          set -euo pipefail
+          digest=""
           for attempt in 1 2 3 4 5; do
-            if docker buildx imagetools inspect "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${{ needs.build-and-publish.outputs.version }}"; then
-              echo "GHCR package ${{ needs.build-and-publish.outputs.version }} is public and accessible!"
-              exit 0
+            if docker buildx imagetools inspect "$IMAGE:$VERSION" > /tmp/maioc-image.txt; then
+              digest="$(awk '$1 == "Digest:" {print $2; exit}' /tmp/maioc-image.txt)"
+              if [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+                break
+              fi
             fi
-            echo "Public image verification attempt ${attempt} failed; retrying..."
             sleep 5
           done
-          echo "::error::The GHCR package is not public. Open the package settings, choose Change visibility, and make it Public so Home Assistant can download it."
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          docker buildx imagetools inspect --raw "$IMAGE@$digest" |
+            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | index("amd64") != null and index("arm64") != null'
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to promote the verified image only
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote the exact public digest and verify latest
+        env:
+          DIGEST: ${{ steps.public-image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$DIGEST"
+          docker logout ghcr.io
+          for attempt in 1 2 3 4 5; do
+            if [[ "$(docker buildx imagetools inspect "$IMAGE:latest" | awk '$1 == "Digest:" {print $2; exit}')" == "$DIGEST" ]]; then
+              echo "Verified $IMAGE:$VERSION and latest at $DIGEST"
+              exit 0
+            fi
+            sleep 3
+          done
           exit 1
 
   publish-github-release:
     name: Publish GitHub release after the HA image is verified
     needs: verify-public
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout release notes
@@ -152,12 +200,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          set -euo pipefail
+          VERSION="$(node -p 'require("./matter-all-in-one-addon/package.json").version')"
+          TAG="v$VERSION"
           NOTES="docs/RELEASE_NOTES_${VERSION}.md"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists; keeping its existing notes."
+          if ! git ls-remote --exit-code origin "refs/tags/$TAG" > /tmp/maioc-tag.txt; then
+            test "$GITHUB_REF" = refs/heads/main
+            test "$TAG" = v2.4.8
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          git fetch --no-tags origin "refs/tags/$TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if test -f "$NOTES"; then
+              gh release edit "$TAG" --draft=false --prerelease=false --latest --notes-file "$NOTES"
+            else
+              gh release edit "$TAG" --draft=false --prerelease=false --latest
+            fi
           elif test -f "$NOTES"; then
-            gh release create "$GITHUB_REF_NAME" --title "Matter All-in-One $GITHUB_REF_NAME" --notes-file "$NOTES"
+            gh release create "$TAG" --verify-tag --latest --title "MAIOC $TAG — Native Engine" --notes-file "$NOTES"
           else
-            gh release create "$GITHUB_REF_NAME" --title "Matter All-in-One $GITHUB_REF_NAME" --generate-notes
+            gh release create "$TAG" --verify-tag --latest --title "MAIOC $TAG — Native Engine" --generate-notes
           fi

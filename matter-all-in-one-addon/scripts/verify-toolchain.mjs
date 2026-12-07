@@ -31,7 +31,12 @@ assert.deepEqual(runtime, expectedRuntime, "Runtime manifest drift: run node scr
 const devLock = JSON.parse(read("matter-all-in-one-addon/package-lock.json"));
 const runtimeLock = JSON.parse(read("matter-all-in-one-addon/runtime-package-lock.json"));
 assert.deepEqual(runtimeLock.packages[""].dependencies, runtime.dependencies, "Runtime lockfile drift");
-assert.equal(runtimeLock.packages[""].version, runtime.version);
+const haVersion = read("matter-all-in-one-addon/config.yaml").match(/^version:\s*["']?([^"'\s]+)["']?\s*$/m)?.[1];
+assert.equal(haVersion, pkg.version, "Home Assistant add-on version drift");
+for (const [name, lock] of [["Development", devLock], ["Runtime", runtimeLock]]) {
+  assert.equal(lock.version, pkg.version, `${name} lockfile version drift`);
+  assert.equal(lock.packages[""].version, pkg.version, `${name} lockfile root version drift`);
+}
 assert.ok(!Object.keys(runtimeLock.packages).some(k => /node_modules\/(matterbridge|@matterbridge\/)/.test(k)));
 for (const name of ["werift", "ws"]) {
   assert.match(pkg.dependencies[name], /^\d+\.\d+\.\d+$/, `${name} must be an exact approved addon version`);

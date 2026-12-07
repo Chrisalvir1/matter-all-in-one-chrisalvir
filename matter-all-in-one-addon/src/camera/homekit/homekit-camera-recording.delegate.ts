@@ -337,6 +337,10 @@ export class HomeKitCameraRecordingDelegate
   /**
    * Called by HAP-NodeJS when Apple Home toggles recording active state.
    */
+  public applyRecoveredStreamSource(source: ResolvedStreamSource): void {
+    if (this.streamSource.sourceType === "unknown") this.streamSource = source;
+  }
+
   public updateRecordingActive(active: boolean): void {
     this.recordingActive = active;
     this.record.hksvState = active

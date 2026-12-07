@@ -1,12 +1,18 @@
-# MAIOC v2.4.0 — Native Engine
+# MAIOC v2.4.8 — Native Engine
 
-> **Estado:** candidato de lanzamiento v2.4.0, aún no publicado como latest. La validación física, el respaldo verificado y la comprobación del empaquetado de distribución son requisitos previos. No instalar un artefacto experimental en producción.
+> **MAIOC 2.4.8:** parche de recuperación de video en Apple Casa y validación del add-on en ARM64 y AMD64. El CI no sustituye la prueba con una cámara real. Antes de actualizar Home Assistant, guarda un respaldo; no borres ni vuelvas a emparejar los accesorios para probar una cámara.
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />
 </div>
 
-## Novedades de MAIOC v2.4.0
+## Qué cambia en MAIOC 2.4.8
+
+- Recuperación de video de cámaras de Home Assistant en Apple Casa sin recrear el accesorio.
+- Fuentes renovables para cámaras Omni Tuya y alternativa a través de Home Assistant.
+- Validación de versión, compilación y contenedores en AMD64 y ARM64.
+
+## Qué aporta MAIOC Native Engine
 
 - **MAIOC Native Engine:** motor de aplicación propio y autónomo sobre Matter.js 0.18.1, con HAP integrado. Control directo de nodos, publicación, almacenamiento, recuperación y ciclo de vida.
 - **Una única fuente de inventario y control:** Home Assistant. Las cámaras se descubren a través de sus entidades; las integraciones y transportes multimedia compatibles se resuelven según las capacidades reales de cada fuente.
@@ -16,7 +22,7 @@
 - **Multimedia:** H.264/HEVC passthrough donde corresponda, HAP/HKSV3, prebuffer, fMP4, Live View, snapshots, SRTP/RTCP, WebRTC y Talk; gestión y cierre de sesiones multimedia mejorados.
 - **API v1 y MCP integrado:** nueve herramientas de diagnóstico y recuperación autorizada, consola de administración, permisos por herramienta, credenciales con hash, caducidad, renovación, revocación persistente, autorizaciones de un solo uso y auditoría. MCP es opcional y no debe interrumpir las funciones domóticas esenciales.
 - **Identidades y actualización:** preflight de almacenamiento bajo bloqueo exclusivo, recuperación del número histórico de endpoint, fabrics y metadatos. Migración y rollback con la versión auténtica v2.3.35 comprobados en laboratorio.
-- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.4.0`, con versión dinámica según el paquete instalado; HAP anuncia FirmwareRevision 2.4.0.
+- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.4.8`, con versión dinámica según el paquete instalado; HAP anuncia FirmwareRevision 2.4.8.
 - **Gratuito y de código abierto:** licencia Apache-2.0 y donaciones voluntarias, sin funciones premium.
 
 ## Rendimiento y eficiencia
@@ -71,7 +77,7 @@ Matter.js 0.18.1 · Node.js 26.14.0 · HAP-NodeJS 2.3.0-homekit4k.2 · Werift 0.
 
 ## Documentación técnica
 
-- [Notas de versión](../docs/RELEASE_NOTES_2.4.0.md)
+- [Notas de versión](../docs/RELEASE_NOTES_2.4.8.md)
 - [Historial](CHANGELOG.md)
 - [Migración y rollback](experiments/native/MIGRATION_ROLLBACK.md)
 - [Validación física](experiments/native/CONTROLLED_PHYSICAL_VALIDATION.md)

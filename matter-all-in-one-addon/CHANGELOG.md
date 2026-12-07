@@ -1,3 +1,9 @@
+## [2.4.8] — MAIOC Native Engine
+
+- Apple Casa: al recuperar una fuente de cámara que no estaba disponible al iniciar, el accesorio HAP existente recibe el nuevo transporte sin recrear la identidad ni el controlador.
+- Live View de Omni Tuya: reintento de una sesión fallida mediante un stream nuevo de Home Assistant, sin reutilizar una URL RTSP firmada caducada.
+- CI: sincronización de los manifiestos y archivos de bloqueo; validación de la compilación y contenedor en AMD64 y ARM64.
+
 ## [2.4.7] — MAIOC Native Engine
 
 - **Latencia de sincronización y cola (`src/platform.ts`, `src/homeAssistant.ts`):** `flushStateUpdates()` ahora despacha actualizaciones por entidad mediante colas serializadas independientes (`entityStateUpdateQueues`) y emite eventos SSE de inmediato sin bloquearse en dispositivos lentos mediante un `Promise.allSettled()` global. En `callService()`, las acciones no idempotentes (`button.press`) no se reintentan automáticamente tras desconexiones WebSocket para evitar doble dispensación.

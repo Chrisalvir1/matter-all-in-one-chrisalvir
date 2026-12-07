@@ -293,6 +293,10 @@ export class HomeKitCameraStreamingDelegate
     this.loadPersistedSnapshot();
   }
 
+  public applyRecoveredStreamSource(source: ResolvedStreamSource): void {
+    if (this.streamSource.sourceType === "unknown") this.streamSource = source;
+  }
+
   public isTapoC120(): boolean {
     const sourceUrl = (this.getCleanSourceUrl() || "").toLowerCase();
     const name = String(this.streamSource?.metadata?.name || "").toLowerCase();
@@ -1070,6 +1074,7 @@ export class HomeKitCameraStreamingDelegate
       !usesConfiguredRelay &&
       Boolean(
         this.streamSource.metadata?.isOmniTuyaDirect === true ||
+        this.streamSource.metadata?.isOmniTuyaFallback === true ||
         (isRecordedTuyaCamera &&
           /^camera\.[a-z0-9_]+$/.test(recordedHaCameraEntityId || "")),
       );
@@ -1147,10 +1152,13 @@ export class HomeKitCameraStreamingDelegate
                 ...this.streamSource,
                 sourceType: "rtsp",
                 url: freshTuyaUrl,
+                supportsPassthrough: true,
+                requiresBridge: false,
                 metadata: {
                   ...this.streamSource.metadata,
                   sourceCameraEntityId: haEntityId,
                   isOmniTuyaDirect: true,
+                  isOmniTuyaFallback: false,
                 },
               };
               sourceUrl = this.getCleanSourceUrl();
@@ -1164,7 +1172,7 @@ export class HomeKitCameraStreamingDelegate
           // Never reuse an expired signed URL. Ask HA for a fresh camera
           // stream (which may be backed by go2rtc), then fall back to HA's
           // authenticated camera proxy. A later HomeKit open tries Omni again.
-          const fallback = state
+          const fallback = haEntityId
             ? await CameraSourceResolver.resolveOmniTuyaFallback(
                 this.platform,
                 haEntityId,
@@ -1499,10 +1507,12 @@ export class HomeKitCameraStreamingDelegate
             stderr || `FFmpeg exited with code ${code}`,
           );
 
-          const isOmniStreamNotFound =
+          const omniTransportFailed =
             this.streamSource.metadata?.isOmniTuyaDirect === true &&
-            /(?:DESCRIBE failed:\s*404|404\s+Stream Not Found)/i.test(stderr);
-          if (isOmniStreamNotFound) {
+            /(?:method (?:DESCRIBE|SETUP|PLAY) failed|DESCRIBE failed:\s*404|404\s+Stream Not Found|401\s+Unauthorized|Connection (?:timed out|refused|reset)|Server returned 4\d\d)/i.test(
+              stderr,
+            );
+          if (omniTransportFailed) {
             const sourceEntityId =
               this.streamSource.metadata?.sourceCameraEntityId || this.entityId;
             void (async () => {
@@ -1514,29 +1524,29 @@ export class HomeKitCameraStreamingDelegate
                   state,
                   { allowCameraProxy: false },
                 );
-              if (fallback?.url) {
+              if (this.activeSessions.get(session.sessionId) !== session)
+                return;
+              if (fallback.url) {
                 this.streamSource = fallback;
                 this.platform?.log?.warn?.(
-                  `[HomeKitCamera][${this.entityId}] Omni RTSP returned 404 Stream Not Found; retrying Live View through Home Assistant's stream/proxy route.`,
+                  `[HomeKitCamera][${this.entityId}] Omni RTSP failed; retrying Live View through Home Assistant's stream.`,
                 );
                 this.spawnFfmpegProcess(session, request, settle, false);
                 return;
               }
 
               this.platform?.log?.error?.(
-                `[HomeKitCamera][${this.entityId}] Omni RTSP returned 404 and Home Assistant could not provide a fallback stream.`,
+                `[HomeKitCamera][${this.entityId}] Omni RTSP failed and Home Assistant had no fallback stream.`,
               );
-              settle(
-                new Error(
-                  "Omni RTSP stream not found; HA fallback unavailable",
-                ),
-              );
+              settle(new Error("Omni RTSP failed; HA fallback unavailable"));
               session.talkback?.close();
               this.activeSessions.delete(session.sessionId);
               if (this.activeSessions.size === 0) this.emit("session-end");
-            })().catch((error) => {
+            })().catch(() => {
+              if (this.activeSessions.get(session.sessionId) !== session)
+                return;
               this.platform?.log?.warn?.(
-                `[HomeKitCamera][${this.entityId}] Could not switch Omni Live View to Home Assistant fallback: ${error instanceof Error ? error.message : "unknown error"}`,
+                `[HomeKitCamera][${this.entityId}] Could not switch Omni Live View to Home Assistant fallback.`,
               );
               settle(new Error("Omni RTSP fallback failed"));
               session.talkback?.close();
