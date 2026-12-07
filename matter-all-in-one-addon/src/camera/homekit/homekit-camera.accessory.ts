@@ -578,6 +578,24 @@ export class HomeKitCameraAccessory {
     this.accessory.configureController(this.controller);
   }
 
+  /** Reconnect transport without replacing the published HAP graph or pairing. */
+  public applyRecoveredStreamSource(source: ResolvedStreamSource): void {
+    if (
+      this.streamSource.sourceType !== "unknown" ||
+      source.sourceType === "unknown" ||
+      !source.url
+    ) {
+      return;
+    }
+    // Native delegates retain this descriptor by reference. The classic
+    // delegates can replace theirs during a live/recording retry.
+    Object.assign(this.streamSource, source);
+    this.delegate?.applyRecoveredStreamSource(this.streamSource);
+    if (this.recordingDelegate instanceof HomeKitCameraRecordingDelegate) {
+      this.recordingDelegate.applyRecoveredStreamSource(this.streamSource);
+    }
+  }
+
   private hasLiveSessions(): boolean {
     return (
       this.nativeSessions.size > 0 ||

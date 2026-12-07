@@ -920,3 +920,109 @@ describe("resolveLiveViewFps resolution and per-camera ceilings", () => {
     expect(resolveLiveViewFps(NaN, Infinity, 0, undefined)).toBeUndefined();
   });
 });
+
+describe("Michi HomeKit recovery", () => {
+  const entityId = "camera.area_de_michi_comedero_michi_dps_camera";
+  const unavailable = () => ({
+    sourceType: "unknown" as const,
+    supportsPassthrough: false,
+    requiresBridge: false,
+    metadata: { isOmniTuyaDirect: true, sourceCameraEntityId: entityId },
+  });
+
+  it("hands off a late source without replacing the paired accessory or its live and recording delegates", () => {
+    const record = createRecord(entityId);
+    const camera = new HomeKitCameraAccessory(
+      createPlatform(),
+      entityId,
+      record,
+      { ...capabilities, hasLiveStream: false },
+      unavailable(),
+    );
+    const { accessory, controller, delegate, recordingDelegate } = camera;
+    const identity = {
+      uuid: record.uuid,
+      username: record.username,
+      pincode: record.pincode,
+      setupId: record.setupId,
+      port: record.port,
+    };
+    expect(delegate).toBeDefined();
+    expect(recordingDelegate).toBeDefined();
+    // A classic delegate may already own a private descriptor after a retry.
+    (delegate as any).streamSource = unavailable();
+    (recordingDelegate as any).streamSource = unavailable();
+    camera.applyRecoveredStreamSource(unavailable());
+    expect(camera.streamSource.url).toBeUndefined();
+
+    const recovered = {
+      ...unavailable(),
+      sourceType: "rtsp" as const,
+      url: "rtsp://example.invalid/synthetic",
+    };
+    camera.applyRecoveredStreamSource(recovered);
+    expect(camera.streamSource).toEqual(recovered);
+    expect((delegate as any).streamSource).toBe(camera.streamSource);
+    expect((recordingDelegate as any).streamSource).toBe(camera.streamSource);
+    expect(camera.accessory).toBe(accessory);
+    expect(camera.controller).toBe(controller);
+    expect(camera.delegate).toBe(delegate);
+    expect(camera.recordingDelegate).toBe(recordingDelegate);
+    expect(record).toMatchObject(identity);
+  });
+
+  it("falls back to a fresh HA stream then asks for a fresh Omni URL on the next open", async () => {
+    const platform = createPlatform();
+    const requestOmniTuyaCameraStream = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("rtsp://example.invalid/new");
+    const requestCameraStream = vi
+      .fn()
+      .mockResolvedValue("http://ha.example.invalid/api/hls/test/master.m3u8");
+    Object.assign(platform.ha, {
+      requestOmniTuyaCameraStream,
+      requestCameraStream,
+    });
+    const delegate = new HomeKitCameraStreamingDelegate(
+      platform,
+      entityId,
+      { ...capabilities },
+      {
+        ...unavailable(),
+        sourceType: "rtsp",
+        url: "rtsp://example.invalid/expired",
+      },
+      createRecord(entityId),
+    );
+    const internal = delegate as any;
+    const spawn = vi
+      .spyOn(internal, "spawnFfmpegProcess")
+      .mockImplementation(() => undefined);
+    const ffmpeg = vi
+      .spyOn(ffmpegHelper, "resolveFfmpegPath")
+      .mockReturnValue("/usr/bin/ffmpeg");
+    try {
+      const request = { video: { width: 640, height: 480, fps: 15 } };
+      for (const [sessionId, url] of [
+        ["first", "http://ha.example.invalid/api/hls/test/master.m3u8"],
+        ["second", "rtsp://example.invalid/new"],
+      ]) {
+        const session = { sessionId };
+        internal.activeSessions.set(sessionId, session);
+        await internal.startStream(session, request, vi.fn());
+        expect(internal.streamSource.url).toBe(url);
+        internal.activeSessions.delete(sessionId);
+      }
+      expect(spawn).toHaveBeenCalledTimes(2);
+      expect(requestOmniTuyaCameraStream.mock.calls).toEqual([
+        [entityId],
+        [entityId],
+      ]);
+      expect(requestCameraStream).toHaveBeenCalledExactlyOnceWith(entityId);
+    } finally {
+      ffmpeg.mockRestore();
+      spawn.mockRestore();
+    }
+  });
+});

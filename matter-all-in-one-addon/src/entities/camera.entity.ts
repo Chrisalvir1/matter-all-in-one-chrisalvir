@@ -342,14 +342,20 @@ export class CameraEntity extends BaseEntity {
     this.state = state;
     this.updateHomeKitState(state);
 
+    const accessory = this.homekitAccessory;
     if (
-      this.homekitAccessory &&
+      accessory &&
       (!this.streamSource || this.streamSource.sourceType === "unknown") &&
       !isUnavailable(state) &&
       !this.lateCapabilityRefreshInFlight
     ) {
       this.lateCapabilityRefreshInFlight = true;
       void this.refreshCapabilities()
+        .then(({ streamSource }) => {
+          if (this.homekitAccessory === accessory) {
+            accessory.applyRecoveredStreamSource(streamSource);
+          }
+        })
         .catch(() => undefined)
         .finally(() => {
           this.lateCapabilityRefreshInFlight = false;

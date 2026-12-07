@@ -1,3 +1,11 @@
+# MAIOC Project State (`v2.4.8` candidate)
+
+- `2.4.7` confirmed installed; Michi Live View works in Home Assistant but fails in Apple Home.
+- Preserve HomeKit identities, existing pairings, Home Assistant storage, and the production installation. No feeder actuation.
+- `2.4.8` changes the HomeKit stream handoff and synchronizes the CI manifests. The physical Apple Home result needs validation before release.
+
+---
+
 # MAIOC Project State (`v2.4.7`)
 
 ## Versión y Rama
