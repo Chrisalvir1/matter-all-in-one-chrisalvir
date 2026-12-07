@@ -197,7 +197,6 @@ export class PlatformRuntime {
      if(other.endpointId===ep.id)continue;
      const identity=other.previous||other.reservedIdentity;
      assert.ok(!identity||identity.uniqueId!==ep.uniqueId,"Reserved identity conflict");
-     assert.ok(!identity||identity.serialNumber!==ep.serialNumber,"Reserved serial conflict");
    }
    let p=this.#plans.get(ep.id);
    if(!p){
@@ -226,7 +225,6 @@ export class PlatformRuntime {
      if(other.endpointId===ep.id)continue;
      const identity=other.previous||other.reservedIdentity;
      assert.ok(!identity||identity.uniqueId!==ep.uniqueId,"Reserved identity conflict");
-     assert.ok(!identity||identity.serialNumber!==ep.serialNumber,"Reserved serial conflict");
    }
    if(p.reservedIdentity){
      assert.equal(ep.uniqueId,p.reservedIdentity.uniqueId);

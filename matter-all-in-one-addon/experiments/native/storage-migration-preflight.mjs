@@ -100,7 +100,6 @@ export async function prepareStorageMigrationPreflight({
   const usedDiscriminators = new Set();
   const seenStoreIds = new Set();
   const seenUniqueIds = new Set();
-  const seenSerials = new Set();
   const plans = [];
   const skipped = [];
 
@@ -161,11 +160,7 @@ export async function prepareStorageMigrationPreflight({
     if (seenUniqueIds.has(uniqueId)) {
       throw new Error(`Duplicate uniqueId "${uniqueId}" detected during migration preflight`);
     }
-    if (seenSerials.has(serialNumber)) {
-      throw new Error(`Duplicate serialNumber "${serialNumber}" detected during migration preflight`);
-    }
     seenUniqueIds.add(uniqueId);
-    seenSerials.add(serialNumber);
 
     const rawFabrics = await readStorageValue(folder, [
       "fabrics.fabrics",
