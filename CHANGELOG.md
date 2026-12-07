@@ -1,3 +1,7 @@
+## [2.4.15] — MAIOC Native Engine
+
+- **Eliminación de bloqueo del event loop (`src/platform.ts`):** deduplica todos los logs `[Composite]` en `getCompositeCandidate()` y cede al event loop cada 40 entidades en `/api/custom/devices`, evitando latencias de ~1.7 s durante el emparejamiento Matter/HAP en Apple Home.
+
 ## [2.4.14] — MAIOC Native Engine
 
 - **Hotfix crítico de almacenamiento Matter (`experiments/native/native-launch.mjs`):** importa `@matter/main` únicamente después de fijar `MATTER_STORAGE_PATH` y `MATTER_PATH_ROOT`, restaurando la lectura de `/data/.matterbridge/matterstorage` y todos los fabrics Matter emparejados.

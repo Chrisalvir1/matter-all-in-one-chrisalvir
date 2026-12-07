@@ -2378,6 +2378,12 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     return false;
   }
 
+  private logCompositeOnce(entityId: string, message: string): void {
+    if (this.loggedCompositeCandidates.has(entityId)) return;
+    this.loggedCompositeCandidates.add(entityId);
+    this.log.debug(message);
+  }
+
   private getCompositeCandidate(entityId: string):
     | {
         deviceId: string;
@@ -2388,7 +2394,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     const hassEntry = this.ha?.hassEntities?.get(entityId);
     const deviceId = hassEntry?.device_id;
     if (!deviceId) {
-      this.log.debug(
+      this.logCompositeOnce(
+        entityId,
         `[Composite] ${entityId}: no device_id in entity registry — composite grouping skipped`,
       );
       return undefined;
@@ -2398,7 +2405,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       this.exportedDevices.has(this.compositeStorageKey(deviceId)) ||
       this.compositeDevices.has(deviceId);
     if (config?.group_by_device_id === false && !existingComposite) {
-      this.log.debug(
+      this.logCompositeOnce(
+        entityId,
         `[Composite] ${entityId}: grouping explicitly disabled for device ${deviceId}`,
       );
       return undefined;
@@ -2419,7 +2427,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           ? false
           : this.isMultiSwitchDevice(deviceId);
     if (multi) {
-      this.log.debug(
+      this.logCompositeOnce(
+        entityId,
         `[Composite] ${entityId}: multi-switch device ${deviceId} — composite grouping bypassed, each entity gets its own QR`,
       );
       return undefined;
@@ -2586,7 +2595,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       return a.entityId.localeCompare(b.entityId);
     });
 
-    this.log.debug(
+    this.logCompositeOnce(
+      entityId,
       `[Composite] ${entityId}: composite candidate confirmed → ${members.map((m) => m.entityId).join(" + ")}`,
     );
     return {
@@ -6747,10 +6757,16 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             );
             const homeLocation =
               (this.ha as any)?.hassConfig?.location_name || null;
-            const result = Array.from(this.entities.values()).flatMap((e) => {
+            const result: any[] = [];
+            let processedCount = 0;
+            for (const e of this.entities.values()) {
+              processedCount++;
+              if (processedCount % 40 === 0) {
+                await new Promise<void>((resolve) => setImmediate(resolve));
+              }
               // Exclude generic DPS datapoints — they have no meaningful Matter mapping
               // and cluttering the panel with unnamed sensor rows harms usability.
-              if (this.isDpsGenericEntity(e.entityId)) return [];
+              if (this.isDpsGenericEntity(e.entityId)) continue;
               const [domain] = e.entityId.split(".");
               // Include grouping metadata before activation. The frontend must
               // never offer a second toggle for a future child endpoint.
@@ -6814,7 +6830,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                 (this.ha as any).hassEntities?.get(e.entityId)?.original_name ||
                 e.entityId;
 
-              return {
+              result.push({
                 entityId: e.entityId,
                 name: friendlyName,
                 domain: domain,
@@ -7016,8 +7032,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                         : "⏳ Listo para vincular (Escanea el código QR en Apple Home)",
                   };
                 })(),
-              };
-            });
+              });
+            }
             const mqttResults = Array.from(this.mqttEntities.values()).map(
               (m) => {
                 const endpoint = this.matterbridgeDevices.get(m.entityId);
