@@ -221,6 +221,14 @@ export class PlatformRuntime {
      try{await this.#persist();}catch(error){this.#plans.delete(ep.id);throw error;}
    }
    plan=p;
+   if(this.#mode==="home-assistant"&&p.previous){
+     if(typeof p.previous.uniqueId==="string"&&p.previous.uniqueId.length>0&&ep.uniqueId!==p.previous.uniqueId){
+       ep.uniqueId=p.previous.uniqueId;
+     }
+     if(typeof p.previous.serialNumber==="string"&&p.previous.serialNumber.length>0&&ep.serialNumber!==p.previous.serialNumber){
+       ep.serialNumber=p.previous.serialNumber;
+     }
+   }
    for(const other of this.#plans.values()){
      if(other.endpointId===ep.id)continue;
      const identity=other.previous||other.reservedIdentity;

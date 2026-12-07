@@ -66,7 +66,31 @@ async function authenticateDynamic(header, verifyCredential, apiToken, handlerCa
   return { id: resolved.id, tools: resolved.tools, handler };
 }
 
-export function createGateway({apiPort=8285,apiToken,remoteTokens=[],verifyCredential,publicOrigin,read=createReader({port:apiPort,token:apiToken})}){
+function isPrivateLanHostname(hostname) {
+  if (!hostname) return false;
+  const h = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (h === "127.0.0.1" || h === "localhost" || h === "::1" || h.endsWith(".local")) return true;
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(h)) return true;
+  if (/^f[cd][0-9a-f]{2}:/i.test(h) || /^fe80:/i.test(h)) return true;
+  return false;
+}
+
+function isAllowedHostHeader(hostHeader, localPort, publicHost, allowLanHosts) {
+  if (typeof hostHeader !== "string" || !hostHeader) return false;
+  if (hostHeader === `127.0.0.1:${localPort}` || (publicHost && hostHeader === publicHost)) return true;
+  if (!allowLanHosts) return false;
+  try {
+    const parsed = new URL(`http://${hostHeader}`);
+    const port = parsed.port ? Number(parsed.port) : 80;
+    return port === localPort && isPrivateLanHostname(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function createGateway({apiPort=8285,apiToken,remoteTokens=[],verifyCredential,publicOrigin,allowLanHosts=false,read=createReader({port:apiPort,token:apiToken})}){
   const hasDynamic = typeof verifyCredential === "function";
   const credentials = normalizeCredentials(remoteTokens, apiToken, hasDynamic);
   const dynamicHandlers = new Map();
@@ -89,8 +113,9 @@ export function createGateway({apiPort=8285,apiToken,remoteTokens=[],verifyCrede
   const server=http.createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
     const reply=(code,message,headers={})=>{res.writeHead(code,{"Content-Type":"application/json","Cache-Control":"no-store",...headers});res.end(JSON.stringify({error:message}));};
     try{
-      const localHost="127.0.0.1:"+server.address().port;
-      if(req.headers.host!==localHost&&(!publicHost||req.headers.host!==publicHost))return reply(403,"Forbidden host");
+      const localPort=server.address().port;
+      const localHost="127.0.0.1:"+localPort;
+      if(!isAllowedHostHeader(req.headers.host,localPort,publicHost,allowLanHosts))return reply(403,"Forbidden host");
       if(req.headers.origin!==undefined&&req.headers.origin!=="http://"+localHost&&(!publicOrigin||req.headers.origin!==publicOrigin))return reply(403,"Forbidden origin");
       if(req.url!=="/mcp")return reply(404,"Not found");
       const credential = await resolveAuth(req.headers.authorization);
@@ -139,5 +164,5 @@ export function createGateway({apiPort=8285,apiToken,remoteTokens=[],verifyCrede
     if (!credential || credential.revoked) return false;
     credential.revoked = true;
     return true;
-  },listen(port=0){return new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,"127.0.0.1",()=>{server.off("error",reject);resolve(server.address().port);});});}};
+  },listen(port=0,host="127.0.0.1"){return new Promise((resolve,reject)=>{server.once("error",reject);server.listen(port,host,()=>{server.off("error",reject);resolve(server.address().port);});});}};
 }
