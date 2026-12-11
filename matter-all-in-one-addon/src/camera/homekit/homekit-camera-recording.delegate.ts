@@ -449,6 +449,7 @@ export class HomeKitCameraRecordingDelegate
       return;
     }
     this.isPausedByLiveStream = false;
+    this.preferOmniTuyaHaFallback = false;
     this.platform?.log?.notice?.(
       `[HKSV][${this.entityId}] STAGE: prebuffer RESUMED — todas las sesiones Live View finalizadas`,
     );
@@ -743,9 +744,7 @@ export class HomeKitCameraRecordingDelegate
         cameraIdentity,
       );
 
-    const emitOmniMotion =
-      this.omniMotionAnalysisEnabled &&
-      this.streamSource.metadata?.isOmniTuyaDirect === true;
+    const emitOmniMotion = this.omniMotionAnalysisEnabled;
 
     // Build FFmpeg fMP4 args
     const args = [
@@ -1037,10 +1036,7 @@ export class HomeKitCameraRecordingDelegate
       "pipe:1",
     );
 
-    if (
-      this.omniMotionAnalysisEnabled &&
-      this.streamSource.metadata?.isOmniTuyaDirect === true
-    ) {
+    if (emitOmniMotion) {
       args.push(
         "-map",
         "0:v:0",
@@ -1144,13 +1140,14 @@ export class HomeKitCameraRecordingDelegate
         this.streamSource.metadata?.isOmniTuyaFallback === true;
       if (isOmniSource && haEntityId) {
         const state = this.platform?.ha?.hassStates?.get(haEntityId);
+        const preferFallback = this.preferOmniTuyaHaFallback;
+        this.preferOmniTuyaHaFallback = false;
         const refreshed =
           await CameraSourceResolver.resolveOmniTuyaRecordingSource(
             this.platform,
             haEntityId,
             state,
-            this.preferOmniTuyaHaFallback ||
-              this.streamSource.metadata?.isOmniTuyaFallback === true,
+            preferFallback,
           );
         this.streamSource = refreshed;
         sourceUrl = refreshed.url || "";
@@ -1269,11 +1266,15 @@ export class HomeKitCameraRecordingDelegate
         this.segmenter.push(chunk);
       });
 
+      let stderrLineBuffer = "";
       process.stderr?.on("data", (data: Buffer) => {
         if (this.ffmpegProcess !== process) return;
         const msg = data.toString();
-        if (this.omniMotionAnalysisEnabled && /pblack:\d+/.test(msg)) {
-          for (const line of msg.split(/\r?\n/)) {
+        if (this.omniMotionAnalysisEnabled) {
+          stderrLineBuffer += msg;
+          const lines = stderrLineBuffer.split(/\r?\n/);
+          stderrLineBuffer = lines.pop() ?? "";
+          for (const line of lines) {
             if (/pblack:\d+/.test(line)) {
               this.emit("motion-line", line);
             }

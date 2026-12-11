@@ -1,3 +1,7 @@
+## [2.4.16] — MAIOC Native Engine
+
+- **Recuperación de detección de movimiento y HKSV en Comedero Michi / Omni Tuya (`src/camera/homekit/homekit-camera-recording.delegate.ts`):** mantiene activo el análisis `blackframe` (`emitOmniMotion`) incluso si el pre-buffer cae temporalmente al stream fallback de Home Assistant, almacena líneas parciales de stderr para no perder eventos `pblack:` entre chunks y restablece `preferOmniTuyaHaFallback` tras un ciclo (y en `resumePrebuffer()`) para volver al RTSP directo de Omni en lugar de quedar atrapado indefinidamente en el HLS de HA (que además provocaba `404` cada ~188 s y bloqueaba la cámara en HA).
+
 ## [2.4.15] — MAIOC Native Engine
 
 - **Eliminación de bloqueo del event loop (`event_loop_delay_ms`) durante emparejamiento y consultas UI (`src/platform.ts`):** `getCompositeCandidate()` deduplica todas sus trazas `[Composite]` mediante `logCompositeOnce()` y `/api/custom/devices` cede al event loop cada 40 entidades (`setImmediate`), evitando pausas de ~1.7 s que interrumpían los handshakes de emparejamiento Matter/HAP y las suscripciones activas con Apple Home.

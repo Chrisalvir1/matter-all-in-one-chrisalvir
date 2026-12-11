@@ -1,3 +1,7 @@
+## [2.4.16] — MAIOC Native Engine
+
+- **Detección de movimiento y HKSV en Comedero Michi / Omni Tuya (`src/camera/homekit/homekit-camera-recording.delegate.ts`):** mantiene `blackframe` activo durante fallbacks temporales, procesa líneas `pblack:` completas y evita quedar atascado permanentemente en el stream HLS fallback de Home Assistant.
+
 ## [2.4.15] — MAIOC Native Engine
 
 - **Eliminación de bloqueo del event loop (`src/platform.ts`):** deduplica todos los logs `[Composite]` en `getCompositeCandidate()` y cede al event loop cada 40 entidades en `/api/custom/devices`, evitando latencias de ~1.7 s durante el emparejamiento Matter/HAP en Apple Home.
