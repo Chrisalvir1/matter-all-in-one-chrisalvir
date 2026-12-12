@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.16
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.17
 
-> **MAIOC 2.4.16:** restauración automática de nodos Matter diferidos tras arranque lento de Home Assistant (`pendingRestore`), eliminación de spam `[Composite]` en logs/UI, unificación HKSV+movimiento Omni Tuya y Talkback estable. Antes de actualizar Home Assistant, guarda un respaldo; no borres ni vuelvas a emparejar los accesorios.
+> **Candidato MAIOC 2.4.17:** Corrección de color Govee/HomeKit, escrituras HS coordinadas y mejoras seleccionadas de Matterbridge 3.11.7 integradas en MAIOC Native Engine. Validación y límites en [la auditoría](auditorias/MAIOC_2.4.17.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -25,11 +25,14 @@
 
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
 
-## Qué cambia en MAIOC 2.4.16
+## Qué cambia en MAIOC 2.4.17
 
-- **HKSV y movimiento Omni Tuya en un solo lector RTSP:** cuando HKSV está activo, el pre-buffer fMP4 y el detector `blackframe` (`2 FPS`) comparten el mismo proceso FFmpeg, evitando `404 Stream Not Found` por lector único y mejorando la entrega de clips al Home Hub para detección de Animal/Persona.
-- **Talkback Omni más estable:** detección de capacidad con `capabilities_only` sin cachear fallos transitorios y espera ordenada al cerrar sesiones WebRTC previas.
-- **Recuperación y arranque más rápidos:** publicación de nodos Matter en lotes de 8, reconciliación de `deviceName` desde `native-topology.json` y nivel de log Matter por defecto en `INFO` (`MAX_LOG_LINES = 2000`).
+- **Color Govee/HomeKit:** tono y saturación comparten el último color solicitado, las escrituras próximas se agrupan y los comandos se envían en orden. HAP adapta HS a los modos RGB/XY disponibles y consulta el estado externo actualizado.
+- **HSV y XY:** conversiones HSV disponibles en la capa nativa, coordenadas XY finitas, Y cero protegido y normalización de canales que conserva la proporción del color. Negro usa el punto blanco de la matriz al representar cromaticidad.
+- **Comandos Matter:** movimientos de saturación y XY alcanzan sus límites y se transmiten a Home Assistant, también en dispositivos compuestos.
+- **Humo y CO:** estado expresado calculado por prioridad y eventos de alarma/recuperación en los comportamientos seleccionados.
+- **Puertos:** candidatos aleatorios tras una colisión TCP/UDP, con comprobación IPv4 adicional de MAIOC.
+- **Continuidad:** la actualización conserva el motor y la interfaz propios, las dependencias de protocolo fijadas y las rutas e identidades persistentes.
 
 ## Qué aporta MAIOC Native Engine
 
@@ -41,7 +44,7 @@
 - **Multimedia:** H.264/HEVC passthrough donde corresponda, HAP/HKSV3, prebuffer, fMP4, Live View, snapshots, SRTP/RTCP, WebRTC y Talk; gestión y cierre de sesiones multimedia mejorados.
 - **API v1 y MCP integrado:** nueve herramientas de diagnóstico y recuperación autorizada, consola de administración, permisos por herramienta, credenciales con hash, caducidad, renovación, revocación persistente, autorizaciones de un solo uso y auditoría. MCP es opcional y no debe interrumpir las funciones domóticas esenciales.
 - **Identidades y actualización:** preflight de almacenamiento bajo bloqueo exclusivo, recuperación del número histórico de endpoint, fabrics y metadatos. Migración y rollback con la versión auténtica v2.3.35 comprobados en laboratorio.
-- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.4.16`, con versión dinámica según el paquete instalado; HAP anuncia FirmwareRevision 2.4.16.
+- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.4.17`, con versión dinámica según el paquete instalado; HAP anuncia FirmwareRevision 2.4.17.
 - **Gratuito y de código abierto:** licencia Apache-2.0 y donaciones voluntarias, sin funciones premium.
 
 ## Rendimiento y eficiencia

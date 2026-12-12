@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/Luligu/matterbridge",
-  "version": "3.11.6",
+  "version": "3.11.7",
   "license": "Apache-2.0",
   "changes": "Relative import relocation only; no behavioral changes",
   "files": {
@@ -29,12 +29,12 @@
       "rewrittenSha256": "912c9efce74de4f9a604ad54a83863c0c6920801e331d9231992f6d367fcb13a"
     },
     "core/dist/behaviors/colorControlServer.d.ts": {
-      "sourceSha256": "316e07f7f6b64b5c2b9f914c7bd7967817f95e477797eb08bb7d03c8af238873",
-      "rewrittenSha256": "8b71f4c7dac7536a5289e5583e6412670b44296d447a58851595d8ec6fa46d28"
+      "sourceSha256": "0bf7aa3a50d8b94769162c63414887d05ca85d1497813aa143812528420a2a36",
+      "rewrittenSha256": "a8afadc848f42d26dce57fa4ae2343099f3d8a854191ff1b23f8eabcadfcfa22"
     },
     "core/dist/behaviors/colorControlServer.js": {
-      "sourceSha256": "6140cd99686bc469c79b435e5af54ff92114760abb94d7a708aa120f6549106d",
-      "rewrittenSha256": "3de3316a0d2669860aacff19c38ada70cfe95ea96cc48084a7615187f4d7fa4c"
+      "sourceSha256": "2e3d7e469230d191b7bdb8c7431f43ae972d80cabcfeb49df32bfc5cbdd3f8aa",
+      "rewrittenSha256": "8d78added7f5449687203ee734aa30c0891d132fc4ef7b752e6f5bf230f26e2e"
     },
     "core/dist/behaviors/deviceEnergyManagementModeServer.d.ts": {
       "sourceSha256": "fbff9c134018c77cd8ae77d4e12933dabee8390874dffb7d5a7f60cbad52d34b",
@@ -157,12 +157,12 @@
       "rewrittenSha256": "e1e46ee64a58c57ba817066765fe3379e11440f85ebfe66cb680eaac168bd33f"
     },
     "core/dist/behaviors/smokeCoAlarmServer.d.ts": {
-      "sourceSha256": "f2ffa6ae88765254d3c0c6a7d9b092d2f8e32a50b153663ee74fd636fc5308bb",
-      "rewrittenSha256": "25827a641d80a4e8aa19fba4774d721eb21d780464e0e37131bc978b70b3bbf0"
+      "sourceSha256": "2c15340b5d2b49b1ceca546905543925ec4695f278f75c8bf7f6baa06af8b4ff",
+      "rewrittenSha256": "b1662ce87f9a83581e9ffb91b04d3a5f854879989a2de95351dc842654d189d4"
     },
     "core/dist/behaviors/smokeCoAlarmServer.js": {
-      "sourceSha256": "583650737db87eba482e22fcd3dd2a69f93113aff35bc7c908acb0a39a3e4803",
-      "rewrittenSha256": "eeaf7a951e544080b733beae5e18932f50df427076496ec9cd7a9b195a5e3775"
+      "sourceSha256": "d7ab89c41cef7407e84cbaf5a20164228c3d25b671d51ed503f3627a60f7038e",
+      "rewrittenSha256": "4918c8cf07d147ada8edc4c60d89e47040996b8dc7653df61a13bb87ecb3c54f"
     },
     "core/dist/behaviors/switchServer.d.ts": {
       "sourceSha256": "1374b1921333be21cc28f32aaa52f97c4d34f8a04bd6ac2b31dc43251509c443",
@@ -289,8 +289,8 @@
       "rewrittenSha256": "a3b818c494c836f5167160e6f593d518ce8d95bbfe2ff69f0ffc7129ef475fe0"
     },
     "core/dist/matterbridgeEndpoint.js": {
-      "sourceSha256": "44a12f74dae7c3ed7961a9f3e0d210db82926f9b1d5e39a6c8a8b4959cd2b149",
-      "rewrittenSha256": "a556fa15c8898cb36081169eaf694d9fc067f5c1eafcbe5ca44e702905887d7e"
+      "sourceSha256": "bc8183e74675183e94858a0561a5a70474cc18affeebfb95f5d3e4e9ab11c041",
+      "rewrittenSha256": "3b7986e615e6b0d64447b2e1b124b4ea8501a1cd3a2485d0c76673b61abc0f29"
     },
     "core/dist/matterbridgeEndpointCommandHandler.d.ts": {
       "sourceSha256": "5536be5b4f2bf95246b4f55ee84638edc35507763146dc77a53878a28d45c31e",
@@ -315,6 +315,14 @@
     "core/dist/matterbridgeEndpointTypes.js": {
       "sourceSha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
       "rewrittenSha256": "16df0744cf347038c2472e769af43ad969ccd44560efa103e45b50dcd3fc4bfa"
+    },
+    "utils/dist/colorUtils.d.ts": {
+      "sourceSha256": "694c44a20c502fda13c979a2aaa7e88d23dbf5bca9279141965784abe2a80426",
+      "rewrittenSha256": "5504ba599421bbd259e0344badd040611c9cb12d34a67b0f0101ce07fe646b4e"
+    },
+    "utils/dist/colorUtils.js": {
+      "sourceSha256": "2788902241bf0c869c5cdf140b8e04444731ed74343d05558226f5b9e02e92aa",
+      "rewrittenSha256": "a99c03ac239ae02eaf75d23be7b0db86600fc3de86a2f5844e66d357ee7e6aa2"
     },
     "utils/dist/commandLine.d.ts": {
       "sourceSha256": "fc6dd53fa14d3cb0189da2ecd9b0452905b4b6d06fd0e24613c41e33eb0cc773",
@@ -356,6 +364,14 @@
       "sourceSha256": "c528a1d70513e7301e95a202c3e1e43f9ce040a8e7338965d72825aa0b98b497",
       "rewrittenSha256": "96cc3f5e9706a449127658aeab81e92a532c43287ef72175b032f0c31606111c"
     },
+    "utils/dist/port.d.ts": {
+      "sourceSha256": "bdfb9c99d8d2aa3aacbe4993fe8de2efcec5db85a5a5aba1f3acee6acee472fb",
+      "rewrittenSha256": "0f47ff1a7bb7fd185610dbf7bc79f8ed4bb01324832ba0a56e912cbe0a389c1c"
+    },
+    "utils/dist/port.js": {
+      "sourceSha256": "4b25ff09f9b944885b9a93074fe8603657bf72b6f3099f53257d5d0b8a625f3a",
+      "rewrittenSha256": "512b0eb06c9f07d8c09d2190822857e052f697203c6c93fa1f325c552ad5951c"
+    },
     "utils/dist/validate.d.ts": {
       "sourceSha256": "dc4eb7c53c68d6646a39680f1840ab4636d075bc783e4a39ddb3337bfd28ab16",
       "rewrittenSha256": "aad181cc499f2204776a067b9caab234d63bb99f270e1ddc6d188c36c6d3391e"
@@ -371,14 +387,6 @@
     "utils/dist/wait.js": {
       "sourceSha256": "5ff940cfcd3d803629e46d301600011b45ad1e3bfe9532c7043db051e53dd86d",
       "rewrittenSha256": "850a1926a4c7db414356cd6c07b755e70b1690da6c1dcf8bfe35ff11d3328122"
-    },
-    "utils/dist/port.js": {
-      "sourceSha256": "02c9c2db455e8e3b114b2650c5484693f1ff9aea98acff925cf0752333940e95",
-      "rewrittenSha256": "2bc2f6c85cca746827dcd3c849eca972dd2177dadbbc68fb335d00c519f2e825"
-    },
-    "utils/dist/port.d.ts": {
-      "sourceSha256": "bdfb9c99d8d2aa3aacbe4993fe8de2efcec5db85a5a5aba1f3acee6acee472fb",
-      "rewrittenSha256": "0f47ff1a7bb7fd185610dbf7bc79f8ed4bb01324832ba0a56e912cbe0a389c1c"
     }
   },
   "externalImports": [
@@ -594,6 +602,8 @@
     "@matter/types/globals",
     "node-ansi-logger",
     "node:crypto",
+    "node:dgram",
+    "node:net",
     "node:util"
   ]
 }

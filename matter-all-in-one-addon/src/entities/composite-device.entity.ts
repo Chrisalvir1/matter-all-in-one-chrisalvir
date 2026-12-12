@@ -52,7 +52,7 @@ import {
   MATTER_BRIDGE_VENDOR_ID,
   MATTER_BRIDGE_VENDOR_NAME,
 } from "../utils/matter-device-identity.js";
-import { lightColor } from "../utils/light-color.js";
+import { lightColor, createLightColorWriter } from "../utils/light-color.js";
 import {
   isFanOn,
   fanPercentage,
@@ -1760,7 +1760,7 @@ export class CompositeDeviceEntity {
     }
 
     if (domain === "light") {
-      const sendColor = async (payload: any) => {
+      const writeColor = async (payload: any) => {
         this.assertMemberOnline(entityId, member);
         if (payload.hs_color)
           this.setCommandLockout(entityId, "hs_color", payload.hs_color);
@@ -1771,8 +1771,11 @@ export class CompositeDeviceEntity {
         await this.callServiceTracked(entityId, "light", "turn_on", payload);
       };
 
-      const currentHs = () =>
-        lightColor.getHsColor(this.states.get(entityId)!) ?? [0, 100];
+      const {
+        currentHs,
+        currentXy,
+        send: sendColor,
+      } = createLightColorWriter(() => this.states.get(entityId)!, writeColor);
 
       endpoint.addCommandHandler("on", async () => {
         this.assertMemberOnline(entityId, member);
@@ -2089,6 +2092,55 @@ export class CompositeDeviceEntity {
             );
             await sendColor(payload);
           }
+        });
+
+        endpoint.addCommandHandler("moveSaturation", async (data: any) => {
+          const req = data?.request ?? data;
+          if (
+            !Number.isFinite(req?.rate) ||
+            req.rate <= 0 ||
+            ![ColorControl.MoveMode.Up, ColorControl.MoveMode.Down].includes(
+              req?.moveMode,
+            )
+          )
+            return;
+          const state = this.states.get(entityId)!;
+          const hs: [number, number] = [
+            currentHs()[0],
+            req.moveMode === ColorControl.MoveMode.Up ? 100 : 0,
+          ];
+          await sendColor(
+            lightColor.buildColorPayload(
+              state.attributes.supported_color_modes ?? [],
+              state.attributes.color_mode,
+              { hs },
+            ),
+          );
+        });
+
+        endpoint.addCommandHandler("moveColor", async (data: any) => {
+          const req = data?.request ?? data;
+          if (
+            !Number.isFinite(req?.rateX) ||
+            !Number.isFinite(req?.rateY) ||
+            (req.rateX === 0 && req.rateY === 0)
+          )
+            return;
+          const state = this.states.get(entityId)!;
+          const previous = currentXy();
+          const limit = (value: number, rate: number) =>
+            rate > 0 ? 65279 / 65536 : rate < 0 ? 0 : value;
+          const xy: [number, number] = [
+            limit(previous[0], req.rateX),
+            limit(previous[1], req.rateY),
+          ];
+          await sendColor(
+            lightColor.buildColorPayload(
+              state.attributes.supported_color_modes ?? [],
+              state.attributes.color_mode,
+              { xy },
+            ),
+          );
         });
 
         endpoint.addCommandHandler("stepSaturation", async (data: any) => {

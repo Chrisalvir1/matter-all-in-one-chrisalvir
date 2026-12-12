@@ -1,4 +1,4 @@
-/** Derived from @matterbridge/core@3.11.6 dist/behaviors/colorControlServer.d.ts; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.7 dist/behaviors/colorControlServer.d.ts; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
 import type { MaybePromise } from '@matter/general';
 import { ColorControlServer } from '@matter/node/behaviors/color-control';
 import { ColorControl } from '@matter/types/clusters/color-control';
@@ -39,6 +39,8 @@ export declare class MatterbridgeColorControlServer extends MatterbridgeColorCon
     enhancedMoveToHueAndSaturation(request: ColorControl.EnhancedMoveToHueAndSaturationRequest): Promise<void>;
     moveToColor(request: ColorControl.MoveToColorRequest): Promise<void>;
     moveColor(request: ColorControl.MoveColorRequest): Promise<void>;
+    moveSaturationLogic(moveMode: ColorControl.MoveMode, rate: number): MaybePromise;
+    moveColorLogic(rateX: number, rateY: number): MaybePromise;
     stepColor(request: ColorControl.StepColorRequest): Promise<void>;
     moveToColorTemperature(request: ColorControl.MoveToColorTemperatureRequest): Promise<void>;
     moveColorTemperature(request: ColorControl.MoveColorTemperatureRequest): Promise<void>;

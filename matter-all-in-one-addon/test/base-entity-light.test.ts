@@ -75,6 +75,53 @@ describe("Light Entity Comprehensive Audit (18 Requirements)", () => {
     return entity;
   }
 
+  it("preserves a requested blue across separate Matter hue and saturation commands", async () => {
+    await createLightEntity(
+      {
+        state: "on",
+        attributes: { supported_color_modes: ["hs"], hs_color: [0, 100] },
+      },
+      MatterDeviceTypes.extendedColorLight,
+    );
+    const hue = endpoint.invokeCommand("moveToHue", { request: { hue: 169 } });
+    const saturation = endpoint.invokeCommand("moveToSaturation", {
+      request: { saturation: 200 },
+    });
+    await Promise.all([hue, saturation]);
+    const payload = platform.ha.callService.mock.calls.at(-1)[3];
+    expect(payload.hs_color[0]).toBeGreaterThan(230);
+    expect(payload.hs_color[0]).toBeLessThan(250);
+    expect(payload.hs_color[1]).toBe(79);
+  });
+
+  it("forwards continuous saturation and XY limits to Home Assistant", async () => {
+    await createLightEntity(
+      {
+        state: "on",
+        attributes: { supported_color_modes: ["xy"], xy_color: [0.3, 0.4] },
+      },
+      MatterDeviceTypes.extendedColorLight,
+    );
+    await endpoint.invokeCommand("moveColor", {
+      request: { rateX: 10, rateY: 0 },
+    });
+    expect(platform.ha.callService).toHaveBeenLastCalledWith(
+      "light",
+      "turn_on",
+      "light.test",
+      { xy_color: [65279 / 65536, 0.4] },
+    );
+    platform.ha.callService.mockClear();
+    await endpoint.invokeCommand("moveSaturation", {
+      request: { moveMode: 0, rate: 10 },
+    });
+    expect(platform.ha.callService).not.toHaveBeenCalled();
+    await endpoint.invokeCommand("moveSaturation", {
+      request: { moveMode: 1, rate: 10 },
+    });
+    expect(platform.ha.callService).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a light exported as an on/off outlet limited to on/off clusters and HA commands", async () => {
     const entity = new BaseEntity(
       platform,

@@ -1,4 +1,4 @@
-/** Derived from @matterbridge/core@3.11.6 dist/matterbridgeEndpoint.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.7 dist/matterbridgeEndpoint.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
 import { Lifecycle, UINT16_MAX, UINT32_MAX } from '@matter/general';
 import { DeviceClassification } from '@matter/model';
 import { Endpoint, MutableEndpoint, SupportedBehaviors, } from '@matter/node';
@@ -1415,7 +1415,7 @@ export class MatterbridgeEndpoint extends Endpoint {
         }), {
             smokeState,
             coState,
-            expressedState: SmokeCoAlarm.ExpressedState.Normal,
+            expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ smokeState, coState }),
             batteryAlert: SmokeCoAlarm.AlarmState.Normal,
             deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
             testInProgress: false,
@@ -1438,7 +1438,7 @@ export class MatterbridgeEndpoint extends Endpoint {
             },
         }), {
             smokeState,
-            expressedState: SmokeCoAlarm.ExpressedState.Normal,
+            expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ smokeState }),
             batteryAlert: SmokeCoAlarm.AlarmState.Normal,
             deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
             testInProgress: false,
@@ -1461,7 +1461,7 @@ export class MatterbridgeEndpoint extends Endpoint {
             },
         }), {
             coState,
-            expressedState: SmokeCoAlarm.ExpressedState.Normal,
+            expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ coState }),
             batteryAlert: SmokeCoAlarm.AlarmState.Normal,
             deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
             testInProgress: false,

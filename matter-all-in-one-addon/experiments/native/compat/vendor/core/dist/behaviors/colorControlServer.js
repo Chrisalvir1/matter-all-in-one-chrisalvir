@@ -1,4 +1,4 @@
-/** Derived from @matterbridge/core@3.11.6 dist/behaviors/colorControlServer.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.7 dist/behaviors/colorControlServer.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
 import { ColorControlServer } from '@matter/node/behaviors/color-control';
 import { OnOffServer } from '@matter/node/behaviors/on-off';
 import { ColorControl } from '@matter/types/clusters/color-control';
@@ -298,6 +298,18 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(Colo
         await super.moveColor(request);
         if (executes)
             this.endpoint.emitCommand(ColorControl, 'moveColor', request, this.context);
+    }
+    moveSaturationLogic(moveMode, rate) {
+        if (this.state.managedTransitionTimeHandling)
+            return super.moveSaturationLogic(moveMode, rate);
+        this.state.currentSaturation = moveMode === ColorControl.MoveMode.Up ? 254 : 0;
+    }
+    moveColorLogic(rateX, rateY) {
+        if (this.state.managedTransitionTimeHandling)
+            return super.moveColorLogic(rateX, rateY);
+        const limit = (current, rate) => (rate > 0 ? 65279 : rate < 0 ? 0 : current);
+        this.state.currentX = limit(this.state.currentX, rateX);
+        this.state.currentY = limit(this.state.currentY, rateY);
     }
     async stepColor(request) {
         if (process.env.MATTERBRIDGE_CHIP_TEST) {

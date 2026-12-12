@@ -35,7 +35,7 @@ export class PlatformRuntime {
    this.#mode=mode;
    this.#faultInjector=faultInjector;
    this.#root=root;this.#lease=lease;this.#plans=new Map(plans.map(p=>[p.endpointId,p]));this.#token=token;
-   this.matterbridgeDirectory="/data/.matterbridge";this.matterbridgeVersion="3.11.6";this.bridgeMode="bridge";
+   this.matterbridgeDirectory="/data/.matterbridge";this.matterbridgeVersion="3.11.7";this.bridgeMode="bridge";
  }
  static async create({root,plans,token,prepareStorage,faultInjector,mode="laboratory"}){
    assert.ok(["laboratory","home-assistant"].includes(mode));

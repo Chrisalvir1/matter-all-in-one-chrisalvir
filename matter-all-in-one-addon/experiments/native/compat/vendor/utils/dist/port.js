@@ -1,10 +1,12 @@
-/** Derived from @matterbridge/utils@3.11.6 dist/port.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/utils@3.11.7 dist/port.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import net from 'node:net';
 import { logModuleLoaded } from "./loader.js";
 logModuleLoaded('Port');
 const NO_IPV6_CODES = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT']);
 const MULTI_ATTEMPTS = 100;
+const DYNAMIC_PORT_START = 49152;
 async function probeTcp(port, host) {
     return await new Promise((resolve) => {
         const server = net.createServer();
@@ -66,7 +68,7 @@ export async function getFreePort(type = 'tcp', host) {
         throw new Error(`Unable to get a free ${type} port: ${result.code}`);
     }
     for (let attempt = 0; attempt < MULTI_ATTEMPTS; attempt++) {
-        const candidate = await getFreePort(type === 'udp' ? 'udp4' : 'tcp');
+        const candidate = attempt === 0 ? await getFreePort(type === 'udp' ? 'udp4' : 'tcp') : crypto.randomInt(DYNAMIC_PORT_START, 65536);
         if ('port' in (await probe(candidate, type)))
             return candidate;
     }

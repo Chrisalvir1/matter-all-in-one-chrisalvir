@@ -1,3 +1,15 @@
+## [2.4.17] — Candidato: color HomeKit y mejoras nativas seleccionadas de 3.11.7
+
+- **Color Govee/HomeKit:** tono y saturación comparten el último color solicitado, las escrituras próximas se agrupan y los comandos se envían en orden. HAP adapta HS a los modos RGB/XY disponibles y consulta el estado externo actualizado.
+- **HSV y XY:** conversiones HSV disponibles en la capa nativa, coordenadas XY finitas, Y cero protegido y normalización de canales que conserva la proporción del color. Negro usa el punto blanco de la matriz al representar cromaticidad.
+- **Comandos Matter:** movimientos de saturación y XY alcanzan sus límites y se transmiten a Home Assistant, también en dispositivos compuestos.
+- **Humo y CO:** estado expresado calculado por prioridad y eventos de alarma/recuperación en los comportamientos seleccionados.
+- **Puertos:** candidatos aleatorios tras una colisión TCP/UDP, con comprobación IPv4 adicional de MAIOC.
+- **Continuidad:** la actualización conserva el motor y la interfaz propios, las dependencias de protocolo fijadas y las rutas e identidades persistentes.
+
+- Fuentes seleccionadas de `@matterbridge/core`, `utils` y `types` 3.11.7 con licencias y hashes en el manifiesto de procedencia. El motor anfitrión y frontend siguen siendo MAIOC.
+- Versión de addon y manifiestos sincronizada en 2.4.17. Publicación de main, tag, release y latest pendiente de aprobación del propietario y cierre de la auditoría.
+
 ## [2.4.16] — MAIOC Native Engine
 
 - **Detección de movimiento y HKSV en Comedero Michi / Omni Tuya (`src/camera/homekit/homekit-camera-recording.delegate.ts`):** mantiene `blackframe` activo durante fallbacks temporales, procesa líneas `pblack:` completas y evita quedar atascado permanentemente en el stream HLS fallback de Home Assistant.

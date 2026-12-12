@@ -1,4 +1,4 @@
-import { HassState } from "./ha-state.js";
+import type { HassState } from "./ha-state.js";
 
 export interface ColorConversionConfig {
   hasColorControl: boolean;
@@ -151,13 +151,17 @@ export const lightColor = {
   },
 
   /** Extract HA HS color from RGB or HS state */
-  getHsColor(state: HassState): [number, number] | undefined {
-    const attrs = state.attributes as any;
+  getHsColor(state: HassState | undefined): [number, number] | undefined {
+    const attrs = (state?.attributes ?? {}) as any;
     if (Array.isArray(attrs.hs_color) && attrs.hs_color.length >= 2) {
       return [attrs.hs_color[0], attrs.hs_color[1]];
     }
-    if (!Array.isArray(attrs.rgb_color) || attrs.rgb_color.length < 3)
+    if (!Array.isArray(attrs.rgb_color) || attrs.rgb_color.length < 3) {
+      if (Array.isArray(attrs.xy_color) && attrs.xy_color.length >= 2) {
+        return this.xyToHs(attrs.xy_color[0], attrs.xy_color[1]);
+      }
       return undefined;
+    }
 
     return this.rgbToHs(
       attrs.rgb_color[0],
@@ -295,13 +299,15 @@ export const lightColor = {
     const Y = red * 0.2126 + green * 0.7152 + blue * 0.0722;
     const Z = red * 0.0193 + green * 0.1192 + blue * 0.9505;
     const sum = X + Y + Z;
-    if (sum === 0) return [0, 0];
+    // XY carries chromaticity, so black has the neutral white point of this matrix.
+    if (sum === 0) return [0.3127, 0.329];
     return [Number((X / sum).toFixed(4)), Number((Y / sum).toFixed(4))];
   },
 
   /** Convert XY coordinates (0..1) to RGB (0..255) */
   xyToRgb(x: number, y: number): [number, number, number] {
-    if (y === 0) return [0, 0, 0];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return [0, 0, 0];
+    y = Math.max(y, 1 / 65536);
     const z = 1.0 - x - y;
     const Y = 1.0;
     const X = (Y / y) * x;
@@ -309,6 +315,13 @@ export const lightColor = {
     let r = X * 3.2406 - Y * 1.5372 - Z * 0.4986;
     let g = -X * 0.9689 + Y * 1.8758 + Z * 0.0415;
     let b = X * 0.0557 - Y * 0.204 + Z * 1.057;
+    // Preserve channel ratios, including ties, before applying gamma.
+    const maximum = Math.max(r, g, b);
+    if (maximum > 1) {
+      r /= maximum;
+      g /= maximum;
+      b /= maximum;
+    }
     r = r <= 0.0031308 ? 12.92 * r : 1.055 * Math.pow(r, 1.0 / 2.4) - 0.055;
     g = g <= 0.0031308 ? 12.92 * g : 1.055 * Math.pow(g, 1.0 / 2.4) - 0.055;
     b = b <= 0.0031308 ? 12.92 * b : 1.055 * Math.pow(b, 1.0 / 2.4) - 0.055;
@@ -408,3 +421,73 @@ export const lightColor = {
     return payload;
   },
 };
+
+/** Combine adjacent color writes and keep their components until HA catches up. */
+export function createLightColorWriter(
+  readState: () => HassState,
+  write: (payload: Record<string, any>) => Promise<void>,
+) {
+  let pendingHs: [number, number] | undefined;
+  let pendingUntil = 0;
+  let pendingXy: [number, number] | undefined;
+  let revision = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let nextPayload: Record<string, any> = {};
+  let waiters: Array<{
+    resolve: () => void;
+    reject: (error: unknown) => void;
+  }> = [];
+  let queue = Promise.resolve();
+
+  const currentHs = (): [number, number] => {
+    const reported = lightColor.getHsColor(readState());
+    if (pendingHs && Date.now() < pendingUntil) return [...pendingHs];
+    return reported ?? [0, 100];
+  };
+
+  const currentXy = (): [number, number] => {
+    if (pendingXy && Date.now() < pendingUntil) return [...pendingXy];
+    if (pendingHs && Date.now() < pendingUntil) {
+      return lightColor.rgbToXy(...lightColor.hsToRgb(...pendingHs));
+    }
+    const xy = readState()?.attributes?.xy_color;
+    if (Array.isArray(xy) && xy.length >= 2) return [xy[0], xy[1]];
+    return lightColor.rgbToXy(...lightColor.hsToRgb(...currentHs()));
+  };
+
+  const send = (payload: Record<string, any>): Promise<void> => {
+    const hs = lightColor.getHsColor({ attributes: payload } as HassState);
+    pendingHs = hs;
+    pendingXy = payload.xy_color
+      ? ([...payload.xy_color] as [number, number])
+      : undefined;
+    pendingUntil = Date.now() + 2000;
+    ++revision;
+    nextPayload = { ...payload };
+    const result = new Promise<void>((resolve, reject) => {
+      waiters.push({ resolve, reject });
+    });
+    if (timer) return result;
+    timer = setTimeout(() => {
+      const commandRevision = revision;
+      timer = undefined;
+      const batch = waiters;
+      const outgoing = nextPayload;
+      waiters = [];
+      queue = queue.then(async () => {
+        try {
+          await write(outgoing);
+          for (const waiter of batch) waiter.resolve();
+        } catch (error) {
+          if (revision === commandRevision) {
+            pendingHs = undefined;
+            pendingXy = undefined;
+          }
+          for (const waiter of batch) waiter.reject(error);
+        }
+      });
+    }, 30);
+    return result;
+  };
+  return { currentHs, currentXy, send };
+}

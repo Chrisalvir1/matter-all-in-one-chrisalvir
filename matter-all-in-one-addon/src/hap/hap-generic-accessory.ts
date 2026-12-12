@@ -1,3 +1,4 @@
+import { lightColor, createLightColorWriter } from "../utils/light-color.js";
 import { toCelsius, fromCelsius } from "../utils/measurements.js";
 import { sensorConverter } from "../converters/sensor.converter.js";
 import { climateConverter } from "../converters/climate.converter.js";
@@ -982,7 +983,7 @@ export class HapGenericAccessory {
                 }),
               );
           }
-          const color = () => state()?.attributes?.hs_color;
+          const color = () => lightColor.getHsColor(state()!);
           if (Array.isArray(color())) {
             service
               .getCharacteristic(Characteristic.Hue)
@@ -990,13 +991,22 @@ export class HapGenericAccessory {
             service
               .getCharacteristic(Characteristic.Saturation)
               .onGet(() => Number(color()?.[1]) || 0);
-            let lastHs = [Number(color()?.[0]) || 0, Number(color()?.[1]) || 0];
-            const writeHs = async (index: number, value: any) => {
-              lastHs = [...lastHs];
-              lastHs[index] = Number(value);
-              await this.callHaWithResponseBudget("light", "turn_on", {
-                hs_color: [...lastHs],
-              });
+            const writer = createLightColorWriter(
+              () => state()!,
+              (payload) =>
+                this.callHaWithResponseBudget("light", "turn_on", payload),
+            );
+            const writeHs = (index: number, value: any) => {
+              const hs = writer.currentHs();
+              hs[index] = Number(value);
+              const attrs = state()?.attributes ?? {};
+              return writer.send(
+                lightColor.buildColorPayload(
+                  attrs.supported_color_modes ?? [],
+                  attrs.color_mode,
+                  { hs },
+                ),
+              );
             };
             service
               .getCharacteristic(Characteristic.Hue)
@@ -2434,15 +2444,10 @@ export class HapGenericAccessory {
               Characteristic.ColorTemperature,
               Math.round(1_000_000 / state.attributes.color_temp_kelvin),
             );
-          if (Array.isArray(state?.attributes?.hs_color)) {
-            light?.updateCharacteristic(
-              Characteristic.Hue,
-              Number(state.attributes.hs_color[0]) || 0,
-            );
-            light?.updateCharacteristic(
-              Characteristic.Saturation,
-              Number(state.attributes.hs_color[1]) || 0,
-            );
+          const hs = state ? lightColor.getHsColor(state) : undefined;
+          if (hs) {
+            light?.updateCharacteristic(Characteristic.Hue, hs[0]);
+            light?.updateCharacteristic(Characteristic.Saturation, hs[1]);
           }
           break;
         }
