@@ -1,3 +1,9 @@
+## [2.4.18] — Alarma Argus HAP y resolución automática de entidad hermana
+
+- **Panel de alarma HAP (`src/hap/hap-generic-accessory.ts`):** `HapGenericAccessory` ahora resuelve automáticamente la entidad hermana `alarm_control_panel.*` que comparte `device_id` cuando el accesorio HAP (`security_system`) fue exportado desde un `binary_sensor.*` (como `binary_sensor.argus_alarm_card_esperando_...` en Argus Alarm), sin necesidad de volver a emparejar en Apple Casa.
+- **Control y estados Argus en vivo:** `setAlarmTargetState`, `handlesEntityId`, `updateFromHassState` y la sincronización inicial dirigen los comandos `alarm_disarm`, `alarm_arm_home`, `alarm_arm_away` y `alarm_arm_night` hacia `alarm_control_panel.*` y sincronizan `disarmed`, `arming` (`argus_arming_transition`), `armed_*` y `triggered` sin que el `binary_sensor` sobrescriba el estado ni la disponibilidad del panel.
+- **Pruebas:** nuevo caso unitario en `test/hap-generic-alarm.test.ts` verificando la resolución por `device_id`, sincronización de transición de armado y reenvío de comandos sin cambiar el identificador del accesorio emparejado.
+
 ## [2.4.17] — Color HomeKit y mejoras nativas seleccionadas de 3.11.7
 
 - **Color Govee/HomeKit:** tono y saturación comparten el último color solicitado, las escrituras próximas se agrupan y los comandos se envían en orden. HAP adapta HS a los modos RGB/XY disponibles y consulta el estado externo actualizado.

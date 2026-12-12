@@ -274,4 +274,92 @@ describe("HAP generic Argus alarm support", () => {
       alarm.service.getCharacteristic(Characteristic.StatusActive).value,
     ).toBe(false);
   });
+
+  it("resolves sibling alarm_control_panel on the same device_id for binary_sensor security_system accessories", async () => {
+    const binaryId =
+      "binary_sensor.argus_alarm_card_esperando_que_se_cierren_los_sensores_para_armar";
+    const alarmId = "alarm_control_panel.argus_alarm_card";
+    const deviceId = "f17bf607bb42fdfb609636428665a5fa";
+    const binaryState = {
+      entity_id: binaryId,
+      state: "off",
+      attributes: {},
+    };
+    const alarmState: Record<string, any> = {
+      entity_id: alarmId,
+      state: "armed_home",
+      attributes: { code_arm_required: false, code_disarm_required: false },
+    };
+    const calls: Array<[string, string, string, unknown]> = [];
+    const platform: any = {
+      entities: new Map([[binaryId, { state: binaryState }]]),
+      ha: {
+        hassStates: new Map([
+          [binaryId, binaryState],
+          [alarmId, alarmState],
+        ]),
+        hassEntities: new Map([
+          [binaryId, { entity_id: binaryId, device_id: deviceId }],
+          [alarmId, { entity_id: alarmId, device_id: deviceId }],
+        ]),
+        callService: vi.fn(async (domain, service, id, data) => {
+          calls.push([domain, service, id, data]);
+        }),
+      },
+      log: { warn: vi.fn() },
+    };
+    const record: HapAccessoryRecord = {
+      entityId: binaryId,
+      hapProfile: "security_system",
+      name: "Argus Alarm Card",
+      pincode: "971-69-409",
+      port: 52124,
+      username: "AA:BB:CC:DD:EE:01",
+      setupId: "ABCE",
+      uuid: "8A48F358-3F0B-46DF-A06B-4621A8E760E2",
+      published: false,
+    };
+    const accessory = new HapGenericAccessory(platform, binaryId, record);
+    const service = accessory.accessory.getService(Service.SecuritySystem)!;
+    const current = service.getCharacteristic(
+      Characteristic.SecuritySystemCurrentState,
+    );
+    const target = service.getCharacteristic(
+      Characteristic.SecuritySystemTargetState,
+    );
+
+    expect(accessory.handlesEntityId(alarmId)).toBe(true);
+    expect(current.value).toBe(
+      Characteristic.SecuritySystemCurrentState.STAY_ARM,
+    );
+
+    accessory.updateFromHassState(
+      {
+        entity_id: alarmId,
+        state: "arming",
+        attributes: {
+          argus_arming_transition: true,
+          arming_target: "armed_away",
+        },
+      },
+      alarmId,
+    );
+    expect(target.value).toBe(
+      Characteristic.SecuritySystemTargetState.AWAY_ARM,
+    );
+    accessory.updateFromHassState(
+      { entity_id: binaryId, state: "off" },
+      binaryId,
+    );
+    expect(target.value).toBe(
+      Characteristic.SecuritySystemTargetState.AWAY_ARM,
+    );
+
+    await target.handleSetRequest(
+      Characteristic.SecuritySystemTargetState.NIGHT_ARM,
+    );
+    expect(calls).toEqual([
+      ["alarm_control_panel", "alarm_arm_night", alarmId, undefined],
+    ]);
+  });
 });

@@ -6817,6 +6817,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                 binary_sensor: "BinarySensor",
                 select: "Selector",
                 button: "Button",
+                alarm_control_panel: "SecuritySystem",
               };
               const typeLabel =
                 (e.constructor as any).matterTypeLabel ||

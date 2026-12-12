@@ -531,6 +531,48 @@ export class HapGenericAccessory {
     return this.entityId;
   }
 
+  private getAlarmEntityId(): string {
+    if (this.entityId.startsWith("alarm_control_panel.")) return this.entityId;
+    const deviceId =
+      this.platform.ha?.hassEntities?.get(this.entityId)?.device_id ??
+      (this.platform.entities.get(this.entityId) as any)?.haDeviceInfo?.id;
+    if (deviceId && this.platform.ha?.hassEntities) {
+      for (const entity of this.platform.ha.hassEntities.values()) {
+        if (
+          entity.device_id === deviceId &&
+          entity.entity_id.startsWith("alarm_control_panel.")
+        ) {
+          return entity.entity_id;
+        }
+      }
+    }
+    if (deviceId) {
+      for (const [id, ent] of this.platform.entities.entries()) {
+        if (
+          id.startsWith("alarm_control_panel.") &&
+          (ent as any)?.haDeviceInfo?.id === deviceId
+        ) {
+          return id;
+        }
+      }
+    }
+    const members = this.getDeviceMembers();
+    const alarmMember = members.find((m: any) =>
+      m.entityId.startsWith("alarm_control_panel."),
+    );
+    if (alarmMember) return alarmMember.entityId;
+    const base = this.entityId.replace(/^[^.]+\./, "").split("_")[0];
+    if (base) {
+      for (const id of this.platform.ha?.hassStates?.keys() ??
+        this.platform.entities.keys()) {
+        if (id.startsWith("alarm_control_panel.") && id.includes(base)) {
+          return id;
+        }
+      }
+    }
+    return this.entityId;
+  }
+
   private getRemoteEntityId(): string | undefined {
     const deviceId =
       this.platform.ha?.hassEntities?.get(this.entityId)?.device_id ??
@@ -1887,7 +1929,9 @@ export class HapGenericAccessory {
         target.onSet(async (value: any) =>
           this.setAlarmTargetState(Number(value)),
         );
-        this.syncAlarmState(this.getHomeAssistantState(this.entityId));
+        this.syncAlarmState(
+          this.getHomeAssistantState(this.getAlarmEntityId()),
+        );
         break;
       }
 
@@ -2337,6 +2381,8 @@ export class HapGenericAccessory {
   public handlesEntityId(entityId: string): boolean {
     return (
       entityId === this.entityId ||
+      (this.record.hapProfile === "security_system" &&
+        entityId === this.getAlarmEntityId()) ||
       this.getDeviceMembers().some(
         (member: any) => member.entityId === entityId,
       )
@@ -2345,6 +2391,19 @@ export class HapGenericAccessory {
 
   public updateFromHassState(state: any, sourceEntityId = this.entityId): void {
     try {
+      if (this.record.hapProfile === "security_system") {
+        const alarmEntityId = this.getAlarmEntityId();
+        if (sourceEntityId === alarmEntityId) {
+          this.setReachability(
+            state?.state !== "unavailable" && state?.state !== "unknown",
+          );
+          if (!state || ["unknown", "unavailable"].includes(state.state)) {
+            return;
+          }
+          this.syncAlarmState(state);
+          return;
+        }
+      }
       if (sourceEntityId !== this.entityId) {
         if (
           (this.record.hapProfile === "humidifier" ||
@@ -2403,14 +2462,21 @@ export class HapGenericAccessory {
         }
         return;
       }
+      if (this.record.hapProfile === "security_system") {
+        if (this.getAlarmEntityId() === this.entityId) {
+          this.setReachability(
+            state?.state !== "unavailable" && state?.state !== "unknown",
+          );
+          if (!state || ["unknown", "unavailable"].includes(state.state))
+            return;
+          this.syncAlarmState(state);
+        }
+        return;
+      }
       this.setReachability(
         state?.state !== "unavailable" && state?.state !== "unknown",
       );
       if (!state || ["unknown", "unavailable"].includes(state.state)) return;
-      if (this.record.hapProfile === "security_system") {
-        this.syncAlarmState(state);
-        return;
-      }
       if (this.isValveProfile()) {
         this.syncValveState(state);
         return;
@@ -3112,14 +3178,15 @@ export class HapGenericAccessory {
     const service = services.get(target);
     if (!service) throw -70410; // HAP INVALID_VALUE_IN_REQUEST
 
-    const attrs = this.getHomeAssistantState(this.entityId)?.attributes || {};
+    const alarmEntityId = this.getAlarmEntityId();
+    const attrs = this.getHomeAssistantState(alarmEntityId)?.attributes || {};
     const armAction = service !== "alarm_disarm";
     const codeRequired = armAction
       ? attrs.code_arm_required === true
       : attrs.code_disarm_required === true;
     const code = this.record.alarmCode?.trim();
     if (codeRequired && !code) {
-      const message = `Home Assistant requires an alarm PIN to run ${service} for ${this.entityId}; configure the alarm PIN in this add-on first.`;
+      const message = `Home Assistant requires an alarm PIN to run ${service} for ${alarmEntityId}; configure the alarm PIN in this add-on first.`;
       this.platform.log?.warn?.(`[HAP][${this.entityId}] ${message}`);
       throw -70411; // HAP INSUFFICIENT_AUTHORIZATION
     }
@@ -3129,6 +3196,7 @@ export class HapGenericAccessory {
         "alarm_control_panel",
         service,
         code ? { code } : undefined,
+        alarmEntityId,
       );
       // Do not alter CurrentState here. Home Assistant is authoritative and
       // its state_changed event confirms disarm/arm completion.
