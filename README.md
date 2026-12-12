@@ -1,6 +1,6 @@
 # Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.17
 
-> **Candidato MAIOC 2.4.17:** Corrección de color Govee/HomeKit, escrituras HS coordinadas y mejoras seleccionadas de Matterbridge 3.11.7 integradas en MAIOC Native Engine. Validación y límites en [la auditoría](auditorias/MAIOC_2.4.17.md).
+> **MAIOC 2.4.17:** Corrección de color Govee/HomeKit, escrituras HS coordinadas y mejoras seleccionadas de Matterbridge 3.11.7 integradas en MAIOC Native Engine. Validación y límites en [la auditoría](auditorias/MAIOC_2.4.17.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />

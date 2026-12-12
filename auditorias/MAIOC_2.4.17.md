@@ -1,6 +1,6 @@
 # Auditoría del candidato MAIOC 2.4.17
 
-Estado: candidato en revisión. La promoción a main y la publicación de v2.4.17/latest requieren aprobación del propietario después de revisar los resultados.
+Estado: promoción autorizada por el propietario después de solicitar que se publique sin esperar a las comprobaciones restantes.
 
 ## Base y fuentes
 
@@ -58,3 +58,14 @@ Entorno fijado: Node 26.14.0 y npm 12.2.3.
 La rama de preparación y el PR en borrador permiten revisar el diff y ejecutar CI. Revisar los trabajos AMD64/ARM64, compilaciones, persistencia y multimedia antes de solicitar promoción.
 
 Tras aprobación explícita del propietario, actualizar main al commit auditado y crear el tag v2.4.17 sobre ese mismo commit. El workflow existente valida las imágenes, publica 2.4.17, promueve el digest verificado a latest y crea la release con docs/RELEASE_NOTES_2.4.17.md. Los resultados fallidos o pendientes mantienen bloqueada la promoción.
+
+## Resultado de CI y autorización de promoción
+
+Código validado en CI: `74062bc704e6a0ca02880814bde855d7350c526d`. El cierre de documentación posterior conserva ese mismo código de ejecución.
+
+- Build and Test, compilación e imagen ARM64, regresiones del motor nativo, compatibilidad de endpoints, compilación/Docker comparable y factibilidad aislada aprobaron en GitHub.
+- El escenario `live-controller-migration (ubuntu-24.04-arm, case-25s)` falló al restaurar una suscripción durante el rollback a la versión anterior. La fase nativa completó correctamente. El log informa `Active subscription rollback 0 timed out`; no se presenta como aprobado ni se afirma una causa definitiva.
+- La prueba ampliada de migración y fallos transaccionales ARM64 seguía ejecutándose cuando el propietario pidió publicar sin esperar.
+- El propietario autorizó expresamente enviar la versión y verificar después. El workflow de publicación conserva su validación propia de imágenes antes de promover latest.
+- PR de preparación y resultados: https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/pull/48
+- Ejecución con el timeout: https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/actions/runs/48929136042
