@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.22
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.23
 
-> **MAIOC 2.4.22** completa la migración de `p.previous.endpointId` en `platform-runtime.mjs` para evitar `Stored identity mismatch; no start` en nodos independientes (`vacuum.sala_tv_robotina`).
+> **MAIOC 2.4.23** actualiza Matter.js, Node.js, WebRTC y HAP vendorizado basado en HomeKit 4K v0.8.4-beta.6. El prebúfer de cámaras conserva los fragmentos según su duración configurada.
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -24,6 +24,13 @@
 </div>
 
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
+
+## [2.4.23] — Dependencias, HAP de HomeKit 4K y HKSV
+
+- Node.js 26.15.0, Matter.js 0.18.2, Werift 0.29.4, ws 8.23.2, Undici 8.14.1 y MCP 2.5.0.
+- HAP 2.3.1-homekit4k.1 basado en HomeKit 4K v0.8.4-beta.6, conservando la protección MIAO del ACK final de grabación.
+- Ajuste del límite de prebúfer HKSV según la duración real de los fragmentos. La suite pasó 690/690 pruebas en ARM64 y AMD64.
+- CI construyó imágenes locales Linux ARM64 y AMD64. La presentación y grabación en Apple Casa/iCloud todavía requiere verificación física.
 
 ## [2.4.22] — Sincronización de `previous.endpointId` al migrar planes Matter
 
@@ -122,10 +129,11 @@ Ingress 8283; API interna 8285; MCP local `127.0.0.1:8290/mcp` y stdio. No publi
 
 ## Base técnica
 
-Matter.js 0.18.1 · Node.js 26.14.0 · HAP-NodeJS 2.3.0-homekit4k.2 · Werift 0.29.3 · WebSocket 8.23.1 · MCP SDK 2.4.0 · TypeScript 7.1.1 RC (compilación). MAIOC utiliza bibliotecas de código abierto con sus licencias y atribuciones correspondientes.
+Matter.js 0.18.2 · Node.js 26.15.0 · HAP-NodeJS 2.3.1-homekit4k.1 (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift 0.29.4 · WebSocket 8.23.2 · Undici 8.14.1 · MCP SDK 2.5.0 · TypeScript 7.1.1 RC (compilación). MAIOC utiliza bibliotecas de código abierto con sus licencias y atribuciones correspondientes.
 
 ## Documentación
 
+- [Notas v2.4.23](docs/RELEASE_NOTES_2.4.23.md)
 - [Notas v2.4.8](docs/RELEASE_NOTES_2.4.8.md)
 - [Historial de cambios](CHANGELOG.md)
 - [Manual del add-on](matter-all-in-one-addon/README.md)
