@@ -4,12 +4,12 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=26.14.0 <27"
+    "node": ">=26.15.0 <27"
   },
   "dependencies": {
-    "@matter/main": "0.18.1",
-    "@matter/general": "0.18.1",
-    "@matter/nodejs": "0.18.1"
+    "@matter/main": "0.18.2",
+    "@matter/general": "0.18.2",
+    "@matter/nodejs": "0.18.2"
   },
   "scripts": {
     "test": "node --test *.test.mjs"

@@ -691,10 +691,12 @@ export class HomeKitCameraRecordingDelegate
       // Enforce ring buffer limits (duration and memory)
       const targetDurationMs =
         this.selectedConfiguration?.prebufferLength || 4000;
-      const approxDurationMs = this.prebuffer.length * 4000;
+      const fragmentMs =
+        this.selectedConfiguration?.mediaContainerConfiguration
+          ?.fragmentLength || 4000;
 
       while (
-        (approxDurationMs > targetDurationMs + 4000 ||
+        (this.prebuffer.length * fragmentMs > targetDurationMs + fragmentMs ||
           this.currentPrebufferBytes > this.maxPrebufferBytes) &&
         this.prebuffer.length > 1
       ) {

@@ -4,8 +4,8 @@
 
 Matter All-in-One es la autoridad de versiones de sus dependencias directas compartidas con Matterbridge. Las actualizaciones de Matterbridge deben conservar las versiones aprobadas por el addon, no degradarlas ni importar una segunda copia cuando sea compatible compartirlas.
 
-- Werift: versión directa aprobada 0.29.3.
-- ws: versión directa aprobada 8.23.1.
+- Werift: versión directa aprobada 0.29.4.
+- ws: versión directa aprobada 8.23.2.
 - HAP: conservar el paquete vendorizado y su contrato de cámara/HKSV.
 - Usar overrides que referencien las dependencias directas ($werift y $ws), no editar node_modules ni falsear integridades.
 - Conservar Matterbridge y sus paquetes exclusivos, Matter.js y dependencias transitivas que exijan APIs incompatibles. No aplicar deduplicación a ciegas.

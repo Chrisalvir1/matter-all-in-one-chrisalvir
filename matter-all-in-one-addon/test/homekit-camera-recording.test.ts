@@ -167,6 +167,46 @@ describe("HomeKitCameraRecordingDelegate", () => {
     delegate.destroy();
   });
 
+  it.each([
+    [4000, 2],
+    [8000, 3],
+  ])(
+    "retains the newest fragments for %i ms plus one boundary fragment",
+    (prebufferLength, count) => {
+      const delegate = new HomeKitCameraRecordingDelegate(
+        mockPlatform,
+        "camera.driveway",
+        createMockRecord(),
+        createMockCapabilities(),
+        {
+          sourceType: "rtsp",
+          url: "rtsp://camera.local/stream",
+          supportsPassthrough: true,
+          requiresBridge: false,
+        },
+      );
+      try {
+        delegate.updateRecordingConfiguration({
+          ...createMockConfiguration(),
+          prebufferLength,
+        });
+        const state = delegate as any;
+        state.segmenter.emit("initialization", Buffer.from("ftyp-moov"));
+        for (let i = 0; i < 9; i++)
+          state.segmenter.emit("fragment", {
+            data: Buffer.from([i]),
+            isKeyframe: true,
+          });
+        expect(state.prebuffer.map((f: { data: Buffer }) => f.data[0])).toEqual(
+          count === 2 ? [7, 8] : [6, 7, 8],
+        );
+        expect(state.currentPrebufferBytes).toBe(count);
+      } finally {
+        delegate.destroy();
+      }
+    },
+  );
+
   it("yields initialization and prebuffer fragments during handleRecordingStreamRequest", async () => {
     const record = createMockRecord();
     const capabilities = createMockCapabilities();

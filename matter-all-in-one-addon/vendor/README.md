@@ -1,20 +1,13 @@
-# HAP-NodeJS para HomeKit Secure Video
+# HomeKit 4K y HAP de MIAO
 
-El paquete de esta carpeta se generó con `npm pack --ignore-scripts` a partir
-de `vendor/hap-nodejs` en [Camera.UI HomeKit 4K
-v0.6.64-beta.3](https://github.com/Chrisalvir1/homekit-4k/tree/v0.6.64-beta.3/vendor/hap-nodejs)
-(commit `645ca6a5d785d4f18cfc704a2fe5e1a5d21d96c4`). El paquete incluye la
-licencia Apache 2.0 y las notas de la variante. El lockfile aplica la
-verificación de integridad al instalar y el empaquetado npm incluye la
-dependencia instalada.
+Base Apache 2.0 de [v0.8.4-beta.6](https://github.com/Chrisalvir1/homekit-4k/tree/5e3f238831ef94bbbeadf3780a834c1a49d471fe/vendor/hap-nodejs).
+La biblioteca conserva su versión 2.3.1-homekit4k.1. El sufijo -miao del archivo identifica la protección adicional de ACK de 2.4.22.
 
-Esta variante parte del runtime HAP-NodeJS 2.3.0 y añade SecureVideoController.
-Las cámaras H.264 y los accesorios HAP genéricos siguen usando sus
-controladores existentes.
+Para reproducir el paquete en una copia temporal de vendor/hap-nodejs de ese commit, aplicar
+`patch dist/lib/camera/RecordingManagement.js < /ruta/al/vendor/hds.diff` y añadir una línea vacía seguida de la siguiente línea en PATCH.md.
 
-La revisión local `2.3.0-homekit4k.2` conserva esa base e incorpora
-`dist/lib/camera/RecordingManagement.js` de HomeKit 4K v0.7.2
-(commit `a89848e5537a0437613af9a44ae3d16ffbbefa3c`).
-El cambio valida el identificador HDS y exige haber enviado el fin de la
-grabación antes de aceptar su ACK. La integridad de esta revisión se fija
-en el lockfile.
+    MIAO retains the historical HDS final-packet and non-negative ACK guard in dist/lib/camera/RecordingManagement.js.
+
+Usar npm 12.2.3 con `npm pack --ignore-scripts` y renombrar el archivo con el sufijo -miao. Los lockfiles fijan la integridad. La prueba scripts/verify-hds-ack.mjs comprueba el método instalado. Un ACK de transporte no demuestra persistencia del clip en iCloud.
+
+Se conserva /data/hap-persist y el límite de dos sesiones de MIAO. No importar datos ni configuración privada de otra instalación.

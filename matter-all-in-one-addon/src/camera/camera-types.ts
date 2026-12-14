@@ -130,6 +130,8 @@ export interface HomeKitCameraStorageRecord {
   /** Export mode selected for Apple Home / HAP */
   exportMode?: "auto" | "passthrough_h264" | "passthrough_hevc" | "disabled";
   /** Currently active HAP controller type */
+  /** Absent on historical H.264 accessories. Keep their advertised recording configuration. */
+  recordingProfile?: "homekit4k-084b6";
   activeController?: "CameraController" | "SecureVideoController" | "none";
   /** Codec negotiated in last active streaming/recording session */
   lastNegotiatedCodec?: "h264" | "hevc" | "none";

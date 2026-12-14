@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {Endpoint} from '@matter/node';
 import {NativeEndpoint} from '@miao/native-endpoints';
 const require=createRequire(import.meta.url);
-assert.equal(process.versions.node,'26.14.0');
+assert.equal(process.versions.node,'26.15.0');
 if(process.env.MIAO_MINIMAL_RUNTIME==='1'||!existsSync('/usr/local/bin/npm')){
   assert.ok(!existsSync('/usr/local/bin/npm'),'Minimal runtime must not ship npm');
   assert.ok(!existsSync('/usr/local/include/node'),'Minimal runtime must not ship node C++ headers');
@@ -16,9 +16,9 @@ if(process.env.MIAO_MINIMAL_RUNTIME==='1'||!existsSync('/usr/local/bin/npm')){
 assert.equal(Object.getPrototypeOf(NativeEndpoint),Endpoint,'Duplicate Matter.js class identity');
 assert.ok(!existsSync('node_modules/matterbridge'));
 assert.ok(!existsSync('node_modules/@matterbridge'));
-for(const name of ['@matter/main','@matter/node','@matter/general','@matter/protocol','@matter/types','@matter/model'])assert.equal(JSON.parse(readFileSync('node_modules/'+name+'/package.json')).version,'0.18.1');
-assert.equal(JSON.parse(readFileSync('node_modules/werift/package.json')).version,'0.29.3');
-assert.equal(JSON.parse(readFileSync('node_modules/ws/package.json')).version,'8.23.1');
+for(const name of ['@matter/main','@matter/node','@matter/general','@matter/protocol','@matter/types','@matter/model'])assert.equal(JSON.parse(readFileSync('node_modules/'+name+'/package.json')).version,'0.18.2');
+assert.equal(JSON.parse(readFileSync('node_modules/werift/package.json')).version,'0.29.4');
+assert.equal(JSON.parse(readFileSync('node_modules/ws/package.json')).version,'8.23.2');
 // Verify modules needed on the real launcher path, not only the compiled add-on.
 assert.equal(typeof (await import('./storage-migration-preflight.mjs')).prepareStorageMigrationPreflight,'function');
 assert.equal(typeof (await import('./firmware-metadata.mjs')).getMaiocVersion,'function');

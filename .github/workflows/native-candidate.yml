@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '26.14.0'
+          node-version: '26.15.0'
       - name: Build comparable legacy image on same machine and base
         working-directory: matter-all-in-one-addon
         run: |
@@ -64,7 +64,7 @@ jobs:
           for(const n of ['werift','ws']){
             const key='node_modules/'+n;
             assert.deepEqual(Object.keys(lock).filter(k=>k===key||k.endsWith('/'+key)),[key]);
-            assert.equal(lock[key].version,n==='werift'?'0.29.3':'8.23.1');
+            assert.equal(lock[key].version,n==='werift'?'0.29.4':'8.23.2');
           }
           for(const [k,v] of Object.entries(lock)) if(/node_modules\/(matterbridge|@matterbridge\/)/.test(k))assert.equal(v.dev,true,k+' must remain dev-only');
           JS

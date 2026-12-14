@@ -1,0 +1,19 @@
+@@ -675,6 +675,7 @@
+                     };
+                     debug('[HDS %s] Sending DATA_SEND DATA for stream %d with metadata: %o and length %d; EoS: %s', this.connection.remoteAddress, this.streamId, event.packets[0].metadata, data.length, event.endOfStream);
+                     this.connection.sendEvent(Protocols.DATA_SEND, Topics.DATA, event);
++                    if (event.endOfStream === true) this.endOfStreamSent = true;
+                     dataChunkSequenceNumber++;
+                     initialization = false;
+                 } while (offset < fragment.length);
+@@ -731,8 +732,8 @@
+     handleDataSendAck(message) {
+         const streamId = message.streamId;
+         const endOfStream = message.endOfStream;
+-        if (streamId !== this.streamId) {
+-            return; // an acknowledgment for another stream, like handleDataSendClose checks
++        if (streamId !== this.streamId || endOfStream === false || !this.endOfStreamSent) {
++            return;
+         }
+         // The HomeKit Controller will send a DATA_SEND ACK if we set the `endOfStream` flag in the last packet
+         // of our DATA_SEND DATA packet.
