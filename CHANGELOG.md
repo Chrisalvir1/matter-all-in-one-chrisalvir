@@ -1,3 +1,11 @@
+## [2.4.19] — HomeKit, control de luces e inventario
+
+- Michi conserva la capacidad de audio bidireccional al renovar la fuente Omni. El sensor de movimiento se publica desde el inicio para activar grabaciones.
+- Govee conserva el tono cuando Casa envía la saturación por separado.
+- HAP y Matter priorizan la interfaz LAN y respetan la selección manual.
+- El inventario actualiza altas, bajas y direcciones IP desde Home Assistant.
+- Las luces, interruptores y ventiladores vuelven a reflejar el estado comunicado por HA si contradice la orden tras 4,5 segundos. El registro marca la orden como `unconfirmed` sin repetirla.
+
 ## [2.4.18] — Alarma Argus HAP y resolución automática de entidad hermana
 
 - **Panel de alarma HAP (`src/hap/hap-generic-accessory.ts`):** `HapGenericAccessory` ahora resuelve automáticamente la entidad hermana `alarm_control_panel.*` que comparte `device_id` cuando el accesorio HAP (`security_system`) fue exportado desde un `binary_sensor.*` (como `binary_sensor.argus_alarm_card_esperando_...` en Argus Alarm), sin necesidad de volver a emparejar en Apple Casa.

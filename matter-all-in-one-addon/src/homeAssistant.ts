@@ -1267,6 +1267,11 @@ export class HomeAssistant extends EventEmitter {
   /** Large HA installations can take longer than the realtime command timeout to build a snapshot. */
   private readonly snapshotTimeout = 60000;
   private _serviceTimeout: number = 25000; // Dedicated timeout for call_service to accommodate BLE and slow integrations
+  private readonly powerCommands = new Map<string, symbol>();
+  private readonly powerChecks = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
   private readonly pendingContinuous = new Map<
     string,
     {
@@ -2126,6 +2131,9 @@ export class HomeAssistant extends EventEmitter {
     isPermanent: boolean = true,
   ): Promise<void> {
     return new Promise((resolve, reject) => {
+      for (const timer of this.powerChecks.values()) clearTimeout(timer);
+      this.powerChecks.clear();
+      this.powerCommands.clear();
       this.log.info("Closing Home Assistant connection...");
       if (isPermanent) {
         this.closing = true;
@@ -2500,6 +2508,41 @@ export class HomeAssistant extends EventEmitter {
 
     const nextPromise = prevQueue.catch(() => {}).then(executeCall);
     this.deviceCommandQueues.set(queueKey, nextPromise);
+    // After the Matter echo guard (4s), replay HA feedback even when
+    // the integration accepted a service without sending a state change.
+    if (
+      ["light", "switch", "fan", "input_boolean"].includes(domain) &&
+      ["turn_on", "turn_off", "toggle"].includes(service)
+    ) {
+      const old = this.powerChecks.get(entityId);
+      if (old) clearTimeout(old);
+      this.powerChecks.delete(entityId);
+      const generation = this.connectionGeneration;
+      const token = Symbol();
+      this.powerCommands.set(entityId, token);
+      const reconcile = () => {
+        if (this.powerCommands.get(entityId) !== token) return;
+        this.powerCommands.delete(entityId);
+        if (service === "toggle" || generation !== this.connectionGeneration)
+          return;
+        const timer = setTimeout(() => {
+          this.powerChecks.delete(entityId);
+          if (!this.connected || generation !== this.connectionGeneration)
+            return;
+          const current = this.hassStates.get(entityId);
+          if (!current || !["on", "off"].includes(current.state)) return;
+          if (current.state !== (service === "turn_on" ? "on" : "off")) {
+            this.log.warn(
+              `[HACommandTrace][${entityId}] unconfirmed service=${domain}.${service} HA=${current.state}`,
+            );
+            this.emit("event", deviceId ?? null, entityId, null, current);
+          }
+        }, 4500);
+        timer.unref?.();
+        this.powerChecks.set(entityId, timer);
+      };
+      void nextPromise.then(reconcile, reconcile);
+    }
     slot.promise = nextPromise;
     if (continuous) this.pendingContinuous.set(mergeKey, slot);
 

@@ -242,3 +242,28 @@ describe("HomeAssistant connection recovery", () => {
     });
   });
 });
+
+it("restores contradictory HA power after the echo guard and cancels superseded checks", async () => {
+  vi.useFakeTimers();
+  try {
+    const ha = new HomeAssistant("ws://127.0.0.1:8123", "test-token", 0, 0);
+    ha.connected = true;
+    const request = vi.fn().mockResolvedValue({ success: true, result: {} });
+    (ha as any).request = request;
+    const event = vi.fn();
+    ha.on("event", event);
+    const id = "switch.spot";
+    const state = { entity_id: id, state: "on", attributes: {} };
+    ha.hassStates.set(id, state as any);
+    await ha.callService("switch", "turn_off", id);
+    await vi.advanceTimersByTimeAsync(4500);
+    expect(event).toHaveBeenCalledWith(null, id, null, state);
+    await ha.callService("switch", "turn_off", id);
+    await ha.callService("switch", "turn_on", id);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(event).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});

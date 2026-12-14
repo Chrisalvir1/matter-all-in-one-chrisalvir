@@ -24,3 +24,7 @@ La cola podía perder eventos recibidos durante una consulta y el navegador cone
 - Partir de blanco en Spot 1, elegir azul y verde y comparar con el color comunicado por HA.
 - Cronometrar un alta nueva de cada protocolo y verificar que los accesorios existentes permanecen accesibles.
 - Con la lista abierta, agregar y quitar una entidad de prueba y renovar una IP visible en HA.
+
+## Seguimiento de encendido y apagado para 2.4.19
+
+Matter podía descartar durante cuatro segundos la única respuesta contraria a una orden. Tras 4,5 segundos se vuelve a entregar a los consumidores el último estado de HA si contradice la orden. Una nueva orden de la misma entidad cancela la comprobación anterior. No se repiten órdenes físicas. Si HA también informa un valor incorrecto, hace falta contrastar la telemetría de la integración con el dispositivo.

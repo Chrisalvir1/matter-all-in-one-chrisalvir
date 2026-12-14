@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.18
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.19
 
-> **MAIOC 2.4.18:** Resolución automática de `alarm_control_panel.*` en paneles de alarma HAP (Argus Alarm), sincronización de transición de armado (`arming` / `argus_arming_transition`) y control sin necesidad de volver a emparejar en Apple Casa.
+> **MAIOC 2.4.19** mejora Michi, Govee, la selección de red y la sincronización con Home Assistant.
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -25,7 +25,15 @@
 
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
 
-## Qué cambia en MAIOC 2.4.18
+## [2.4.19] — HomeKit, control de luces e inventario
+
+- Michi conserva la capacidad de audio bidireccional al renovar la fuente Omni. El sensor de movimiento se publica desde el inicio para activar grabaciones.
+- Govee conserva el tono cuando Casa envía la saturación por separado.
+- HAP y Matter priorizan la interfaz LAN y respetan la selección manual.
+- El inventario actualiza altas, bajas y direcciones IP desde Home Assistant.
+- Las luces, interruptores y ventiladores vuelven a reflejar el estado comunicado por HA si contradice la orden tras 4,5 segundos. El registro marca la orden como `unconfirmed` sin repetirla.
+
+## Cambios anteriores en MAIOC 2.4.18
 
 - **Alarma Argus en HomeKit HAP:** `HapGenericAccessory` resuelve automáticamente la entidad hermana `alarm_control_panel.*` por `device_id` cuando el panel (`security_system`) fue exportado desde un `binary_sensor.*`, sin re-emparejar el accesorio.
 - **Modos y armado en espera:** los comandos Casa, Fuera, Noche y Desarmado apuntan a `alarm_control_panel.*` y reflejan en vivo `arming` (`argus_arming_transition`), `armed_*`, `disarmed` y `triggered`.
@@ -49,7 +57,7 @@
 - **Multimedia:** H.264/HEVC passthrough donde corresponda, HAP/HKSV3, prebuffer, fMP4, Live View, snapshots, SRTP/RTCP, WebRTC y Talk; gestión y cierre de sesiones multimedia mejorados.
 - **API v1 y MCP integrado:** nueve herramientas de diagnóstico y recuperación autorizada, consola de administración, permisos por herramienta, credenciales con hash, caducidad, renovación, revocación persistente, autorizaciones de un solo uso y auditoría. MCP es opcional y no debe interrumpir las funciones domóticas esenciales.
 - **Identidades y actualización:** preflight de almacenamiento bajo bloqueo exclusivo, recuperación del número histórico de endpoint, fabrics y metadatos. Migración y rollback con la versión auténtica v2.3.35 comprobados en laboratorio.
-- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.4.18`, con versión dinámica según el paquete instalado; HAP anuncia FirmwareRevision 2.4.18.
+- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.4.19`, con versión dinámica según el paquete instalado; HAP anuncia FirmwareRevision 2.4.19.
 - **Gratuito y de código abierto:** licencia Apache-2.0 y donaciones voluntarias, sin funciones premium.
 
 ## Rendimiento y eficiencia
