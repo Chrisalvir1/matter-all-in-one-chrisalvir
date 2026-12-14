@@ -28,3 +28,7 @@ assert.ok(typeof (await import('./dist/index.js')).default==='function');
 assert.ok(typeof (await import('./dist/camera/homekit/homekit-camera-stream.delegate.js')).HomeKitCameraStreamingDelegate==='function');
 for(const bin of ['/usr/local/bin/ffmpeg','ffprobe'])assert.equal(spawnSync(bin,['-version']).status,0);
 console.log('NATIVE_APPLICATION_IMPORTS_AND_MEDIA_OK; NO_RUNTIME_OR_PAIRING_CLAIM');
+const { getCryptoProviderName } = await import('@homebridge/hap-nodejs/dist/lib/util/hapCrypto.js');
+assert.notEqual(getCryptoProviderName(), 'UNAVAILABLE', 'HAP requires a ChaCha20-Poly1305 provider');
+assert.equal(hap.HAPLibraryVersion(), '2.3.1-homekit4k.1');
+console.log('HAP_BETA6_CRYPTO_OK', getCryptoProviderName());
