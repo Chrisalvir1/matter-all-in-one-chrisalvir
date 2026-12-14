@@ -1,3 +1,10 @@
+## [2.4.20] — Comedero Michi HKSV/Talkback, Difusores HAP y Reachability Matter
+
+- **Detección de movimiento y grabación HKSV en Comedero Michi (`src/camera/homekit/homekit-camera-recording.delegate.ts`, `homekit-camera.accessory.ts`):** corrige el filtro FFmpeg `blackframe` a `amount=0` (y `reportAllFrameChanges: true`) para no descartar los frames con movimiento real (`pblack <= 94`).
+- **Talkback Tuya (`src/camera/homekit/tuya-hap-talkback.ts`):** reduce el búfer RTP (`MAX_QUEUED_RTP_PACKETS=60`, `MAX_QUEUED_RTP_AGE_MS=1200`) para eliminar el retraso de 6 segundos y permite recuperar automáticamente el canal bidireccional tras un cierre/fallo del peer o decodificador dentro de la misma sesión de Live View.
+- **Difusores HAP (`src/hap/hap-generic-accessory.ts`):** expone `Characteristic.StatusFault` y `Characteristic.WaterLevel` en `HumidifierDehumidifier` leyendo atributos de falta de agua y sensores hermanos por `device_id`, mostrando el triángulo de alerta en Apple Casa cuando falta agua.
+- **Disponibilidad Matter (`src/entities/base.entity.ts`):** evita que `setReachability()` en endpoints puenteados sobrescriba `BasicInformationServer` del nodo raíz del bridge, manteniendo la disponibilidad por endpoint en `BridgedDeviceBasicInformationServer`.
+
 ## [2.4.19] — HomeKit, control de luces e inventario
 
 - Michi conserva la capacidad de audio bidireccional al renovar la fuente Omni. El sensor de movimiento se publica desde el inicio para activar grabaciones.

@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.19
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.20
 
-> **MAIOC 2.4.19** mejora Michi, Govee, la selección de red y la sincronización con Home Assistant.
+> **MAIOC 2.4.20** corrige la detección de movimiento/grabación HKSV y Talkback de Comedero Michi, añade alerta de falta de agua en difusores HAP y corrige `setReachability` en endpoints Matter puenteados.
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -24,6 +24,12 @@
 </div>
 
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
+
+## [2.4.20] — Comedero Michi HKSV/Talkback, Difusores HAP y Reachability Matter
+
+- **Comedero Michi:** `blackframe=amount=0` para disparo real de movimiento/HKSV y recuperación automática de Talkback con menor latencia.
+- **Difusores HAP:** `StatusFault` y `WaterLevel` para mostrar alerta de falta de agua en Apple Casa.
+- **Matter puenteado:** `setReachability()` ya no pisa el nodo raíz del bridge.
 
 ## [2.4.19] — HomeKit, control de luces e inventario
 

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
+import { AudioStreamingCodecType } from "@homebridge/hap-nodejs";
 import {
   TuyaHapTalkback,
   createTalkbackSession,
@@ -208,4 +209,54 @@ it("generates exact 20ms 160-sample PCMU RTP tone packets and streams to a Talkb
   expect(result.mode).toBe("tone");
   expect(result.packetsSent).toBe(10);
   expect(peer.sendAudioRtp).toHaveBeenCalledTimes(10);
+});
+
+it("recovers talkback after a mid-stream failure or peer close when new RTP arrives", async () => {
+  const { TuyaHapTalkback } =
+    await import("../src/camera/homekit/tuya-hap-talkback.js");
+  const notices: string[] = [];
+  const peers: TalkbackPeer[] = [];
+  const allocate = vi.fn(async () => {
+    const peer = new EventEmitter() as TalkbackPeer;
+    peer.start = vi.fn().mockResolvedValue(undefined);
+    peer.sendAudioRtp = vi.fn().mockReturnValue(true);
+    peer.close = vi.fn().mockResolvedValue(undefined);
+    peers.push(peer);
+    return peer;
+  });
+  const talkback = new TuyaHapTalkback(
+    "127.0.0.1",
+    Buffer.alloc(0),
+    allocate,
+    (msg) => notices.push(msg),
+  );
+  await talkback.prepare();
+  talkback.configure(
+    {
+      codec: AudioStreamingCodecType.OPUS,
+      channel: 1,
+      bitrate: 24,
+      sample_rate: 16 as any,
+      pt: 110,
+    } as any,
+    true,
+  );
+  await vi.waitFor(() => expect(allocate).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() =>
+    expect(
+      notices.length > 0 || (peers[0]?.start as any)?.mock.calls.length > 0,
+    ).toBe(true),
+  );
+
+  if ((peers[0]?.start as any)?.mock.calls.length > 0) {
+    peers[0].emit("closed");
+  }
+  (talkback as any).retryAfter = 0;
+
+  const rtp = Buffer.alloc(20);
+  rtp[0] = 0x80;
+  rtp[1] = 110;
+  talkback.pushRtp(rtp);
+  await vi.waitFor(() => expect(allocate).toHaveBeenCalledTimes(2));
+  talkback.close();
 });

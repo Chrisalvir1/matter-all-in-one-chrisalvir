@@ -29,8 +29,8 @@ export function hasTwoWayAudio(streamSource?: ResolvedStreamSource): boolean {
 
 /** SRTP from Casa -> in-memory SDP/FFmpeg -> PCMU RTP -> WebRTC (Tuya or go2rtc). */
 export class TuyaHapTalkback {
-  private static readonly MAX_QUEUED_RTP_PACKETS = 300;
-  private static readonly MAX_QUEUED_RTP_AGE_MS = 6000;
+  private static readonly MAX_QUEUED_RTP_PACKETS = 60;
+  private static readonly MAX_QUEUED_RTP_AGE_MS = 1200;
   private input?: Socket;
   private output?: Socket;
   private loopbackSender = createSocket("udp4");
@@ -126,13 +126,7 @@ export class TuyaHapTalkback {
           ? "Talk startup failed: local-media"
           : "Talk startup failed: allocation",
       );
-      if (this.peer) {
-        this.close();
-      } else {
-        this.starting = false;
-        this.retryAfter = Date.now() + 2000;
-        this.inboundQueue = [];
-      }
+      this.resetSession(2000);
     });
   }
 
@@ -145,16 +139,18 @@ export class TuyaHapTalkback {
         ? (allocated as TalkbackPeer)
         : new TuyaWebRtcSession(allocated as TuyaWebRtcBundle);
     this.peer = peer;
-    peer.on("closed", () => this.close());
+    peer.on("closed", () => {
+      if (this.peer === peer && !this.stopped) this.resetSession(1000);
+    });
     peer.on("failure", (stage) => {
-      if (this.stopped) return;
+      if (this.stopped || this.peer !== peer) return;
       const backend = peer instanceof TuyaWebRtcSession ? "Tuya" : "go2rtc";
       this.notice(
         peer instanceof TuyaWebRtcSession
           ? `Talk ${backend} failed at ${stage}`
           : `Talk ${backend} connection failed`,
       );
-      this.close();
+      this.resetSession(1500);
     });
     peer.on("state", (state) => {
       if (!this.stopped && state === "connected") {
@@ -184,7 +180,9 @@ export class TuyaHapTalkback {
     });
     const output = createSocket("udp4");
     this.output = output;
-    output.on("error", () => this.close());
+    output.on("error", () => {
+      if (this.output === output && !this.stopped) this.resetSession(1000);
+    });
     await new Promise<void>((resolve) => output.bind(0, "127.0.0.1", resolve));
     if (this.stopped) return;
     output.on("message", (bytes) => {
@@ -249,7 +247,7 @@ export class TuyaHapTalkback {
     ];
     const ffmpeg = resolveFfmpegPath();
     if (!ffmpeg) throw new Error("No audio decoder");
-    this.decoder = spawn(
+    const decoder = spawn(
       ffmpeg,
       [
         "-hide_banner",
@@ -283,16 +281,19 @@ export class TuyaHapTalkback {
       ],
       { stdio: ["pipe", "ignore", "pipe"] },
     );
+    this.decoder = decoder;
     let decoderError = "";
-    this.decoder.stderr?.on("data", (chunk: Buffer) => {
+    decoder.stderr?.on("data", (chunk: Buffer) => {
       // Keep diagnostics useful without ever exposing an SDP key or a source URL.
       decoderError = `${decoderError}${chunk.toString()}`.slice(-512);
     });
-    this.decoder.on("error", (error) => {
+    decoder.on("error", (error) => {
+      if (this.decoder !== decoder) return;
       this.notice(`Return audio decoder failed (${error.name})`);
-      this.close();
+      this.resetSession(1000);
     });
-    this.decoder.on("close", (code) => {
+    decoder.on("close", (code) => {
+      if (this.decoder !== decoder) return;
       this.decoderExitCode = code;
       if (!this.stopped && code !== 0) {
         const reason = /decoder|codec|invalid|error/i.test(decoderError)
@@ -300,10 +301,12 @@ export class TuyaHapTalkback {
           : "process-exit";
         this.notice(`Return audio decoder stopped (${reason}, exit=${code})`);
       }
-      this.close();
+      if (!this.stopped) this.resetSession(1000);
     });
-    this.decoder.stdin?.on("error", () => this.close());
-    this.decoder.stdin?.end(lines.join("\r\n") + "\r\n");
+    decoder.stdin?.on("error", () => {
+      if (this.decoder === decoder && !this.stopped) this.resetSession(1000);
+    });
+    decoder.stdin?.end(lines.join("\r\n") + "\r\n");
     this.decoderPort = local.port;
     this.flushInboundQueue();
     await peer.start();
@@ -375,28 +378,45 @@ export class TuyaHapTalkback {
     }
   }
 
+  private teardownMedia(): void {
+    this.inboundQueue = [];
+    this.outboundQueue = [];
+    if (this.outboundFlushTimer) clearTimeout(this.outboundFlushTimer);
+    this.outboundFlushTimer = undefined;
+    this.decoderPort = undefined;
+    const decoder = this.decoder;
+    this.decoder = undefined;
+    decoder?.kill("SIGKILL");
+    const output = this.output;
+    this.output = undefined;
+    try {
+      output?.close();
+    } catch {}
+    const peer = this.peer;
+    this.peer = undefined;
+    void peer?.close();
+  }
+
+  private resetSession(retryDelayMs = 1000): void {
+    if (this.stopped) return;
+    this.teardownMedia();
+    this.starting = false;
+    this.retryAfter = Date.now() + retryDelayMs;
+  }
+
   close(): void {
     if (this.stopped) return;
     this.stopped = true;
     this.notice(
       `Tuya return audio summary received=${this.receivedPackets} decoded=${this.decoderOutputPackets} active=${this.activeAudioPackets} forwarded=${this.forwardedPackets} dropped=${this.inboundDropped + this.outboundDropped}${this.decoderExitCode === undefined ? "" : ` decoderExit=${this.decoderExitCode}`}`,
     );
-    this.inboundQueue = [];
-    this.outboundQueue = [];
-    if (this.outboundFlushTimer) clearTimeout(this.outboundFlushTimer);
-    this.outboundFlushTimer = undefined;
-    this.decoderPort = undefined;
-    this.decoder?.kill("SIGKILL");
+    this.teardownMedia();
     try {
       this.input?.close();
     } catch {}
     try {
       this.loopbackSender?.close();
     } catch {}
-    try {
-      this.output?.close();
-    } catch {}
-    void this.peer?.close();
   }
 }
 

@@ -1391,9 +1391,9 @@ export class BaseEntity {
     const ep = this.endpoint as any;
     if (!ep) return;
     try {
-      // 1. Root / ServerNode reachability (Standalone accessory in server mode)
-      const serverNode =
-        ep.serverNode || (this.platform.matterbridge as any)?.serverNode;
+      // 1. Root / ServerNode reachability (Standalone accessory in server mode only;
+      // never overwrite the main bridge's BasicInformationServer for a bridged child).
+      const serverNode = ep.serverNode;
       if (serverNode && typeof serverNode.setStateOf === "function") {
         try {
           await serverNode.setStateOf(BasicInformationServer, { reachable });

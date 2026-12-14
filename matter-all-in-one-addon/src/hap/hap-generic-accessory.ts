@@ -1523,6 +1523,38 @@ export class HapGenericAccessory {
             });
           });
 
+        const initialWaterFault = this.getHumidifierWaterFault(
+          this.getHomeAssistantState(this.entityId),
+        );
+        if (!svc.testCharacteristic(Characteristic.StatusFault)) {
+          svc.addOptionalCharacteristic(Characteristic.StatusFault);
+        }
+        svc
+          .getCharacteristic(Characteristic.StatusFault)
+          .setValue(initialWaterFault.fault)
+          .onGet(
+            () =>
+              this.getHumidifierWaterFault(
+                this.getHomeAssistantState(this.entityId),
+              ).fault,
+          );
+        if (!svc.testCharacteristic(Characteristic.WaterLevel)) {
+          svc.addOptionalCharacteristic(Characteristic.WaterLevel);
+        }
+        svc
+          .getCharacteristic(Characteristic.WaterLevel)
+          .setValue(
+            initialWaterFault.waterLevel ??
+              (initialWaterFault.fault === 1 ? 0 : 100),
+          )
+          .onGet(() => {
+            const info = this.getHumidifierWaterFault(
+              this.getHomeAssistantState(this.entityId),
+            );
+            if (info.waterLevel !== undefined) return info.waterLevel;
+            return info.fault === 1 ? 0 : 100;
+          });
+
         break;
       }
 
@@ -2385,6 +2417,11 @@ export class HapGenericAccessory {
       entityId === this.entityId ||
       (this.record.hapProfile === "security_system" &&
         entityId === this.getAlarmEntityId()) ||
+      ((this.record.hapProfile === "humidifier" ||
+        this.record.hapProfile === "dehumidifier") &&
+        this.getHumidifierWaterFault(
+          this.getHomeAssistantState(this.entityId),
+        ).watchedEntityIds.includes(entityId)) ||
       this.getDeviceMembers().some(
         (member: any) => member.entityId === entityId,
       )
@@ -2420,6 +2457,24 @@ export class HapGenericAccessory {
                 Characteristic.CurrentRelativeHumidity,
                 humidity,
               );
+          }
+        }
+        if (
+          this.record.hapProfile === "humidifier" ||
+          this.record.hapProfile === "dehumidifier"
+        ) {
+          const svc = this.accessory.getService(Service.HumidifierDehumidifier);
+          if (svc) {
+            const info = this.getHumidifierWaterFault(
+              this.getHomeAssistantState(this.entityId),
+            );
+            if (info.watchedEntityIds.includes(sourceEntityId)) {
+              svc.updateCharacteristic(Characteristic.StatusFault, info.fault);
+              svc.updateCharacteristic(
+                Characteristic.WaterLevel,
+                info.waterLevel ?? (info.fault === 1 ? 0 : 100),
+              );
+            }
           }
         }
         if (this.record.hapProfile === "television") {
@@ -2761,6 +2816,15 @@ export class HapGenericAccessory {
               targetHum,
             );
           }
+          const waterFault = this.getHumidifierWaterFault(state);
+          svc.updateCharacteristic(
+            Characteristic.StatusFault,
+            waterFault.fault,
+          );
+          svc.updateCharacteristic(
+            Characteristic.WaterLevel,
+            waterFault.waterLevel ?? (waterFault.fault === 1 ? 0 : 100),
+          );
         }
       }
     } catch {}
@@ -3273,12 +3337,121 @@ export class HapGenericAccessory {
         if (!service.testCharacteristic(Characteristic.StatusFault)) {
           service.addOptionalCharacteristic(Characteristic.StatusFault);
         }
-        service.updateCharacteristic(
-          Characteristic.StatusFault,
-          reachable ? 0 : 1,
-        );
+        let fault = reachable ? 0 : 1;
+        if (
+          reachable &&
+          (this.record.hapProfile === "humidifier" ||
+            this.record.hapProfile === "dehumidifier") &&
+          service.UUID === Service.HumidifierDehumidifier.UUID
+        ) {
+          fault = this.getHumidifierWaterFault(
+            this.getHomeAssistantState(this.entityId),
+          ).fault;
+        }
+        service.updateCharacteristic(Characteristic.StatusFault, fault);
       } catch {}
     }
+  }
+
+  private getHumidifierWaterFault(state: any): {
+    fault: 0 | 1;
+    waterLevel?: number;
+    watchedEntityIds: string[];
+  } {
+    const attrs = state?.attributes ?? {};
+    let fault: 0 | 1 = 0;
+    let waterLevel: number | undefined;
+    const watchedEntityIds: string[] = [];
+
+    const rawWaterLevel = Number(attrs.water_level ?? attrs.waterLevel);
+    if (Number.isFinite(rawWaterLevel)) {
+      waterLevel = Math.max(0, Math.min(100, rawWaterLevel));
+      if (waterLevel <= 0) fault = 1;
+    }
+
+    const isTruthyFault = (val: unknown): boolean => {
+      if (val === true || val === 1) return true;
+      if (typeof val !== "string") return false;
+      const norm = val.trim().toLowerCase();
+      return (
+        norm !== "" &&
+        !["0", "false", "no", "none", "ok", "normal", "off"].includes(norm)
+      );
+    };
+
+    for (const key of [
+      "fault",
+      "water_shortage",
+      "lack_of_water",
+      "tank_empty",
+      "water_empty",
+      "no_water",
+      "error",
+      "empty",
+    ]) {
+      if (isTruthyFault(attrs[key])) {
+        fault = 1;
+      }
+    }
+
+    const stateText = `${state?.state ?? ""} ${attrs.mode ?? ""}`.toLowerCase();
+    if (
+      /(?:lack_of_water|water_shortage|no_water|tank_empty|water_empty|sin_agua|falta_agua)/i.test(
+        stateText,
+      )
+    ) {
+      fault = 1;
+    }
+
+    const deviceId =
+      this.platform.ha?.hassEntities?.get(this.entityId)?.device_id ??
+      (this.platform.entities.get(this.entityId) as any)?.haDeviceInfo?.id;
+    if (deviceId && this.platform.ha?.hassEntities) {
+      for (const reg of this.platform.ha.hassEntities.values()) {
+        if (reg.device_id !== deviceId) continue;
+        const id = String(reg.entity_id ?? "");
+        if (!id.startsWith("binary_sensor.") && !id.startsWith("sensor.")) {
+          continue;
+        }
+        const sibling = this.getHomeAssistantState(id);
+        const label =
+          `${id} ${sibling?.attributes?.friendly_name ?? ""}`.toLowerCase();
+        if (/(?:water_leak|fuga)/i.test(label)) continue;
+        if (
+          !/(?:water|agua|tank|tanque|fault|fallo|empty|vacio|shortage|lack|reservoir)/i.test(
+            label,
+          )
+        ) {
+          continue;
+        }
+        watchedEntityIds.push(id);
+        const raw = String(sibling?.state ?? "")
+          .trim()
+          .toLowerCase();
+        const unit = String(sibling?.attributes?.unit_of_measurement ?? "");
+        if (unit === "%" && Number.isFinite(Number(raw))) {
+          waterLevel = Math.max(0, Math.min(100, Number(raw)));
+          if (waterLevel <= 0) fault = 1;
+        } else if (
+          [
+            "on",
+            "true",
+            "empty",
+            "lack",
+            "shortage",
+            "no_water",
+            "lack_of_water",
+            "fault",
+            "error",
+            "0",
+          ].includes(raw)
+        ) {
+          fault = 1;
+        }
+      }
+    }
+
+    return { fault, waterLevel, watchedEntityIds };
   }
 
   // ──────────────────────────────────────────────

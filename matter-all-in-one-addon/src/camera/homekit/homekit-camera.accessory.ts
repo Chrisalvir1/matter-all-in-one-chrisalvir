@@ -1502,6 +1502,7 @@ export class HomeKitCameraAccessory {
       fps: 2,
       changeThresholdPercent: 6,
       pixelDifferenceThreshold: 18,
+      reportAllFrameChanges: true,
       cooldownMs: 8000,
       resolveRtspUrl: async () =>
         await this.platform.ha.requestOmniTuyaCameraStream(

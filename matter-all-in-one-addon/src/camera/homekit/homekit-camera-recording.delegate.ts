@@ -1041,7 +1041,7 @@ export class HomeKitCameraRecordingDelegate
         "-map",
         "0:v:0",
         "-vf",
-        "fps=2,scale=160:90,format=gray,tblend=all_mode=difference,blackframe=amount=95:thresh=18",
+        "fps=2,scale=160:90,format=gray,tblend=all_mode=difference,blackframe=amount=0:thresh=18",
         "-an",
         "-f",
         "null",
