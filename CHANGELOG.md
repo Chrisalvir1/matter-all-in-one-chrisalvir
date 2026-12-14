@@ -1,3 +1,7 @@
+## [2.4.22] — Sincronización de `previous.endpointId` al migrar planes Matter
+
+- **Reconciliación completa de planes (`experiments/native/platform-runtime.mjs`):** al adoptar un plan inactivo cuya identidad previa usaba un `endpointId` heredado (`device_*`), actualiza también `p.previous.endpointId` al nuevo `ep.id` (`vacuum_sala_tv_robotina`) para evitar `AssertionError [ERR_ASSERTION]: Stored identity mismatch; no start`.
+
 ## [2.4.21] — Reconciliación limpia de identidades Matter en Vacuum/RVC
 
 - **Adopción de identidades huérfanas (`experiments/native/platform-runtime.mjs`):** en modo `home-assistant`, cuando un accesorio independiente (`mode: "server"`, como `vacuum.sala_tv_robotina`) tiene un plan inactivo/huérfano de migración previa con el mismo `uniqueId` o `storeId` bajo otro `endpointId`, el motor lo adopta y re-indexa limpiamente en lugar de abortar con `AssertionError [ERR_ASSERTION]: Reserved identity conflict`.

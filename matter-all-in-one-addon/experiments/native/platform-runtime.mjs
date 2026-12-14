@@ -207,6 +207,9 @@ export class PlatformRuntime {
        if(identity?.uniqueId===ep.uniqueId||other.storeId===expectedStoreId){
          this.#plans.delete(otherId);
          other.endpointId=ep.id;
+         if(other.previous){
+           other.previous={...other.previous,endpointId:ep.id};
+         }
          this.#plans.set(ep.id,other);
          break;
        }
@@ -257,6 +260,9 @@ export class PlatformRuntime {
    }
    plan=p;
    if(this.#mode==="home-assistant"&&p.previous){
+     if(p.previous.endpointId!==ep.id){
+       p.previous={...p.previous,endpointId:ep.id};
+     }
      if(typeof p.name==="string"&&p.name.length>0&&ep.deviceName!==p.name){
        ep.deviceName=p.name;
      }

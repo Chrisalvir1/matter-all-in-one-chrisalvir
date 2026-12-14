@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.21
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.22
 
-> **MAIOC 2.4.21** corrige el conflicto `Reserved identity conflict` en nodos independientes (`vacuum.sala_tv_robotina`) adoptando identidades inactivas de migración sin perder los demás dispositivos emparejados.
+> **MAIOC 2.4.22** completa la migración de `p.previous.endpointId` en `platform-runtime.mjs` para evitar `Stored identity mismatch; no start` en nodos independientes (`vacuum.sala_tv_robotina`).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -24,6 +24,10 @@
 </div>
 
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
+
+## [2.4.22] — Sincronización de `previous.endpointId` al migrar planes Matter
+
+- **Reconciliación completa de planes (`experiments/native/platform-runtime.mjs`):** actualiza `p.previous.endpointId` al adoptar un plan con `endpointId` heredado (`device_*`), eliminando `Stored identity mismatch; no start`.
 
 ## [2.4.21] — Reconciliación limpia de identidades Matter en Vacuum/RVC
 
