@@ -1054,7 +1054,7 @@ export class BaseEntity {
                 this.state.attributes.color_mode,
                 { hs },
               );
-              await sendColor(payload);
+              await sendColor(payload, hs);
             }
           },
         );
@@ -1076,7 +1076,7 @@ export class BaseEntity {
                 this.state.attributes.color_mode,
                 { hs },
               );
-              await sendColor(payload);
+              await sendColor(payload, hs);
             }
           },
         );
@@ -1094,7 +1094,7 @@ export class BaseEntity {
               this.state.attributes.color_mode,
               { hs },
             );
-            await sendColor(payload);
+            await sendColor(payload, hs);
           }
         });
 
@@ -1112,7 +1112,7 @@ export class BaseEntity {
               this.state.attributes.color_mode,
               { hs },
             );
-            await sendColor(payload);
+            await sendColor(payload, hs);
           }
         });
 
@@ -1131,7 +1131,7 @@ export class BaseEntity {
                 this.state.attributes.color_mode,
                 { hs },
               );
-              await sendColor(payload);
+              await sendColor(payload, hs);
             }
           },
         );
@@ -1159,7 +1159,7 @@ export class BaseEntity {
                 this.state.attributes.color_mode,
                 { hs },
               );
-              await sendColor(payload);
+              await sendColor(payload, hs);
             }
           },
         );
@@ -1179,7 +1179,7 @@ export class BaseEntity {
                 this.state.attributes.color_mode,
                 { hs },
               );
-              await sendColor(payload);
+              await sendColor(payload, hs);
             }
           },
         );
@@ -1205,6 +1205,7 @@ export class BaseEntity {
               state.attributes.color_mode,
               { hs },
             ),
+            hs,
           );
         });
 
@@ -1251,7 +1252,7 @@ export class BaseEntity {
               this.state.attributes.color_mode,
               { hs },
             );
-            await sendColor(payload);
+            await sendColor(payload, hs);
           }
         });
 

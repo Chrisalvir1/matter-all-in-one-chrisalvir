@@ -1191,7 +1191,14 @@ export class HomeKitCameraStreamingDelegate
               )
             : undefined;
           if (fallback?.url) {
-            this.streamSource = fallback;
+            this.streamSource = {
+              ...fallback,
+              metadata: {
+                ...fallback.metadata,
+                omniTwoWayAudio:
+                  this.streamSource.metadata?.omniTwoWayAudio === true,
+              },
+            };
             sourceUrl = this.getCleanSourceUrl();
           } else {
             sourceUrl = "";
@@ -1537,7 +1544,14 @@ export class HomeKitCameraStreamingDelegate
               if (this.activeSessions.get(session.sessionId) !== session)
                 return;
               if (fallback.url) {
-                this.streamSource = fallback;
+                this.streamSource = {
+                  ...fallback,
+                  metadata: {
+                    ...fallback.metadata,
+                    omniTwoWayAudio:
+                      this.streamSource.metadata?.omniTwoWayAudio === true,
+                  },
+                };
                 this.platform?.log?.warn?.(
                   `[HomeKitCamera][${this.entityId}] Omni RTSP failed; retrying Live View through Home Assistant's stream.`,
                 );

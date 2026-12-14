@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import dgram from "node:dgram";
 import { networkInterfaces } from "node:os";
 
-const VIRTUAL_IFACE_RE = /^(lo\d*|docker\d*|veth.*|br-.*|virbr.*|tun\d*|tap\d*|wg\d*|tailscale\d*|utun\d*|zt.*|cni\d*|flannel.*)$/i;
+const VIRTUAL_IFACE_RE = /^(lo\d*|docker\d*|hassio|dummy\d*|awdl\d*|llw\d*|veth.*|br-.*|virbr.*|tun\d*|tap\d*|wg\d*|tailscale\d*|utun\d*|zt.*|cni\d*|flannel.*)$/i;
 
 export function isVirtualInterface(name) {
   return VIRTUAL_IFACE_RE.test(String(name || ""));
@@ -11,7 +11,7 @@ export function isVirtualInterface(name) {
 export function selectLanInterface(interfaces = networkInterfaces()) {
   for (const [name, addresses] of Object.entries(interfaces || {})) {
     if (!Array.isArray(addresses) || isVirtualInterface(name)) continue;
-    const hasIpv4 = addresses.some((a) => a.family === "IPv4" && !a.internal);
+    const hasIpv4 = addresses.some((a) => a.family === "IPv4" && !a.internal && !a.address?.startsWith("169.254."));
     if (hasIpv4) return name;
   }
   return undefined;
@@ -80,7 +80,7 @@ export async function resolveBindableNetworkOptions(interfaceName = process.env.
  *   if absent, reports the Matter IPv6 link-local limitation without blocking IPv4 services.
  */
 export function nativeNetworkOptions(interfaceName = process.env.MATTER_AIO_MDNS_IFACE, interfaces = networkInterfaces()) {
-  const resolvedIface = interfaceName || selectLanInterface(interfaces);
+  const resolvedIface = interfaceName && interfaceName !== "auto" ? interfaceName : selectLanInterface(interfaces);
   if (!resolvedIface) {
     return {
       ipv4: true,

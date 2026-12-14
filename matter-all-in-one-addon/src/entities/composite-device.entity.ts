@@ -1974,7 +1974,7 @@ export class CompositeDeviceEntity {
                 state.attributes.color_mode,
                 { hs },
               );
-              await sendColor(payload);
+              await sendColor(payload, hs);
             }
           },
         );
@@ -1997,7 +1997,7 @@ export class CompositeDeviceEntity {
                 state.attributes.color_mode,
                 { hs },
               );
-              await sendColor(payload);
+              await sendColor(payload, hs);
             }
           },
         );
@@ -2016,7 +2016,7 @@ export class CompositeDeviceEntity {
               state.attributes.color_mode,
               { hs },
             );
-            await sendColor(payload);
+            await sendColor(payload, hs);
           }
         });
 
@@ -2035,7 +2035,7 @@ export class CompositeDeviceEntity {
               state.attributes.color_mode,
               { hs },
             );
-            await sendColor(payload);
+            await sendColor(payload, hs);
           }
         });
 
@@ -2053,7 +2053,7 @@ export class CompositeDeviceEntity {
               state.attributes.color_mode,
               { hs },
             );
-            await sendColor(payload);
+            await sendColor(payload, hs);
           }
         });
 
@@ -2072,7 +2072,7 @@ export class CompositeDeviceEntity {
               state.attributes.color_mode,
               { hs },
             );
-            await sendColor(payload);
+            await sendColor(payload, hs);
           }
         });
 
@@ -2090,7 +2090,7 @@ export class CompositeDeviceEntity {
               state.attributes.color_mode,
               { hs },
             );
-            await sendColor(payload);
+            await sendColor(payload, hs);
           }
         });
 
@@ -2115,6 +2115,7 @@ export class CompositeDeviceEntity {
               state.attributes.color_mode,
               { hs },
             ),
+            hs,
           );
         });
 
@@ -2162,7 +2163,7 @@ export class CompositeDeviceEntity {
               state.attributes.color_mode,
               { hs },
             );
-            await sendColor(payload);
+            await sendColor(payload, hs);
           }
         });
 

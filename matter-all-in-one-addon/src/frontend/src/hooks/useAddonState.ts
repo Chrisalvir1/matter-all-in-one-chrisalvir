@@ -153,7 +153,9 @@ export function useAddonState() {
           try {
             const data = JSON.parse(event.data);
             if (data.type === "state_changed" && data.entityId) {
-              const attributes = data.attributes || {};
+              const attributes = data.fullState
+                ? { ip: undefined, ip_address: undefined, ...data.attributes }
+                : data.attributes || {};
               const previousUpdate = pendingStates.get(data.entityId);
               const update = {
                 state: data.state,

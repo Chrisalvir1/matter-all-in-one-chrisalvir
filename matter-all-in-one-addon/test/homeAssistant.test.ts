@@ -195,6 +195,19 @@ describe("HomeAssistant connection recovery", () => {
     ).resolves.toBeNull();
   });
 
+  it("retains registry updates received while a snapshot is in flight", async () => {
+    const ha = new HomeAssistant("ws://homeassistant:8123", "test-token", 0, 0);
+    const client = ha as any;
+    client.fetchQueue.add("config/device_registry/list");
+    client.fetch = async () => {
+      client.fetchQueue.add("config/device_registry/list");
+      return [];
+    };
+    await client.onFetchTimeout();
+    clearTimeout(client.fetchTimeout);
+    expect(client.fetchQueue.has("config/device_registry/list")).toBe(true);
+  });
+
   it("emits incremental HassRegistryDiff on registry_changed", async () => {
     const ha = new HomeAssistant("ws://homeassistant:8123", "test-token", 0, 0);
     ha.hassEntities.set("light.a", {

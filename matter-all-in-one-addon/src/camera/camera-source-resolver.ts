@@ -215,9 +215,12 @@ export class CameraSourceResolver {
     const registryEntry = platform?.ha?.hassEntities?.get?.(entityId);
     const isOmniPlatform =
       entityId.startsWith("camera.") &&
-      (registryEntry?.platform === "omni_tuya_local" ||
+      (["omni_tuya_local", "omni"].includes(registryEntry?.platform) ||
         /\b(comedero|michi|frienhund|acf100)\b/i.test(
-          `${entityId} ${attrs.friendly_name || ""}`,
+          `${entityId} ${attrs.friendly_name || ""} ${registryEntry?.original_name || ""}`.replaceAll(
+            "_",
+            " ",
+          ),
         ));
 
     const configuredRelay = this.resolveConfiguredRelay(entityId, snapshotUrl);
@@ -235,15 +238,21 @@ export class CameraSourceResolver {
       return configuredRelay;
     }
 
+    let omniAudio = false;
     // Omni Tuya streams are signed, short-lived RTSP credentials. Ask Omni
     // for a fresh URL before checking auto-discovered local go2rtc streams so
     // the HAP streaming delegate owns its single-session RTSP URL and renewal.
     if (isOmniPlatform && platform?.ha?.requestOmniTuyaCameraStream) {
       try {
         const [streamUrl, talkback] = await Promise.all([
-          platform.ha.requestOmniTuyaCameraStream(entityId),
-          platform.ha.supportsOmniTuyaCameraTalkback?.(entityId),
+          Promise.resolve()
+            .then(() => platform.ha.requestOmniTuyaCameraStream(entityId))
+            .catch(() => null),
+          Promise.resolve()
+            .then(() => platform.ha.supportsOmniTuyaCameraTalkback?.(entityId))
+            .catch(() => false),
         ]);
+        omniAudio = talkback === true;
         if (
           typeof streamUrl === "string" &&
           (streamUrl.startsWith("rtsp://") || streamUrl.startsWith("rtsps://"))
@@ -438,6 +447,22 @@ export class CameraSourceResolver {
         snapshotUrl,
         supportsPassthrough: true,
         requiresBridge: false,
+      };
+    }
+
+    if (isOmniPlatform && platform?.ha?.requestOmniTuyaCameraStream) {
+      const fallback = await this.resolveOmniTuyaFallback(
+        platform,
+        entityId,
+        state,
+      );
+      return {
+        ...fallback,
+        metadata: {
+          ...fallback.metadata,
+          omniTwoWayAudio: omniAudio,
+          isOmniTuyaDirect: fallback.sourceType === "unknown",
+        },
       };
     }
 

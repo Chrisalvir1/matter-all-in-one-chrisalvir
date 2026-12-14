@@ -1470,6 +1470,16 @@ export class HomeAssistant extends EventEmitter {
             response.event.data.old_state ?? null,
             response.event.data.new_state,
           );
+        } else if (response.event.data.new_state === null) {
+          const id = response.event.data.entity_id;
+          if (this.hassStates.delete(id)) {
+            this.emit("registry_changed", {
+              changedEntityIds: [],
+              removedEntityIds: [id],
+              changedDeviceIds: [],
+              areaOrLabelChanged: false,
+            });
+          }
         }
       } else if (response.event.event_type === "call_service") {
         this.log.debug(
@@ -1480,57 +1490,32 @@ export class HomeAssistant extends EventEmitter {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("get_config");
       } else if (response.event.event_type === "device_registry_updated") {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("config/device_registry/list");
       } else if (response.event.event_type === "entity_registry_updated") {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("config/entity_registry/list");
         this.fetchQueue.add("get_states");
       } else if (response.event.event_type === "area_registry_updated") {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("config/area_registry/list");
       } else if (response.event.event_type === "label_registry_updated") {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("config/label_registry/list");
       } else {
         // istanbul ignore else
@@ -1634,7 +1619,28 @@ export class HomeAssistant extends EventEmitter {
     };
   }
 
+  private fetchingRegistry = false;
+
+  private scheduleRegistryFetch() {
+    if (this.fetchTimeout || this.fetchingRegistry) return;
+    this.fetchTimeout = setTimeout(
+      () => void this.onFetchTimeout(),
+      500,
+    ).unref();
+  }
+
   private async onFetchTimeout() {
+    if (this.fetchingRegistry) return;
+    this.fetchingRegistry = true;
+    try {
+      await this.drainRegistryQueue();
+    } finally {
+      this.fetchingRegistry = false;
+      if (this.fetchQueue.size) this.scheduleRegistryFetch();
+    }
+  }
+
+  private async drainRegistryQueue() {
     this.fetchTimeout = undefined;
     this.log.debug(
       `Fetch timeout reached, processing fetch queue of ${this.fetchQueue.size} fetch id(s)...`,
@@ -1647,13 +1653,14 @@ export class HomeAssistant extends EventEmitter {
       changedDeviceIds: [],
       areaOrLabelChanged: false,
     };
-    for (const fetchId of [...this.fetchQueue]) {
+    const batch = [...this.fetchQueue];
+    this.fetchQueue.clear();
+    for (const fetchId of batch) {
       // entity_registry_updated used to enqueue get_states every time HA sent
       // that event, even when the registry snapshot was identical. Large HA
       // installations then fetched thousands of states repeatedly and caused
       // a full Matter/HAP discovery cycle for no actual registry change.
       if (fetchId === "get_states" && !entityRegistryChanged) {
-        this.fetchQueue.delete(fetchId);
         continue;
       }
       this.log.debug(`Fetching ${CYAN}${fetchId}${db}...`);
@@ -1745,7 +1752,6 @@ export class HomeAssistant extends EventEmitter {
       } catch (error) {
         this.log.error(`Error fetching ${CYAN}${fetchId}${er}: ${error}`);
       }
-      this.fetchQueue.delete(fetchId);
     }
     if (registryChanged) this.emit("registry_changed", diff);
   }

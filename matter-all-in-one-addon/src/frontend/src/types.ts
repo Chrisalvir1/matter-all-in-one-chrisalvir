@@ -13,6 +13,7 @@ export interface EntityRecord {
   domain: string;
   device_id?: string;
   device_name?: string;
+  registryIp?: string;
   area_name?: string;
   area?: string;
   manufacturer?: string;
