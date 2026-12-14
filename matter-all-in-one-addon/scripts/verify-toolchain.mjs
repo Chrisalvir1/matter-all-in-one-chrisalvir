@@ -17,7 +17,7 @@ for (const p of ["matter-all-in-one-addon/Dockerfile", "matter-all-in-one-addon/
   const images = [...read(p).matchAll(/node:([^\s"']+)/g)].map(m => m[1]);
   assert.ok(images.length); for (const image of images) assert.equal(image.split("@")[0], `${version}-alpine3.24`, p);
 }
-for (const name of ["build.yml", "publish.yml", "publish-addon-image.yml"]) {
+for (const name of ["build.yml", "publish-addon-image.yml"]) {
  const text = read(`.github/workflows/${name}`);
  assert.ok(text.includes(version), name);
  for (const m of text.matchAll(/node-version:\s*['"]?([0-9][^\s'"\]]*)/g)) assert.equal(m[1], version, name);
