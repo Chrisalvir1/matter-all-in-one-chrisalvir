@@ -23,9 +23,9 @@ for(const path of ['src','test','scripts','vendor','tsconfig.json','tsconfig.bui
 const pkg=JSON.parse(await readFile(join(addon,'package.json'),'utf8'));
 pkg.name='miao-native-compilation-candidate';pkg.private=true;delete pkg.publishConfig;delete pkg.peerDependencies;delete pkg.devDependencies.matterbridge;delete pkg.scripts.prepublishOnly;
 pkg.dependencies['@miao/native-endpoints']='file:vendor/'+packed;
-for(const name of ['@matter/main','@matter/general','@matter/model','@matter/node','@matter/nodejs','@matter/protocol','@matter/types'])pkg.dependencies[name]='0.18.1';
-pkg.dependencies['node-ansi-logger']='3.3.2';
-pkg.devDependencies['@matterbridge/test-utils']='3.11.6';
+for(const name of ['@matter/main','@matter/general','@matter/model','@matter/node','@matter/nodejs','@matter/protocol','@matter/types'])pkg.dependencies[name]='0.18.2';
+pkg.dependencies['node-ansi-logger']='3.3.3';
+pkg.devDependencies['@matterbridge/test-utils']='3.11.7';
 await writeFile(join(output,'package.json'),JSON.stringify(pkg,null,2)+'\n');
 const replacements=new Map([
  ['matterbridge/test-utils/vitest','@matterbridge/test-utils/vitest'],

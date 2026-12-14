@@ -22,14 +22,14 @@
     }
   },
   "dependencies": {
-    "@matter/main": "0.18.1",
-    "@matter/general": "0.18.1",
-    "@matter/model": "0.18.1",
-    "@matter/node": "0.18.1",
-    "@matter/nodejs": "0.18.1",
-    "@matter/protocol": "0.18.1",
-    "@matter/types": "0.18.1",
-    "node-ansi-logger": "3.3.2"
+    "@matter/main": "0.18.2",
+    "@matter/general": "0.18.2",
+    "@matter/model": "0.18.2",
+    "@matter/node": "0.18.2",
+    "@matter/nodejs": "0.18.2",
+    "@matter/protocol": "0.18.2",
+    "@matter/types": "0.18.2",
+    "node-ansi-logger": "3.3.3"
   },
   "scripts": {
     "test": "node --test *.test.mjs"

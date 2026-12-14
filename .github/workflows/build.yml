@@ -2,7 +2,7 @@ name: Build and Test
 
 on:
   push:
-    branches: [main, codex/stable-dependencies-node26]
+    branches: [codex/miao-v2.4.23-lab, main, codex/stable-dependencies-node26]
     paths-ignore:
       - "**/*.md"
   pull_request:
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [26.14.0]
+        node-version: [26.15.0]
         os: [ubuntu-24.04, ubuntu-24.04-arm]
 
     steps:

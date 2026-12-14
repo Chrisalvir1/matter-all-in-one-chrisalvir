@@ -12,7 +12,7 @@ const replacements = new Map([
 ]);
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 assert.equal(pkg.devDependencies.matterbridge, "3.11.6");
-const pin = "0.18.1";
+const pin = "0.18.2";
 for (const name of ["@matter/main", "@matter/node", "@matter/types"]) pkg.dependencies[name] = pin;
 fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
 let count = 0;

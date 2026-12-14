@@ -1,7 +1,7 @@
 name: MIAO Native full compilation and comparable Docker
 on:
   push:
-    branches: [experiment/miao-native-host-runtime]
+    branches: [codex/miao-v2.4.23-lab, experiment/miao-native-host-runtime]
   pull_request:
     branches: [main, experiment/miao-native-continuation]
     paths: ['matter-all-in-one-addon/**', '.github/workflows/native-candidate.yml']
@@ -21,14 +21,29 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '26.14.0'
-      - name: Build comparable legacy image on same machine and base
+          node-version: '26.15.0'
+      - name: Build and identify the exact add-on image from HEAD
         working-directory: matter-all-in-one-addon
         run: |
           set -euo pipefail
           npm install -g npm@12.2.3 --no-fund --no-audit
+          npm ci --legacy-peer-deps --no-fund --no-audit
           npm run check:toolchain
-          docker build -t miao-reference:ci .
+          docker build --metadata-file "$RUNNER_TEMP/miao-source-build.json" -t miao-reference:ci .
+          docker image inspect miao-reference:ci > "$RUNNER_TEMP/miao-source-inspect.json"
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+          const temp = process.env.RUNNER_TEMP;
+          const build = JSON.parse(readFileSync(temp + "/miao-source-build.json"));
+          const [image] = JSON.parse(readFileSync(temp + "/miao-source-inspect.json"));
+          const manifest = build["containerimage.digest"];
+          assert.match(manifest, /^sha256:[a-f0-9]{64}$/);
+          assert.match(image.Id, /^sha256:[a-f0-9]{64}$/);
+          const commit = execFileSync("git", ["rev-parse", "HEAD"], {encoding:"utf8"}).trim();
+          console.log(JSON.stringify({ commit, source: "distribution", platform: image.Os + "/" + image.Architecture, manifestDigest: manifest, configDigest: image.Id, imageBytes: image.Size }));
+          JS
           docker run --rm --network none --entrypoint node miao-reference:ci scripts/verify-runtime.mjs
           docker run --rm --network none --entrypoint node miao-reference:ci verify-native-image.mjs
           set +e
@@ -50,7 +65,7 @@ jobs:
           import {readFileSync} from 'node:fs';
           import {execFileSync} from 'node:child_process';
           const paths=JSON.parse(readFileSync('native-transformations.json')).files.map(f=>f.file);
-          execFileSync('node_modules/.bin/prettier',['--write',...paths],{stdio:'inherit'});
+          if(paths.length) execFileSync('node_modules/.bin/prettier',['--write',...paths],{stdio:'inherit'});
           JS
           npm run typecheck
           npm run lint
@@ -64,7 +79,7 @@ jobs:
           for(const n of ['werift','ws']){
             const key='node_modules/'+n;
             assert.deepEqual(Object.keys(lock).filter(k=>k===key||k.endsWith('/'+key)),[key]);
-            assert.equal(lock[key].version,n==='werift'?'0.29.3':'8.23.1');
+            assert.equal(lock[key].version,n==='werift'?'0.29.4':'8.23.2');
           }
           for(const [k,v] of Object.entries(lock)) if(/node_modules\/(matterbridge|@matterbridge\/)/.test(k))assert.equal(v.dev,true,k+' must remain dev-only');
           JS

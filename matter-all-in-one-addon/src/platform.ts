@@ -1364,6 +1364,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       record = {
         entityId,
         uuid: uuid.generate(`homekit:camera:${entityId}`),
+        recordingProfile: "homekit4k-084b6",
         username,
         pincode,
         setupId,

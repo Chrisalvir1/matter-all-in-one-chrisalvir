@@ -37,3 +37,7 @@
 - Medición de `HACommandTrace` / `HAPCommandTrace` en luces Tuya / Omni Tuya Local reales desde Apple Casa.
 - Verificación visual del estado disponible del Comedero de Michi (sin dispensación física no autorizada).
 - Verificación de Live View, snapshots, Talk y HKSV3 de `camera.area_de_michi_comedero_michi_dps_camera` en Apple Casa.
+
+## 2.4.23 local sobre 82b9bf6
+Dependencias sincronizadas con Node 26.15.0 y npm 12.2.3. Las utilidades de pruebas 3.11.7 requieren un override de @matter/main para evitar cargar 0.18.1 junto con 0.18.2. Sin él fallaron 18 pruebas. Con resolución única pasaron 690 pruebas de Vitest, 12 del motor, 10 de compatibilidad y 7 MCP en macOS ARM64. Typecheck, build, lint, auditoría npm, metadatos y protección ACK aprobados. HAP 2.3.1-homekit4k.1 de v0.8.4-beta.6 con protección ACK histórica y perfil nuevo para registros nuevos. Se conserva el límite de dos sesiones y la ruta histórica.
+Pendientes Docker Linux ARM64/AMD64, restauración con controlador y comprobaciones físicas de Apple Casa, Live View, Talk y clips HKSV. Sin publicación ni instalación.

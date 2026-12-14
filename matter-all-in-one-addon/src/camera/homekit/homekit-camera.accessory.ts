@@ -798,7 +798,8 @@ export class HomeKitCameraAccessory {
     if (isStreamingUsable && this.recordingDelegate) {
       options.recording = {
         options: {
-          prebufferLength: 4000,
+          prebufferLength:
+            this.record.recordingProfile === "homekit4k-084b6" ? 8000 : 4000,
           overrideEventTriggerOptions: [EventTriggerOption.MOTION],
           mediaContainerConfiguration: {
             type: MediaContainerType.FRAGMENTED_MP4,
@@ -824,10 +825,13 @@ export class HomeKitCameraAccessory {
             codecs: {
               type: AudioRecordingCodecType.AAC_LC,
               audioChannels: 1,
-              samplerate: [
-                AudioRecordingSamplerate.KHZ_16,
-                AudioRecordingSamplerate.KHZ_32,
-              ],
+              samplerate:
+                this.record.recordingProfile === "homekit4k-084b6"
+                  ? [AudioRecordingSamplerate.KHZ_48]
+                  : [
+                      AudioRecordingSamplerate.KHZ_16,
+                      AudioRecordingSamplerate.KHZ_32,
+                    ],
             },
           },
         },

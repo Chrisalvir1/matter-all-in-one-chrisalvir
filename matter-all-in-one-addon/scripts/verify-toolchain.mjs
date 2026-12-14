@@ -61,7 +61,19 @@ const base = read("matter-all-in-one-addon/build.yaml");
 const digest = docker.match(/node:[^\s]+@(sha256:[a-f0-9]{64})/)?.[1];
 assert.ok(digest, "Docker base image must have a digest");
 assert.equal((base.match(new RegExp(digest, "g")) ?? []).length, 2, "Both HA architectures must match Docker base digest");
-assert.equal(pkg.dependencies["@matter/main"], "0.18.1");
+assert.equal(pkg.dependencies["@matter/main"], "0.18.2");
 const arm = read(".github/workflows/arm64-validation.yml");
 assert.ok(arm.includes("scripts/verify-runtime.mjs"));
 console.log(`Toolchain synchronized: Node ${version}, ${pkg.packageManager}, Matter.js ${pkg.dependencies["@matter/main"]}`);
+
+for (const lock of [devLock, runtimeLock]) {
+  for (const name of Object.keys(pkg.dependencies).filter(n => n.startsWith("@matter/"))) {
+    const key = "node_modules/" + name;
+    assert.deepEqual(Object.keys(lock.packages).filter(k => k === key || k.endsWith("/" + key)), [key], "Duplicate " + name);
+    assert.equal(lock.packages[key].version, pkg.dependencies["@matter/main"]);
+  }
+  const hap = lock.packages["node_modules/@homebridge/hap-nodejs"];
+  assert.equal(hap.version, "2.3.1-homekit4k.1");
+  assert.equal(hap.resolved, pkg.dependencies["@homebridge/hap-nodejs"]);
+}
+execFileSync(process.execPath, [path.join(addon, "scripts/verify-hds-ack.mjs")], {cwd: addon, stdio: "inherit"});

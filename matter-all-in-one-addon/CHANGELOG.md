@@ -1,3 +1,9 @@
+## [2.4.23] — Actualización de dependencias y protección HKSV
+
+- Node.js 26.15.0, Matter.js 0.18.2, Werift 0.29.4, ws 8.23.2, Undici 8.14.1 y MCP 2.5.0.
+- HAP de HomeKit 4K v0.8.4-beta.6 con protección de ACK final de MIAO. Las nuevas cámaras H.264 usan prebúfer de 8 segundos y audio AAC-LC a 48 kHz. Se conserva el perfil de los registros históricos.
+- Corrección del descarte excesivo de fragmentos al alcanzar el límite del prebúfer.
+
 ## [2.4.22] — Sincronización de `previous.endpointId` al migrar planes Matter
 
 - **Reconciliación completa de planes (`experiments/native/platform-runtime.mjs`):** al adoptar un plan inactivo cuya identidad previa usaba un `endpointId` heredado (`device_*`), actualiza también `p.previous.endpointId` al nuevo `ep.id` (`vacuum_sala_tv_robotina`) para evitar `AssertionError [ERR_ASSERTION]: Stored identity mismatch; no start`.
