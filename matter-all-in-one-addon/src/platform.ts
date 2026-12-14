@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { CameraRealEntity } from "./camera/ha-camera-types.js";
 import { handleHaCameraProbe } from "./camera/ha-camera-api.js";
@@ -2696,7 +2697,20 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       else if (fullText.includes("aqara")) manufacturer = "Aqara";
     }
 
+    let registryIp: string | undefined;
+    if (deviceRegistry?.configuration_url) {
+      try {
+        const host = new URL(deviceRegistry.configuration_url).hostname.replace(
+          /^\[|\]$/g,
+          "",
+        );
+        if (isIP(host)) registryIp = host;
+      } catch {
+        /* HA may use an internal configuration path */
+      }
+    }
     return {
+      registryIp,
       device_id: deviceId,
       device_name: deviceName,
       area_id: areaId,
@@ -2935,6 +2949,30 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
     this.ha.on("event", (_deviceId, entityId, _oldState, newState) => {
       if (newState) {
+        if (
+          entityId.startsWith("binary_sensor.") ||
+          entityId.startsWith("event.")
+        ) {
+          for (const id of this.homekitCameraRecords.keys()) {
+            const camera = this.entities.get(id);
+            const accessory =
+              camera instanceof CameraEntity
+                ? camera.homekitAccessory
+                : undefined;
+            if (accessory?.linkedMotionEntityId !== entityId) continue;
+            if (entityId.startsWith("event.")) {
+              if (
+                _oldState &&
+                _oldState.state !== newState.state &&
+                Number.isFinite(Date.parse(newState.state)) &&
+                Math.abs(Date.now() - Date.parse(newState.state)) < 30000
+              )
+                accessory.pulseMotionEvent();
+            } else if (["on", "off"].includes(newState.state)) {
+              accessory.updateMotionState(newState.state === "on");
+            }
+          }
+        }
         this.handleEntityStateChange(entityId, newState);
         this.cameraAiDetector?.handleHaStateChange(this, entityId, newState);
       }
@@ -3289,6 +3327,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       }
     }
 
+    this.broadcastSseMessage("device_update", { origin: "ha_registry" });
     this.log.debug(
       `[RegistrySync] Incremental update applied (updated=${targetEntityIds.size}, removed=${diff.removedEntityIds.length}).`,
     );
@@ -3501,6 +3540,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         );
       }
       this.inventoryReady = true;
+      this.broadcastSseMessage("device_update", { origin: "ha_snapshot" });
       this.syncRetryAttempt = 0;
       return true;
     } catch (err) {
@@ -3526,7 +3566,9 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
     const fullDesc =
       `${entityId} ${state.attributes?.friendly_name || ""} ${registryEntry?.name || ""} ${registryEntry?.original_name || ""} ${haPlatform}`.toLowerCase();
-    return /\b(comedero|michi|frienhund|acf100|omni)\b/i.test(fullDesc);
+    return /\b(comedero|michi|frienhund|acf100|omni)\b/i.test(
+      fullDesc.replaceAll("_", " "),
+    );
   }
 
   /**
@@ -5547,12 +5589,21 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         }
       }
       // An entity may become available after HA's initial snapshot.
-      void this.registerHAEntity(newState).then(() =>
-        this.schedulePendingRestore(entityId),
-      );
+      void this.registerHAEntity(newState).then(() => {
+        if (this.entities.has(entityId))
+          this.broadcastSseMessage("device_update", { entityId });
+        this.schedulePendingRestore(entityId);
+      });
       return;
     }
     entity.state = newState;
+    if (!this.isEntityExported(entityId) || newState.state === "unavailable")
+      this.broadcastSseMessage("state_changed", {
+        fullState: true,
+        entityId,
+        state: newState.state,
+        attributes: newState.attributes,
+      });
     this.schedulePendingRestore(entityId);
     // HAP accessories are served independently from Matter. Synchronize their
     // primary HA entity immediately, including HAP-only exports and availability
@@ -5717,6 +5768,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         this.pendingStateUpdates.clear();
         for (const [entityId, state] of updates) {
           this.broadcastSseMessage("state_changed", {
+            fullState: true,
             entityId,
             state: state.state,
             attributes: state.attributes,

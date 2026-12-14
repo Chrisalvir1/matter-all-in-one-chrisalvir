@@ -171,7 +171,10 @@ export class CameraEntity extends BaseEntity {
       this.streamSource,
       probeResult,
     );
-    if (this.streamSource.metadata?.isOmniTuyaDirect) {
+    if (
+      this.streamSource.metadata?.isOmniTuyaDirect &&
+      !this.streamSource.metadata.omniTwoWayAudio
+    ) {
       this.omniTalkbackCapability ??= Promise.resolve()
         .then(async () => {
           if (this.platform.ha.supportsOmniTuyaCameraTalkback) {
@@ -312,11 +315,18 @@ export class CameraEntity extends BaseEntity {
    */
   public updateHomeKitState(state: HassState): void {
     this.state = state;
-    if (this.homekitAccessory) {
-      const motionDetected = Boolean(
-        state.attributes?.motion ||
-        state.attributes?.motion_detected ||
-        state.attributes?.occupancy,
+    const signals = [
+      state.attributes?.motion,
+      state.attributes?.motion_detected,
+      state.attributes?.occupancy,
+    ];
+    if (
+      this.homekitAccessory &&
+      !this.homekitAccessory.linkedMotionEntityId &&
+      signals.some((value) => value != null)
+    ) {
+      const motionDetected = signals.some((value) =>
+        [true, 1, "1", "true", "on"].includes(value),
       );
       this.homekitAccessory.updateMotionState(motionDetected);
     }

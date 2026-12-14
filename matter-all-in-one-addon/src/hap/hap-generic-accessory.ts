@@ -1026,7 +1026,12 @@ export class HapGenericAccessory {
               );
           }
           const color = () => lightColor.getHsColor(state()!);
-          if (Array.isArray(color())) {
+          if (
+            Array.isArray(color()) ||
+            attrs.supported_color_modes?.some((mode: string) =>
+              ["rgb", "rgbw", "rgbww", "hs", "xy"].includes(mode),
+            )
+          ) {
             service
               .getCharacteristic(Characteristic.Hue)
               .onGet(() => Number(color()?.[0]) || 0);
@@ -1048,6 +1053,7 @@ export class HapGenericAccessory {
                   attrs.color_mode,
                   { hs },
                 ),
+                hs,
               );
             };
             service
@@ -2325,18 +2331,14 @@ export class HapGenericAccessory {
     try {
       const ifaces = os.networkInterfaces();
       const ignoredPatterns =
-        /^(lo|docker|hassio|veth|br-|dummy|tun|tap|tailscale|wg|utun|llw|awdl)/i;
+        /^(lo|docker|hassio|veth|br-|virbr|dummy|tun|tap|tailscale|wg|utun|llw|awdl|cni|flannel)/i;
 
       for (const [name, addrs] of Object.entries(ifaces)) {
         if (ignoredPatterns.test(name)) continue;
         for (const addr of addrs || []) {
           if (addr.internal) continue;
           if (addr.family === "IPv4" || (addr.family as any) === 4) {
-            if (
-              addr.address.startsWith("172.17.") ||
-              addr.address.startsWith("172.30.")
-            )
-              continue;
+            if (addr.address.startsWith("169.254.")) continue;
             return { name, ip: addr.address };
           }
         }

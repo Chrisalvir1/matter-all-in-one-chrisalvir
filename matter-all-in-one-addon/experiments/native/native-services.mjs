@@ -142,14 +142,15 @@ export async function prepareNativeServices({
     diagnosticToken = randomBytes(24).toString("hex");
     process.env.MATTER_AIO_DIAGNOSTICS_TOKEN = diagnosticToken;
   }
-  if (options.mdnsinterface) {
+  if (options.mdnsinterface && options.mdnsinterface !== "auto") {
     assert.ok(
       Object.hasOwn(networkInterfaces(), options.mdnsinterface),
       "Unknown mDNS interface",
     );
     process.env.MATTER_AIO_MDNS_IFACE = options.mdnsinterface;
   }
-  await configureNativeNetwork(options.mdnsinterface);
+  const network = await configureNativeNetwork(options.mdnsinterface === "auto" ? undefined : options.mdnsinterface);
+  if (network.interfaceName) process.env.MATTER_AIO_MDNS_IFACE = network.interfaceName;
   return {
     async prepareStorage() {
       // Invoked by PlatformRuntime only while its exclusive writer lease is held.

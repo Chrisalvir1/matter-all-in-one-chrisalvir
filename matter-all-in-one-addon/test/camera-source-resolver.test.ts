@@ -234,6 +234,29 @@ describe("CameraSourceResolver", () => {
     });
   });
 
+  it("keeps Michi talkback on HA fallback when the signed URL fails", async () => {
+    const platform = {
+      ha: {
+        requestOmniTuyaCameraStream: vi
+          .fn()
+          .mockRejectedValue(new Error("offline")),
+        supportsOmniTuyaCameraTalkback: vi.fn().mockResolvedValue(true),
+        requestCameraStream: vi
+          .fn()
+          .mockResolvedValue("https://ha.invalid/live.m3u8"),
+      },
+    };
+    const source = await CameraSourceResolver.resolve(
+      platform,
+      "camera.area_de_michi_comedero_michi_dps_camera",
+      makeState({ frontend_stream_type: "webrtc" }),
+    );
+    expect(source.metadata).toMatchObject({
+      isOmniTuyaFallback: true,
+      omniTwoWayAudio: true,
+    });
+  });
+
   it("resolves Omni Tuya camera from a fresh signed RTSP URL", async () => {
     const streamUrl = "rtsps://tuya.example/session?token=ephemeral";
     const mockPlatform = {

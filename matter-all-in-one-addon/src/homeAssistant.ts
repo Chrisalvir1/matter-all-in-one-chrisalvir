@@ -1267,6 +1267,11 @@ export class HomeAssistant extends EventEmitter {
   /** Large HA installations can take longer than the realtime command timeout to build a snapshot. */
   private readonly snapshotTimeout = 60000;
   private _serviceTimeout: number = 25000; // Dedicated timeout for call_service to accommodate BLE and slow integrations
+  private readonly powerCommands = new Map<string, symbol>();
+  private readonly powerChecks = new Map<
+    string,
+    ReturnType<typeof setTimeout>
+  >();
   private readonly pendingContinuous = new Map<
     string,
     {
@@ -1470,6 +1475,16 @@ export class HomeAssistant extends EventEmitter {
             response.event.data.old_state ?? null,
             response.event.data.new_state,
           );
+        } else if (response.event.data.new_state === null) {
+          const id = response.event.data.entity_id;
+          if (this.hassStates.delete(id)) {
+            this.emit("registry_changed", {
+              changedEntityIds: [],
+              removedEntityIds: [id],
+              changedDeviceIds: [],
+              areaOrLabelChanged: false,
+            });
+          }
         }
       } else if (response.event.event_type === "call_service") {
         this.log.debug(
@@ -1480,57 +1495,32 @@ export class HomeAssistant extends EventEmitter {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("get_config");
       } else if (response.event.event_type === "device_registry_updated") {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("config/device_registry/list");
       } else if (response.event.event_type === "entity_registry_updated") {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("config/entity_registry/list");
         this.fetchQueue.add("get_states");
       } else if (response.event.event_type === "area_registry_updated") {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("config/area_registry/list");
       } else if (response.event.event_type === "label_registry_updated") {
         this.log.debug(
           `Event ${CYAN}${response.event.event_type}${db} received id ${CYAN}${response.id}${db}`,
         );
-        clearTimeout(this.fetchTimeout);
-        // istanbul ignore next cause is too long to test the fetch timeout in this case
-        this.fetchTimeout = setTimeout(
-          () => void this.onFetchTimeout(),
-          5000,
-        ).unref();
+        this.scheduleRegistryFetch();
         this.fetchQueue.add("config/label_registry/list");
       } else {
         // istanbul ignore else
@@ -1634,7 +1624,28 @@ export class HomeAssistant extends EventEmitter {
     };
   }
 
+  private fetchingRegistry = false;
+
+  private scheduleRegistryFetch() {
+    if (this.fetchTimeout || this.fetchingRegistry) return;
+    this.fetchTimeout = setTimeout(
+      () => void this.onFetchTimeout(),
+      500,
+    ).unref();
+  }
+
   private async onFetchTimeout() {
+    if (this.fetchingRegistry) return;
+    this.fetchingRegistry = true;
+    try {
+      await this.drainRegistryQueue();
+    } finally {
+      this.fetchingRegistry = false;
+      if (this.fetchQueue.size) this.scheduleRegistryFetch();
+    }
+  }
+
+  private async drainRegistryQueue() {
     this.fetchTimeout = undefined;
     this.log.debug(
       `Fetch timeout reached, processing fetch queue of ${this.fetchQueue.size} fetch id(s)...`,
@@ -1647,13 +1658,14 @@ export class HomeAssistant extends EventEmitter {
       changedDeviceIds: [],
       areaOrLabelChanged: false,
     };
-    for (const fetchId of [...this.fetchQueue]) {
+    const batch = [...this.fetchQueue];
+    this.fetchQueue.clear();
+    for (const fetchId of batch) {
       // entity_registry_updated used to enqueue get_states every time HA sent
       // that event, even when the registry snapshot was identical. Large HA
       // installations then fetched thousands of states repeatedly and caused
       // a full Matter/HAP discovery cycle for no actual registry change.
       if (fetchId === "get_states" && !entityRegistryChanged) {
-        this.fetchQueue.delete(fetchId);
         continue;
       }
       this.log.debug(`Fetching ${CYAN}${fetchId}${db}...`);
@@ -1745,7 +1757,6 @@ export class HomeAssistant extends EventEmitter {
       } catch (error) {
         this.log.error(`Error fetching ${CYAN}${fetchId}${er}: ${error}`);
       }
-      this.fetchQueue.delete(fetchId);
     }
     if (registryChanged) this.emit("registry_changed", diff);
   }
@@ -2120,6 +2131,9 @@ export class HomeAssistant extends EventEmitter {
     isPermanent: boolean = true,
   ): Promise<void> {
     return new Promise((resolve, reject) => {
+      for (const timer of this.powerChecks.values()) clearTimeout(timer);
+      this.powerChecks.clear();
+      this.powerCommands.clear();
       this.log.info("Closing Home Assistant connection...");
       if (isPermanent) {
         this.closing = true;
@@ -2494,6 +2508,41 @@ export class HomeAssistant extends EventEmitter {
 
     const nextPromise = prevQueue.catch(() => {}).then(executeCall);
     this.deviceCommandQueues.set(queueKey, nextPromise);
+    // After the Matter echo guard (4s), replay HA feedback even when
+    // the integration accepted a service without sending a state change.
+    if (
+      ["light", "switch", "fan", "input_boolean"].includes(domain) &&
+      ["turn_on", "turn_off", "toggle"].includes(service)
+    ) {
+      const old = this.powerChecks.get(entityId);
+      if (old) clearTimeout(old);
+      this.powerChecks.delete(entityId);
+      const generation = this.connectionGeneration;
+      const token = Symbol();
+      this.powerCommands.set(entityId, token);
+      const reconcile = () => {
+        if (this.powerCommands.get(entityId) !== token) return;
+        this.powerCommands.delete(entityId);
+        if (service === "toggle" || generation !== this.connectionGeneration)
+          return;
+        const timer = setTimeout(() => {
+          this.powerChecks.delete(entityId);
+          if (!this.connected || generation !== this.connectionGeneration)
+            return;
+          const current = this.hassStates.get(entityId);
+          if (!current || !["on", "off"].includes(current.state)) return;
+          if (current.state !== (service === "turn_on" ? "on" : "off")) {
+            this.log.warn(
+              `[HACommandTrace][${entityId}] unconfirmed service=${domain}.${service} HA=${current.state}`,
+            );
+            this.emit("event", deviceId ?? null, entityId, null, current);
+          }
+        }, 4500);
+        timer.unref?.();
+        this.powerChecks.set(entityId, timer);
+      };
+      void nextPromise.then(reconcile, reconcile);
+    }
     slot.promise = nextPromise;
     if (continuous) this.pendingContinuous.set(mergeKey, slot);
 

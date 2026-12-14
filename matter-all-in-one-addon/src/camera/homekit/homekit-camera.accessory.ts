@@ -122,6 +122,7 @@ export class HomeKitCameraAccessory {
   public linkedLightEntityId?: string;
   public linkedSirenEntityId?: string;
   public linkedDoorbellEntityId?: string;
+  private motionDetected = false;
   private localMotionDetector?: FfmpegMotionDetector;
   public isPublished = false;
 
@@ -188,6 +189,9 @@ export class HomeKitCameraAccessory {
       isScrypted ||
       isCameraUi ||
       hasIntegratedCameraMotion ||
+      ((this.streamSource.metadata?.isOmniTuyaDirect ||
+        this.streamSource.metadata?.isOmniTuyaFallback) &&
+        this.record.motionEntityId !== "none") ||
       isC120 ||
       isC402
     ) {
@@ -213,13 +217,13 @@ export class HomeKitCameraAccessory {
         this.motionService
           .getCharacteristic(Characteristic.MotionDetected)
           .onGet(() => {
-            if (this.linkedMotionEntityId) {
+            if (this.linkedMotionEntityId?.startsWith("binary_sensor.")) {
               const state = this.platform?.ha?.hassStates?.get(
                 this.linkedMotionEntityId,
               )?.state;
               return state === "on";
             }
-            return false;
+            return this.motionDetected;
           });
         this.motionService.setCharacteristic(Characteristic.StatusActive, true);
       } catch (err) {
@@ -327,6 +331,10 @@ export class HomeKitCameraAccessory {
     }
     const isStreamingUsable =
       Boolean(this.streamSource.url) ||
+      Boolean(
+        this.streamSource.metadata?.isOmniTuyaDirect &&
+        this.platform?.ha?.requestOmniTuyaCameraStream,
+      ) ||
       this.isTapoC402() ||
       this.isTapoC120() ||
       Boolean(this.streamSource.metadata?.isCameraUi) ||
@@ -480,7 +488,11 @@ export class HomeKitCameraAccessory {
         this.recordingDelegate &&
         "isRecordingActive" in this.recordingDelegate &&
         this.recordingDelegate.isRecordingActive();
-      if (!(this.streamSource.metadata?.isOmniTuyaDirect && recordingActive)) {
+      if (!(
+        (this.streamSource.metadata?.isOmniTuyaDirect ||
+          this.streamSource.metadata?.isOmniTuyaFallback) &&
+        recordingActive
+      )) {
         this.localMotionDetector?.resume(
           this.platform?.log,
           "Apple Home Live View ended",
@@ -716,6 +728,10 @@ export class HomeKitCameraAccessory {
   private buildControllerOptions(): CameraControllerOptions {
     const isStreamingUsable =
       Boolean(this.streamSource.url) ||
+      Boolean(
+        this.streamSource.metadata?.isOmniTuyaDirect &&
+        this.platform?.ha?.requestOmniTuyaCameraStream,
+      ) ||
       this.isTapoC402() ||
       this.isTapoC120() ||
       Boolean(this.streamSource.metadata?.isCameraUi) ||
@@ -1365,7 +1381,17 @@ export class HomeKitCameraAccessory {
     }
   }
 
+  private motionClear?: ReturnType<typeof setTimeout>;
+
+  public pulseMotionEvent(): void {
+    clearTimeout(this.motionClear);
+    this.updateMotionState(true);
+    this.motionClear = setTimeout(() => this.updateMotionState(false), 8000);
+    this.motionClear.unref?.();
+  }
+
   public updateMotionState(motionDetected: boolean): void {
+    this.motionDetected = motionDetected;
     this.ensureMotionService();
     if (this.motionService) {
       this.motionService.updateCharacteristic(
@@ -1418,11 +1444,14 @@ export class HomeKitCameraAccessory {
       category: Categories.IP_CAMERA,
       setupID: this.record.setupId,
       advertiser: MDNSAdvertiser.CIAO,
-      bind: undefined,
+      bind:
+        process.env.MATTER_AIO_MDNS_IFACE === "auto"
+          ? undefined
+          : process.env.MATTER_AIO_MDNS_IFACE,
     });
     this.isPublished = true;
     this.platform?.log?.notice?.(
-      `[HomeKitCamera][${this.entityId}] Published production HAP camera port=${this.record.port} (advertiser=ciao, iface=all) HKSV=${this.record.hksvEnabled ? "enabled" : "disabled"}`,
+      `[HomeKitCamera][${this.entityId}] Published production HAP camera port=${this.record.port} (advertiser=ciao, iface=${process.env.MATTER_AIO_MDNS_IFACE || "all"}) HKSV=${this.record.hksvEnabled ? "enabled" : "disabled"}`,
     );
     this.startRenewableOmniMotionDetection();
 
@@ -1454,8 +1483,12 @@ export class HomeKitCameraAccessory {
   private startRenewableOmniMotionDetection(): void {
     if (
       this.localMotionDetector ||
+      this.record.motionEntityId === "none" ||
       this.linkedMotionEntityId ||
-      !this.streamSource.metadata?.isOmniTuyaDirect ||
+      !(
+        this.streamSource.metadata?.isOmniTuyaDirect ||
+        this.streamSource.metadata?.isOmniTuyaFallback
+      ) ||
       !this.platform?.ha?.requestOmniTuyaCameraStream
     )
       return;
@@ -1648,6 +1681,7 @@ export class HomeKitCameraAccessory {
   }
 
   public async unpublish(): Promise<void> {
+    clearTimeout(this.motionClear);
     this.recordingDelegate?.updateRecordingActive(false);
     this.nativeWebRtc?.closeAll();
     await this.nativeRtp?.stopAll();

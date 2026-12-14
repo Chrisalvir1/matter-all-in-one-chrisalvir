@@ -939,6 +939,7 @@ describe("Michi HomeKit recovery", () => {
       { ...capabilities, hasLiveStream: false },
       unavailable(),
     );
+    expect(camera.motionService).toBeDefined();
     const { accessory, controller, delegate, recordingDelegate } = camera;
     const identity = {
       uuid: record.uuid,

@@ -455,8 +455,14 @@ export function createLightColorWriter(
     return lightColor.rgbToXy(...lightColor.hsToRgb(...currentHs()));
   };
 
-  const send = (payload: Record<string, any>): Promise<void> => {
-    const hs = lightColor.getHsColor({ attributes: payload } as HassState);
+  const send = (
+    payload: Record<string, any>,
+    requestedHs?: [number, number],
+  ): Promise<void> => {
+    // White RGB and XY cannot encode hue. Keep it for a following saturation write.
+    const hs =
+      requestedHs ??
+      lightColor.getHsColor({ attributes: payload } as HassState);
     pendingHs = hs;
     pendingXy = payload.xy_color
       ? ([...payload.xy_color] as [number, number])

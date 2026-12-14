@@ -101,6 +101,9 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
   const primaryEntities = device.entities.filter((e) => !e.auxiliary);
   const isMultiGang = isMultiSwitch && primaryEntities.length > 1;
 
+  const deviceIp = device.entities.flatMap((entity) => [entity.attributes?.ip_address, entity.attributes?.ip, entity.registryIp]).find(
+    (value): value is string => typeof value === "string" && /^(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|[a-f0-9]*:[a-f0-9:]+)$/i.test(value),
+  );
   const brandInfo = device.manufacturer
     ? `${device.manufacturer}${device.model ? ` (${device.model})` : ""}`
     : "";
@@ -212,6 +215,7 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
               : "🏠 HomeKit HAP"}
           </span>
         )}
+        {deviceIp && <span className="tag">{deviceIp}</span>}
         {device.manufacturer && <span className="tag tag-brand">{device.manufacturer}</span>}
         {hasUnavailable ? (
           <span

@@ -85,3 +85,10 @@ test("home-assistant mode is permitted while laboratory mode requires synthetic 
     if (prevCi !== undefined) process.env.MIAO_SYNTHETIC_CI = prevCi;
   }
 });
+
+test("automatic pairing uses LAN even when Supervisor interfaces appear first", () => {
+  const lan = [{ family: "IPv4", address: "172.30.1.20", internal: false }];
+  const interfaces = { hassio: lan, dummy0: lan, eth0: lan };
+  assert.equal(nativeNetworkOptions("auto", interfaces).interfaceName, "eth0");
+  assert.equal(nativeNetworkOptions("hassio", interfaces).interfaceName, "hassio");
+});
