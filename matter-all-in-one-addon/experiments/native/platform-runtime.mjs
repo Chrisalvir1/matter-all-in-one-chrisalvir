@@ -199,8 +199,22 @@ export class PlatformRuntime {
    assert.ok(typeof ep.serialNumber==="string"&&ep.serialNumber.length>0);
    assert.ok(typeof ep.deviceName==="string"&&ep.deviceName.length>0);
    assert.ok(!this.#nodes.has(ep.id),"Duplicate registration");
+   const expectedStoreId=ep.deviceName.replace(/[ .]/g,"");
+   if(this.#mode==="home-assistant"&&!this.#plans.has(ep.id)){
+     for(const [otherId,other] of [...this.#plans.entries()]){
+       if(otherId===ep.id||this.#nodes.has(otherId))continue;
+       const identity=other.previous||other.reservedIdentity;
+       if(identity?.uniqueId===ep.uniqueId||other.storeId===expectedStoreId){
+         this.#plans.delete(otherId);
+         other.endpointId=ep.id;
+         this.#plans.set(ep.id,other);
+         break;
+       }
+     }
+   }
    for(const other of this.#plans.values()){
      if(other.endpointId===ep.id)continue;
+     if(this.#mode==="home-assistant"&&!this.#nodes.has(other.endpointId)&&!other.active)continue;
      const identity=other.previous||other.reservedIdentity;
      assert.ok(!identity||identity.uniqueId!==ep.uniqueId,"Reserved identity conflict");
    }
@@ -255,6 +269,7 @@ export class PlatformRuntime {
    }
    for(const other of this.#plans.values()){
      if(other.endpointId===ep.id)continue;
+     if(this.#mode==="home-assistant"&&!this.#nodes.has(other.endpointId)&&!other.active)continue;
      const identity=other.previous||other.reservedIdentity;
      assert.ok(!identity||identity.uniqueId!==ep.uniqueId,"Reserved identity conflict");
    }

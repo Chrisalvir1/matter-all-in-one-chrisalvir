@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.20
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.21
 
-> **MAIOC 2.4.20** corrige la detección de movimiento/grabación HKSV y Talkback de Comedero Michi, añade alerta de falta de agua en difusores HAP y corrige `setReachability` en endpoints Matter puenteados.
+> **MAIOC 2.4.21** corrige el conflicto `Reserved identity conflict` en nodos independientes (`vacuum.sala_tv_robotina`) adoptando identidades inactivas de migración sin perder los demás dispositivos emparejados.
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -24,6 +24,10 @@
 </div>
 
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
+
+## [2.4.21] — Reconciliación limpia de identidades Matter en Vacuum/RVC
+
+- **Vacuum / RVC (`experiments/native/platform-runtime.mjs`):** adopta planes inactivos de migración con el mismo `uniqueId`/`storeId` para evitar `Reserved identity conflict` sin borrar otros accesorios emparejados.
 
 ## [2.4.20] — Comedero Michi HKSV/Talkback, Difusores HAP y Reachability Matter
 
