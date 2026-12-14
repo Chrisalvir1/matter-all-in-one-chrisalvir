@@ -1,7 +1,7 @@
 name: MIAO Native core regression
 on:
   push:
-    branches: [experiment/miao-native-continuation]
+    branches: [codex/miao-v2.4.23-lab, experiment/miao-native-continuation]
     paths: ['matter-all-in-one-addon/experiments/native/**', '.github/workflows/native-core.yml']
   pull_request:
     branches: [main]

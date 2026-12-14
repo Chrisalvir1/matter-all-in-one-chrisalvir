@@ -2,7 +2,7 @@ name: Build and Test
 
 on:
   push:
-    branches: [main, codex/stable-dependencies-node26]
+    branches: [codex/miao-v2.4.23-lab, main, codex/stable-dependencies-node26]
     paths-ignore:
       - "**/*.md"
   pull_request:

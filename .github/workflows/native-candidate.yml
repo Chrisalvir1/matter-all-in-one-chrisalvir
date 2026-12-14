@@ -1,7 +1,7 @@
 name: MIAO Native full compilation and comparable Docker
 on:
   push:
-    branches: [experiment/miao-native-host-runtime]
+    branches: [codex/miao-v2.4.23-lab, experiment/miao-native-host-runtime]
   pull_request:
     branches: [main, experiment/miao-native-continuation]
     paths: ['matter-all-in-one-addon/**', '.github/workflows/native-candidate.yml']

@@ -1,7 +1,7 @@
 name: MIAO Native isolated feasibility
 on:
   push:
-    branches: [experiment/miao-native-foundation, experiment/miao-native-continuation]
+    branches: [codex/miao-v2.4.23-lab, experiment/miao-native-foundation, experiment/miao-native-continuation]
   pull_request:
     branches: [main]
     paths: ['matter-all-in-one-addon/experiments/native/**', '.github/workflows/native-feasibility.yml']
