@@ -17,9 +17,8 @@ async function ensureNodeNetworkBindable(node){
   const net=node?.state?.network;
   if(!net)return;
   const patch={};
-  if(net.listeningAddressIpv6&&!(await canBindIpv6LinkLocal(net.listeningAddressIpv6))){
+  if(net.listeningAddressIpv6){
     patch.listeningAddressIpv6=undefined;
-    console.warn(`[native-network] Dropping unbindable IPv6 link-local ${net.listeningAddressIpv6} before node start; continuing on IPv4`);
   }
   if(net.listeningAddressIpv4&&!(await canBindIpv4(net.listeningAddressIpv4))){
     patch.listeningAddressIpv4=undefined;
@@ -295,7 +294,7 @@ export class PlatformRuntime {
    const maiocVersion=getMaiocVersion();
    const softwareVersionString=formatMatterSoftwareVersionString(maiocVersion);
    const initialSoftwareVersion=computeMonotonicMatterSoftwareVersion(maiocVersion);
-   const node=await ServerNode.create({id:p.storeId,network:{ipv4:netOpts.ipv4,...(netOpts.listeningAddressIpv6?{listeningAddressIpv6:netOpts.listeningAddressIpv6}:{}),...(netOpts.listeningAddressIpv4?{listeningAddressIpv4:netOpts.listeningAddressIpv4}:{}),port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
+   const node=await ServerNode.create({id:p.storeId,network:{ipv4:netOpts.ipv4,...(netOpts.listeningAddressIpv4?{listeningAddressIpv4:netOpts.listeningAddressIpv4}:{}),port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
      productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
      basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId,softwareVersion:initialSoftwareVersion,softwareVersionString}});
    createdNode=node;

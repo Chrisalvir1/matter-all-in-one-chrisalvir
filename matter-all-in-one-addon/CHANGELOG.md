@@ -1,3 +1,7 @@
+## [2.4.24] — Emparejamiento Matter rápido sobre IPv6 ULA y Link-Local
+
+- **Socket UDP6 sin restricción a link-local (`experiments/native/platform-runtime.mjs`):** evita fijar `listeningAddressIpv6` únicamente a la dirección `fe80::` (link-local) al crear/iniciar los nodos Matter, permitiendo que el socket escuche en `::` y acepte paquetes tanto por IPv6 ULA (`fd79:...` de Thread/HomePod) como por link-local e IPv4 durante el emparejamiento en Apple Casa.
+
 ## [2.4.23] — Actualización de dependencias y protección HKSV
 
 - Node.js 26.15.0, Matter.js 0.18.2, Werift 0.29.4, ws 8.23.2, Undici 8.14.1 y MCP 2.5.0.

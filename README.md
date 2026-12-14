@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.23
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.24
 
-> **MAIOC 2.4.23** actualiza Matter.js, Node.js, WebRTC y HAP vendorizado basado en HomeKit 4K v0.8.4-beta.6. El prebúfer de cámaras conserva los fragmentos según su duración configurada.
+> **MAIOC 2.4.24** corrige el bloqueo de emparejamiento Matter (*"Conectando..."*) permitiendo que los nodos escuchen en IPv6 ULA (`fd79:...`) además de link-local e IPv4.
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
