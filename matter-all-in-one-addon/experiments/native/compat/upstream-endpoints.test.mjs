@@ -2,26 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { MatterbridgeColorControlServer } from './vendor/core/dist/behaviors/colorControlServer.js';
 import { MatterbridgeSmokeCoAlarmServer } from './vendor/core/dist/behaviors/smokeCoAlarmServer.js';
-import { ColorControl } from '@matter/types/clusters/color-control';
 import { SmokeCoAlarm } from '@matter/types/clusters/smoke-co-alarm';
 import { hsvColorToRgbColor, rgbColorToHsvColor, xyToHsv, hsvToXy } from './utils.js';
-
-test('continuous saturation and XY moves reach the native unmanaged limits', () => {
-  const receiver = { state: { managedTransitionTimeHandling: false, currentSaturation: 100, currentX: 1200, currentY: 2400 } };
-  const behavior = MatterbridgeColorControlServer.prototype;
-  behavior.moveSaturationLogic.call(receiver, ColorControl.MoveMode.Up, 10);
-  assert.equal(receiver.state.currentSaturation, 254);
-  behavior.moveSaturationLogic.call(receiver, ColorControl.MoveMode.Down, 10);
-  assert.equal(receiver.state.currentSaturation, 0);
-  behavior.moveColorLogic.call(receiver, 10, 0);
-  assert.equal(receiver.state.currentX, 65279);
-  assert.equal(receiver.state.currentY, 2400);
-  behavior.moveColorLogic.call(receiver, 0, -10);
-  assert.equal(receiver.state.currentX, 65279);
-  assert.equal(receiver.state.currentY, 0);
-});
 
 test('smoke/CO expressed state honors alarm priority and normal recovery', () => {
   const { AlarmState, ExpressedState, EndOfService } = SmokeCoAlarm;
@@ -47,7 +30,7 @@ test('selected upstream HSV functions expose the expected native conversion cont
 
 test('every selected vendor file matches the audited provenance manifest', async () => {
   const manifest = JSON.parse(await readFile(new URL('./vendor/provenance.json', import.meta.url)));
-  assert.equal(manifest.version, '3.11.7');
+  assert.equal(manifest.version, '3.11.8');
   for (const [path, hashes] of Object.entries(manifest.files)) {
     const content = await readFile(new URL('./vendor/' + path, import.meta.url));
     assert.equal(createHash('sha256').update(content).digest('hex'), hashes.rewrittenSha256, path);

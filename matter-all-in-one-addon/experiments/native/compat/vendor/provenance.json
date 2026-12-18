@@ -1,6 +1,6 @@
 {
   "source": "https://github.com/Luligu/matterbridge",
-  "version": "3.11.7",
+  "version": "3.11.8",
   "license": "Apache-2.0",
   "changes": "Relative import relocation only; no behavioral changes",
   "files": {
@@ -29,12 +29,12 @@
       "rewrittenSha256": "912c9efce74de4f9a604ad54a83863c0c6920801e331d9231992f6d367fcb13a"
     },
     "core/dist/behaviors/colorControlServer.d.ts": {
-      "sourceSha256": "0bf7aa3a50d8b94769162c63414887d05ca85d1497813aa143812528420a2a36",
-      "rewrittenSha256": "a8afadc848f42d26dce57fa4ae2343099f3d8a854191ff1b23f8eabcadfcfa22"
+      "sourceSha256": "316e07f7f6b64b5c2b9f914c7bd7967817f95e477797eb08bb7d03c8af238873",
+      "rewrittenSha256": "38143465eae5559a6b280b7ce99fcb87052988afd68a2deb616db2ee15e71866"
     },
     "core/dist/behaviors/colorControlServer.js": {
-      "sourceSha256": "2e3d7e469230d191b7bdb8c7431f43ae972d80cabcfeb49df32bfc5cbdd3f8aa",
-      "rewrittenSha256": "8d78added7f5449687203ee734aa30c0891d132fc4ef7b752e6f5bf230f26e2e"
+      "sourceSha256": "6140cd99686bc469c79b435e5af54ff92114760abb94d7a708aa120f6549106d",
+      "rewrittenSha256": "ba6874dbaadfbbc6611f7a697ff9bd3beca5a82ac63af6aa8795b3e1a5d866fb"
     },
     "core/dist/behaviors/deviceEnergyManagementModeServer.d.ts": {
       "sourceSha256": "fbff9c134018c77cd8ae77d4e12933dabee8390874dffb7d5a7f60cbad52d34b",
@@ -89,8 +89,8 @@
       "rewrittenSha256": "7379fd544906d3a01c09e86c4828fc7750f4568a7afe68addacf58ee6020e4b4"
     },
     "core/dist/behaviors/levelControlServer.js": {
-      "sourceSha256": "1961cd7e7e9565d7f0011b4f441ba725f3490554688f2ac71a9958d09e665115",
-      "rewrittenSha256": "266a5c08cf2e0301bebf6c6cc1424ab47863b28a1efc5e1d300378e911b7c228"
+      "sourceSha256": "b836d9c8c17901777ff07df12287afa9ffc4f21b4fd0aff36594816995912dc8",
+      "rewrittenSha256": "100cabec97fdc1118d5e3de12c73abfd0e0d7b7de2e0018e6318ebf1f52b494f"
     },
     "core/dist/behaviors/matterbridgeServer.d.ts": {
       "sourceSha256": "b9c25255c7cb2622c41b1843d1e5da74135c5524ca4af2acfd9036a0678107a0",
@@ -117,12 +117,12 @@
       "rewrittenSha256": "6a7de299bc7f622d0aa605e26e72a26fac2c5f4542c81e7ca335eac1b659915f"
     },
     "core/dist/behaviors/onOffServer.d.ts": {
-      "sourceSha256": "abb9f1dc7d5fbf9deb5eb41590c7a0e86fe4d77e1c8d49bc54855f2c7c691289",
-      "rewrittenSha256": "438e08043760586a695317f7efc49cd64d885739229d6f8182c104fff3cbb3c9"
+      "sourceSha256": "aa7e25f25a90b8c9d5ba6d4a46e550aac769c7a59fd4f2d85e997ff43c30ea70",
+      "rewrittenSha256": "1b28120042d0b438b699a6e36db37f3eaf75112eddf34b7937937f33276e6eaa"
     },
     "core/dist/behaviors/onOffServer.js": {
-      "sourceSha256": "7876239201b122ed949f7c73a90840b3a30980701b195c3ef572114a869948bb",
-      "rewrittenSha256": "a8aacb74de34410ea97978396235bc1eac65ac9cd7329a6fd06bda2410863959"
+      "sourceSha256": "697c5350c65ee97ccbf3624a644143bb47ea4c6f7dd9db08af508500b997f5b5",
+      "rewrittenSha256": "22466044f01ce7f7bb2c08663f8ac5379b8a987e3fbb1370e05479384d257fee"
     },
     "core/dist/behaviors/operationalStateServer.d.ts": {
       "sourceSha256": "5244c1e04c8ec093c22830656c210403529ca201bcd9ff564798fdf293056efc",
@@ -137,8 +137,8 @@
       "rewrittenSha256": "72b0b95ae2986aaca931580ae4b45e32074ff6334757d44e7e8cd2de16ae684c"
     },
     "core/dist/behaviors/powerSourceServer.js": {
-      "sourceSha256": "c816cd79858eccab8f0a582a7359a739600b52d66440f2fe1a3642a409799c68",
-      "rewrittenSha256": "04c21c243ea280fef35f4037e87862f98679b5f1eb49067be42e3cefc4b00ecc"
+      "sourceSha256": "19de0871f7a98cce983d64636975ac7bfba0ffb896ad29ec6817476f416f17ed",
+      "rewrittenSha256": "bf932492044975838837e80d84020cc28151481f8a21f35f287dcdd03421ccd0"
     },
     "core/dist/behaviors/pumpConfigurationAndControlServer.d.ts": {
       "sourceSha256": "946f106a78298abb47a35f82a7e72aa0d28bbafd1f01332231dc46741aa47fcd",
@@ -289,8 +289,8 @@
       "rewrittenSha256": "a3b818c494c836f5167160e6f593d518ce8d95bbfe2ff69f0ffc7129ef475fe0"
     },
     "core/dist/matterbridgeEndpoint.js": {
-      "sourceSha256": "bc8183e74675183e94858a0561a5a70474cc18affeebfb95f5d3e4e9ab11c041",
-      "rewrittenSha256": "3b7986e615e6b0d64447b2e1b124b4ea8501a1cd3a2485d0c76673b61abc0f29"
+      "sourceSha256": "3ecee98ca683dbbd00f616009db3795acddb6bcd0a52908cc1921b27274b82bd",
+      "rewrittenSha256": "9aece51c43157431b6abb6890e657a9933fd3bde40aea6ce9ca1b4ce8169811a"
     },
     "core/dist/matterbridgeEndpointCommandHandler.d.ts": {
       "sourceSha256": "5536be5b4f2bf95246b4f55ee84638edc35507763146dc77a53878a28d45c31e",
@@ -478,6 +478,7 @@
     "@matter/node/behaviors/wake-on-lan",
     "@matter/node/behaviors/water-tank-level-monitoring",
     "@matter/node/behaviors/window-covering",
+    "@matter/node/endpoints/aggregator",
     "@matter/protocol",
     "@matter/types/cluster",
     "@matter/types/clusters/account-login",

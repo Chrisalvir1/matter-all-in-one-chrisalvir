@@ -25,7 +25,7 @@ pkg.name='miao-native-compilation-candidate';pkg.private=true;delete pkg.publish
 pkg.dependencies['@miao/native-endpoints']='file:vendor/'+packed;
 for(const name of ['@matter/main','@matter/general','@matter/model','@matter/node','@matter/nodejs','@matter/protocol','@matter/types'])pkg.dependencies[name]='0.18.2';
 pkg.dependencies['node-ansi-logger']='3.3.3';
-pkg.devDependencies['@matterbridge/test-utils']='3.11.7';
+pkg.devDependencies['@matterbridge/test-utils']='3.11.8';
 await writeFile(join(output,'package.json'),JSON.stringify(pkg,null,2)+'\n');
 const replacements=new Map([
  ['matterbridge/test-utils/vitest','@matterbridge/test-utils/vitest'],

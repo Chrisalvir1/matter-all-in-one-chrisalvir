@@ -2,7 +2,7 @@ name: Build and Test
 
 on:
   push:
-    branches: [codex/miao-v2.4.23-lab, main, codex/stable-dependencies-node26]
+    branches: [codex/miao-v2.4.23-lab, main, codex/stable-dependencies-node26, codex/v2.5.0-dependencies]
     paths-ignore:
       - "**/*.md"
   pull_request:
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [26.15.0]
+        node-version: [26.15.1]
         os: [ubuntu-24.04, ubuntu-24.04-arm]
 
     steps:
@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
 
@@ -57,8 +57,8 @@ jobs:
       - name: Run unit tests
         run: npm run test
 
-      - name: Verify Matterbridge and WebRTC dependency versions
-        run: npm ls --depth=0 matterbridge werift @homebridge/hap-nodejs
+      - name: Verify native Matter and media dependency versions
+        run: npm ls --depth=0 @matter/main @matterbridge/test-utils werift ws @homebridge/hap-nodejs
 
       - name: Build add-on container
         # The ARM64 add-on validation workflow builds the native ARM64 image.
@@ -70,18 +70,18 @@ jobs:
           docker run --rm --network none --entrypoint ffprobe matter-all-in-one:test -version
 
   home-assistant-core-compatibility:
-    name: Home Assistant Core 2026.11.2 websocket contract
+    name: Home Assistant Core 2026.12.2 websocket contract
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.14.10'
-      - name: Install Home Assistant Core 2026.11.2 test dependencies
+          python-version: '3.14.11'
+      - name: Install Home Assistant Core 2026.12.2 test dependencies
         run: |
-          python -m pip install uv==0.13.9
-          uv pip install --system homeassistant==2026.11.2 pytest==9.2.0
+          python -m pip install uv==0.14.0
+          uv pip install --system homeassistant==2026.12.2 pytest==9.2.0
       - name: Verify websocket API contract
-        # HA 2026.11 must install its httpx2 alias before pytest auto-loads plugins.
+        # Load Home Assistant before pytest discovers plugins that import HTTPX.
         run: python -c 'import homeassistant; import pytest; raise SystemExit(pytest.main(["-q", "tests_core"]))'
