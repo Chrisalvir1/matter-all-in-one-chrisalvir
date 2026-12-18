@@ -9,7 +9,7 @@ const addon=process.cwd(), upstream=resolve(process.argv[2] ?? addon), target=jo
 const packages=new Map();
 for(const name of ['core','utils','types']) {
   const root=join(upstream,'node_modules/@matterbridge',name),manifest=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
-  if(manifest.version!=='3.11.7'||manifest.license!=='Apache-2.0')throw Error('Unapproved upstream package');
+  if(manifest.version!=='3.11.8'||manifest.license!=='Apache-2.0')throw Error('Unapproved upstream package');
   packages.set('@matterbridge/'+name,{root,manifest,name});
 }
 const entries=['matterbridgeEndpoint.js','matterbridgeDeviceTypes.js','devices/cooktop.js','devices/oven.js','devices/basicVideoPlayer.js','devices/roboticVacuumCleaner.js','behaviors/onOffServer.js','behaviors/fanControlServer.js','behaviors/doorLockServer.js'];
@@ -69,7 +69,7 @@ while(queue.length) {
   }
   let rewritten=source;
   for(const change of replacements.sort((a,b)=>b.start-a.start))rewritten=rewritten.slice(0,change.start)+change.text+rewritten.slice(change.end);
-  rewritten='/** Derived from '+pkg.manifest.name+'@3.11.7 '+file+'; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */\n'+rewritten;
+  rewritten='/** Derived from '+pkg.manifest.name+'@3.11.8 '+file+'; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */\n'+rewritten;
   // Keep existing attribution for byte-identical upstream sources.
   const prior=previous?.files?.[key];
   if(prior?.sourceSha256===createHash('sha256').update(source).digest('hex')) {
@@ -83,6 +83,6 @@ while(queue.length) {
 }
 await mkdir(target,{recursive:true});
 for(const p of packages.values()) {await mkdir(join(target,p.name),{recursive:true});await writeFile(join(target,p.name,'LICENSE'),await readFile(join(p.root,'LICENSE')));}
-const manifest={source:'https://github.com/Luligu/matterbridge',version:'3.11.7',license:'Apache-2.0',changes:'Relative import relocation only; no behavioral changes',files:Object.fromEntries([...imported].sort()),externalImports:[...externals].sort()};
+const manifest={source:'https://github.com/Luligu/matterbridge',version:'3.11.8',license:'Apache-2.0',changes:'Relative import relocation only; no behavioral changes',files:Object.fromEntries([...imported].sort()),externalImports:[...externals].sort()};
 await writeFile(join(target,'provenance.json'),JSON.stringify(manifest,null,2)+'\n');
 console.log(JSON.stringify({files:imported.size,externalPackages:[...new Set([...externals].filter(s=>!s.startsWith('node:')).map(s=>s.startsWith('@')?s.split('/').slice(0,2).join('/'):s.split('/')[0]))].sort()}));

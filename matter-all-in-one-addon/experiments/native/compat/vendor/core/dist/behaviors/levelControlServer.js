@@ -1,4 +1,4 @@
-/** Derived from @matterbridge/core@3.11.6 dist/behaviors/levelControlServer.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.8 dist/behaviors/levelControlServer.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
 import { LevelControlServer } from '@matter/node/behaviors/level-control';
 import { OnOffServer } from '@matter/node/behaviors/on-off';
 import { LevelControl } from '@matter/types/clusters/level-control';
@@ -6,7 +6,7 @@ import { isSoftwareUpdateBoot, MatterbridgeServer } from "./matterbridgeServer.j
 export class MatterbridgeLevelControlServer extends LevelControlServer {
     #executesIfOff(request) {
         const executeIfOff = request.optionsMask.executeIfOff ? request.optionsOverride.executeIfOff : this.state.options?.executeIfOff;
-        return !!executeIfOff || !this.features.onOff || !this.agent.has(OnOffServer) || this.agent.get(OnOffServer).state.onOff;
+        return !!executeIfOff || !this.agent.has(OnOffServer) || this.agent.get(OnOffServer).state.onOff;
     }
     initialize() {
         if (process.env.MATTERBRIDGE_CHIP_TEST)
@@ -15,10 +15,11 @@ export class MatterbridgeLevelControlServer extends LevelControlServer {
         if (this.features.lighting && !isSoftwareUpdateBoot(this.env)) {
             const state = this.state;
             const startUpCurrentLevel = state.startUpCurrentLevel ?? null;
-            const currentLevel = state.currentLevel;
-            const targetLevel = startUpCurrentLevel === 0 ? this.minLevel : (startUpCurrentLevel ?? currentLevel);
-            if (targetLevel !== currentLevel)
-                state.currentLevel = targetLevel;
+            if (startUpCurrentLevel !== null) {
+                const targetLevel = Math.min(this.maxLevel, Math.max(this.minLevel, startUpCurrentLevel));
+                if (targetLevel !== state.currentLevel)
+                    state.currentLevel = targetLevel;
+            }
         }
         return result;
     }

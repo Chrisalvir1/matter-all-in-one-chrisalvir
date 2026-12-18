@@ -144,6 +144,43 @@ describe("Matterbridge 3.11.6 functional parity & CHIP conformance on MIAO endpo
       light.getAttribute(ColorControl.Cluster, "colorTemperatureMireds"),
     ).toBe(350);
 
+    const commands: string[] = [];
+    light.addCommandHandler("OnOff.on", async () => {
+      commands.push("OnOff.on");
+    });
+    light.addCommandHandler("LevelControl.moveToLevelWithOnOff", async () => {
+      commands.push("LevelControl.moveToLevelWithOnOff");
+    });
+
+    await light.act(async (agent) => {
+      await agent.levelControl.moveToLevelWithOnOff({
+        level: 160,
+        transitionTime: 0,
+        optionsMask: { executeIfOff: false },
+        optionsOverride: { executeIfOff: false },
+      });
+    });
+    expect(light.getAttribute(OnOff.Cluster, "onOff")).toBe(true);
+    expect(commands).toEqual(["LevelControl.moveToLevelWithOnOff"]);
+
+    await light.act(async (agent) => {
+      const options = {
+        optionsMask: { executeIfOff: false },
+        optionsOverride: { executeIfOff: false },
+      };
+      await agent.colorControl.moveSaturation({
+        ...options,
+        moveMode: ColorControl.MoveMode.Up,
+        rate: 10,
+      });
+      await agent.colorControl.moveColor({ ...options, rateX: 10, rateY: -10 });
+    });
+    expect(light.getAttribute(ColorControl.Cluster, "currentSaturation")).toBe(
+      254,
+    );
+    expect(light.getAttribute(ColorControl.Cluster, "currentX")).toBe(65279);
+    expect(light.getAttribute(ColorControl.Cluster, "currentY")).toBe(0);
+
     // 3. OnOff scene/timer commands update state and invoke handlers
     await light.act(async (agent) => {
       await agent.onOff.onWithTimedOff({

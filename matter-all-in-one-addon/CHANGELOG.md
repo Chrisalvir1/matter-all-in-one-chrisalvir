@@ -1,3 +1,9 @@
+## [2.5.0] — Motor nativo y dependencias estables
+
+- Compatibilidad de endpoints de Matterbridge 3.11.8 sobre Matter.js 0.18.2. Los comandos de brillo que encienden o apagan una luz evitan duplicar el comando de encendido, y el brillo de arranque se ajusta a los límites del dispositivo.
+- ColorControl usa los límites de saturación y coordenadas XY de Matter.js. Los descriptores de accesorios compuestos y las fuentes de alimentación incluyen los endpoints descendientes.
+- TypeScript 7.1.2 estable, Node.js 26.15.1 LTS, MQTT.js 5.18.0, ws 8.23.3, MCP 2.6.0, Vite 8.4.4 y Lucide React 1.94.0.
+
 ## [2.4.24] — Emparejamiento Matter rápido sobre IPv6 ULA y Link-Local
 
 - **Socket UDP6 sin restricción a link-local (`experiments/native/platform-runtime.mjs`):** evita fijar `listeningAddressIpv6` únicamente a la dirección `fe80::` (link-local) al crear/iniciar los nodos Matter, permitiendo que el socket escuche en `::` y acepte paquetes tanto por IPv6 ULA (`fd79:...` de Thread/HomePod) como por link-local e IPv4 durante el emparejamiento en Apple Casa.

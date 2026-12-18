@@ -28,8 +28,8 @@ jobs:
           trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
           cp matter-all-in-one-addon/experiments/native/standalone-{host,migration,host.test,storage-audit,storage-audit.test}.mjs "$LAB/"
           cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
-          printf '%s\n' '{"name":"miao-standalone-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.6","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.2","werift":"0.29.4"}}' > "$LAB/package.json"
-          printf '%s\n' 'FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
+          printf '%s\n' '{"name":"miao-standalone-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.3","werift":"0.29.4"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
           docker build -t miao-standalone:ci "$LAB"
           docker network create --internal --ipv6 "$NET"
           docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 miao-standalone:ci sh -ec 'node --test standalone-host.test.mjs standalone-storage-audit.test.mjs && node standalone-migration.mjs legacy && mv node_modules/matterbridge /tmp/legacy-matterbridge && mv node_modules/@matterbridge /tmp/legacy-scope && node standalone-migration.mjs native && mv /tmp/legacy-matterbridge node_modules/matterbridge && mv /tmp/legacy-scope node_modules/@matterbridge && node standalone-migration.mjs rollback' | tee "$LAB/results.log"
@@ -54,9 +54,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: '26.15.0'
+          node-version: '26.15.1'
       - name: Native lease recovery and proxy lifecycle
         run: node --test matter-all-in-one-addon/experiments/native/native-lease.test.mjs matter-all-in-one-addon/experiments/native/native-services.test.mjs
       - name: Build guarded native candidate without Matterbridge runtime
@@ -148,8 +148,8 @@ jobs:
           trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
           cp matter-all-in-one-addon/experiments/native/standalone-{host,migration}.mjs "$LAB/"
           cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
-          printf '%s\n' '{"name":"miao-isolation-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.6","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.2","werift":"0.29.4"}}' > "$LAB/package.json"
-          printf '%s\n' 'FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
+          printf '%s\n' '{"name":"miao-isolation-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.3","werift":"0.29.4"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
           docker build -t miao-rollback-isolation:ci "$LAB"
           docker network create --internal --ipv6 "$NET"
           docker run --rm --network "$NET" --env MATTER_PATH_ROOT=/tmp/miao-native-ci/storage --env MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage --env MATTER_STORAGE_CLEAR=false --env MIAO_SYNTHETIC_CI=1 --env MIAO_MIGRATION_VARIANT="$VARIANT" --env MIAO_CASE_TRACE=1 miao-rollback-isolation:ci sh -ec 'node standalone-migration.mjs legacy; if [ "$MIAO_MIGRATION_VARIANT" = wrapper-only ]; then mv node_modules/matterbridge /tmp/legacy-matterbridge; mv node_modules/@matterbridge /tmp/legacy-scope; fi; node standalone-migration.mjs native; if [ "$MIAO_MIGRATION_VARIANT" = wrapper-only ]; then mv /tmp/legacy-matterbridge node_modules/matterbridge; mv /tmp/legacy-scope node_modules/@matterbridge; fi; node standalone-migration.mjs rollback' | tee "$LAB/results.log"
@@ -183,8 +183,8 @@ jobs:
           trap cleanup EXIT
           cp matter-all-in-one-addon/experiments/native/standalone-host.mjs matter-all-in-one-addon/experiments/native/standalone-live-*.mjs "$LAB/"
           cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
-          printf '%s\n' '{"name":"miao-live-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.6","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.2","werift":"0.29.4"}}' > "$LAB/package.json"
-          printf '%s\n' 'FROM node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' > "$LAB/Dockerfile"
+          printf '%s\n' '{"name":"miao-live-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.3","werift":"0.29.4"}}' > "$LAB/package.json"
+          printf '%s\n' 'FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' > "$LAB/Dockerfile"
           docker build -t miao-live-migration:ci "$LAB"
           mkdir -m 700 "$LAB/shared"
           mkdir -m 700 "$LAB/shared/"{server,controller,signals}
@@ -237,9 +237,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: '26.15.0'
+          node-version: '26.15.1'
       - name: Assemble candidate, build native image from HEAD, and run migration + fault tests
         working-directory: matter-all-in-one-addon
         run: |

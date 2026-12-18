@@ -1,7 +1,7 @@
-/** Derived from @matterbridge/core@3.11.7 dist/matterbridgeEndpoint.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.8 dist/matterbridgeEndpoint.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
 import { Lifecycle, UINT16_MAX, UINT32_MAX } from '@matter/general';
 import { DeviceClassification } from '@matter/model';
-import { Endpoint, MutableEndpoint, SupportedBehaviors, } from '@matter/node';
+import { Endpoint, IndexBehavior, MutableEndpoint, SupportedBehaviors, } from '@matter/node';
 import { AirQualityServer } from '@matter/node/behaviors/air-quality';
 import { BooleanStateServer } from '@matter/node/behaviors/boolean-state';
 import { BridgedDeviceBasicInformationServer } from '@matter/node/behaviors/bridged-device-basic-information';
@@ -85,7 +85,7 @@ import { MatterbridgeThermostatServer } from "./behaviors/thermostatServer.js";
 import { MatterbridgeValveConfigurationAndControlServer } from "./behaviors/valveConfigurationAndControlServer.js";
 import { MatterbridgeWaterTankLevelMonitoringServer } from "./behaviors/waterTankLevelMonitoringServer.js";
 import { MatterbridgeLiftTiltWindowCoveringServer, MatterbridgeLiftWindowCoveringServer, MatterbridgeTiltWindowCoveringServer } from "./behaviors/windowCoveringServer.js";
-import { DeviceClasses } from "./matterbridgeDeviceTypes.js";
+import { bridgedNode, DeviceClasses } from "./matterbridgeDeviceTypes.js";
 import { CommandHandler, } from "./matterbridgeEndpointCommandHandler.js";
 import { addClusterClients, addClusterServers, addFixedLabel, addOptionalClusterClients, addOptionalClusterServers, addRequiredClusterClients, addRequiredClusterServers, addUserLabel, checkNotLatinCharacters, createUniqueId, defaultFor, emitCommand, featuresFor, generateUniqueId, getApparentElectricalPowerMeasurementClusterServer, getAttribute, getAttributeId, getBehavior, getBehaviourTypesFromClusterClientIds, getBehaviourTypesFromClusterServerIds, getCluster, getClusterId, getDefaultDeviceEnergyManagementClusterServer, getDefaultDeviceEnergyManagementModeClusterServer, getDefaultElectricalEnergyMeasurementClusterServer, getDefaultElectricalPowerMeasurementClusterServer, getDefaultFlowMeasurementClusterServer, getDefaultIlluminanceMeasurementClusterServer, getDefaultLiftTiltWindowCoveringClusterServer, getDefaultOccupancySensingClusterServer, getDefaultOperationalStateClusterServer, getDefaultPowerSourceBatteryClusterServer, getDefaultPowerSourceRechargeableBatteryClusterServer, getDefaultPowerSourceReplaceableBatteryClusterServer, getDefaultPowerSourceWiredClusterServer, getDefaultPressureMeasurementClusterServer, getDefaultRelativeHumidityMeasurementClusterServer, getDefaultSoilMeasurementClusterServer, getDefaultTemperatureMeasurementClusterServer, getDefaultTiltWindowCoveringClusterServer, getDefaultWindowCoveringClusterServer, getExportedElectricalEnergyMeasurementClusterServer, getImportedElectricalEnergyMeasurementClusterServer, invokeBehaviorCommand, lowercaseFirstLetter, setAttribute, setCluster, subscribeAttribute, subscribeCommand, triggerEvent, updateAttribute, } from "./matterbridgeEndpointHelpers.js";
 logModuleLoaded('MatterbridgeEndpoint');
@@ -215,6 +215,8 @@ export class MatterbridgeEndpoint extends Endpoint {
             logLevel: debug ? "debug" : MatterbridgeEndpoint.logLevel,
         });
         this.log.debug(`${YELLOW}new${db} MatterbridgeEndpoint: ${zb}${'0x' + firstDefinition.code.toString(16).padStart(4, '0')}${db}-${zb}${firstDefinition.name}${db} mode: ${CYAN}${this.mode}${db} id: ${CYAN}${optionsV8.id}${db} number: ${CYAN}${optionsV8.number}${db} taglist: ${CYAN}${options.tagList ? debugStringify(options.tagList) : 'undefined'}${db}`);
+        if (this.deviceTypes.has(bridgedNode.code))
+            this.behaviors.require(IndexBehavior);
         this.behaviors.require(MatterbridgeServer, { log: this.log, commandHandler: this.commandHandler });
     }
     static async loadInstance(definition, options = {}, debug = false) {

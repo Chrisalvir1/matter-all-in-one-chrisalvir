@@ -1,6 +1,6 @@
 {
   "name": "matter-all-in-one-addon",
-  "version": "2.4.24",
+  "version": "2.5.0",
   "description": "Matterbridge all-in-one addon with local storage, web UI and Home Assistant Ingress support with complete Scrypted, BLE, Smart Dimmers, Vacuum, AC, Climate, Lock and Multi-Platform ecosystem compatibility",
   "author": "chrisalvir",
   "license": "Apache-2.0",
@@ -8,7 +8,7 @@
   "bugs": "https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/issues",
   "homepage": "https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir",
   "engines": {
-    "node": ">=26.15.0 <27"
+    "node": ">=26.15.1 <27"
   },
   "type": "module",
   "main": "dist/index.js",
@@ -21,10 +21,10 @@
   ],
   "dependencies": {
     "@homebridge/hap-nodejs": "file:vendor/homebridge-hap-nodejs-2.3.1-homekit4k.1-miao.tgz",
-    "mqtt": "^5.17.0",
+    "mqtt": "^5.18.0",
     "undici": "^8.14.1",
     "werift": "0.29.4",
-    "ws": "8.23.2",
+    "ws": "8.23.3",
     "@miao/native-endpoints": "file:experiments/native/compat",
     "@matter/main": "0.18.2",
     "@matter/general": "0.18.2",
@@ -34,7 +34,7 @@
     "@matter/protocol": "0.18.2",
     "@matter/types": "0.18.2",
     "node-ansi-logger": "3.3.3",
-    "@modelcontextprotocol/server": "2.5.0"
+    "@modelcontextprotocol/server": "2.6.0"
   },
   "scripts": {
     "clean": "node scripts/clean-dist.mjs",
@@ -65,15 +65,15 @@
   ],
   "matterbridge": {
     "name": "matter-all-in-one-chrisalvir",
-    "version": "2.4.24",
+    "version": "2.5.0",
     "author": "chrisalvir",
     "description": "Standards-based Matter 1.6.1 bridge for Home Assistant"
   },
   "overrides": {
-    "brace-expansion": "5.1.4",
+    "brace-expansion": "5.1.6",
     "ip-address": "10.7.7",
     "follow-redirects": "1.16.3",
-    "minimatch": "^11.0.13",
+    "minimatch": "^11.0.18",
     "ws": "$ws",
     "multer": "^2.5.0",
     "rimraf": {

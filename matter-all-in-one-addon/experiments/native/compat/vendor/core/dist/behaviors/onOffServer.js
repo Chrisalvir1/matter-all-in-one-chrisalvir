@@ -1,11 +1,13 @@
-/** Derived from @matterbridge/core@3.11.6 dist/behaviors/onOffServer.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.8 dist/behaviors/onOffServer.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+import { LevelControlServer } from '@matter/node/behaviors/level-control';
 import { OnOffServer } from '@matter/node/behaviors/on-off';
+import { AggregatorEndpoint } from '@matter/node/endpoints/aggregator';
 import { OnOff } from '@matter/types/clusters/on-off';
 import { isSoftwareUpdateBoot, MatterbridgeServer } from "./matterbridgeServer.js";
 export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Lighting) {
     initialize() {
         const result = super.initialize();
-        if (this.features.lighting && !isSoftwareUpdateBoot(this.env)) {
+        if (this.features.lighting && this.endpoint.ownerOfType(AggregatorEndpoint) && !isSoftwareUpdateBoot(this.env)) {
             const startUpOnOff = this.state.startUpOnOff ?? null;
             if (startUpOnOff !== null) {
                 const currentOnOff = this.state.onOff;
@@ -18,6 +20,10 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
     }
     async on() {
         if (process.env.MATTERBRIDGE_CHIP_TEST) {
+            await super.on();
+            return;
+        }
+        if (this.#calledByLevelCommand()) {
             await super.on();
             return;
         }
@@ -37,6 +43,10 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
     }
     async off() {
         if (process.env.MATTERBRIDGE_CHIP_TEST) {
+            await super.off();
+            return;
+        }
+        if (this.#calledByLevelCommand()) {
             await super.off();
             return;
         }
@@ -135,5 +145,10 @@ export class MatterbridgeOnOffServer extends OnOffServer.with(OnOff.Feature.Ligh
         await super.onWithTimedOff(request);
         if (executes)
             this.endpoint.emitCommand(OnOff, 'onWithTimedOff', request, this.context);
+    }
+    #calledByLevelCommand() {
+        if (!this.endpoint.behaviors.has(LevelControlServer))
+            return false;
+        return this.endpoint.behaviors.internalsOf(LevelControlServer).onOffChangesOfLevelCommands.has(this.context.transaction);
     }
 }

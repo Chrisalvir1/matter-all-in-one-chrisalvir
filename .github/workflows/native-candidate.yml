@@ -19,9 +19,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: '26.15.0'
+          node-version: '26.15.1'
       - name: Build and identify the exact add-on image from HEAD
         working-directory: matter-all-in-one-addon
         run: |
@@ -79,7 +79,7 @@ jobs:
           for(const n of ['werift','ws']){
             const key='node_modules/'+n;
             assert.deepEqual(Object.keys(lock).filter(k=>k===key||k.endsWith('/'+key)),[key]);
-            assert.equal(lock[key].version,n==='werift'?'0.29.4':'8.23.2');
+            assert.equal(lock[key].version,n==='werift'?'0.29.4':'8.23.3');
           }
           for(const [k,v] of Object.entries(lock)) if(/node_modules\/(matterbridge|@matterbridge\/)/.test(k))assert.equal(v.dev,true,k+' must remain dev-only');
           JS

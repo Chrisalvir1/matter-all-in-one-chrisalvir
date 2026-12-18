@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.4.24
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.5.0
 
-> **MAIOC 2.4.24** corrige el bloqueo de emparejamiento Matter (*"Conectando..."*) permitiendo que los nodos escuchen en IPv6 ULA (`fd79:...`) además de link-local e IPv4.
+> **MAIOC 2.5.0** actualiza el motor nativo con compatibilidad de endpoints de Matterbridge 3.11.8, TypeScript 7.1.2 y Node.js 26.15.1 LTS.
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -129,7 +129,7 @@ Ingress 8283; API interna 8285; MCP local `127.0.0.1:8290/mcp` y stdio. No publi
 
 ## Base técnica
 
-Matter.js 0.18.2 · Node.js 26.15.0 · HAP-NodeJS 2.3.1-homekit4k.1 (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift 0.29.4 · WebSocket 8.23.2 · Undici 8.14.1 · MCP SDK 2.5.0 · TypeScript 7.1.1 RC (compilación). MAIOC utiliza bibliotecas de código abierto con sus licencias y atribuciones correspondientes.
+Matter.js 0.18.2 · Node.js 26.15.1 · HAP-NodeJS 2.3.1-homekit4k.1 (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift 0.29.4 · WebSocket 8.23.3 · Undici 8.14.1 · MCP SDK 2.5.0 · TypeScript 7.1.1 RC (compilación). MAIOC utiliza bibliotecas de código abierto con sus licencias y atribuciones correspondientes.
 
 ## Documentación
 
