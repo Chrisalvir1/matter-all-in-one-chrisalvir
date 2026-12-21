@@ -20,7 +20,7 @@ permissions:
 jobs:
   validate-tag:
     name: Validate exact release source
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     defaults:
       run:
         working-directory: matter-all-in-one-addon
@@ -57,39 +57,74 @@ jobs:
 
   native-container-smoke:
     needs: validate-tag
-    name: Native container validation (${{ matrix.arch }})
+    name: Native container build, validate and push (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             arch: amd64
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-26.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build without publishing
-        working-directory: matter-all-in-one-addon
-        run: docker build --pull --platform linux/${{ matrix.arch }} --tag matter-native:ci .
-      - name: Verify image and production services
+      - name: Read add-on version
+        id: metadata
         run: |
-          test "$(docker image inspect matter-native:ci --format '{{.Architecture}}')" = '${{ matrix.arch }}'
-          docker run --rm --network none --entrypoint node matter-native:ci scripts/verify-runtime.mjs
+          version="$(sed -nE 's/^version:[[:space:]]*"?([^"[:space:]]+)"?$/\1/p' matter-all-in-one-addon/config.yaml)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build native image
+        working-directory: matter-all-in-one-addon
+        env:
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          docker build --pull --platform linux/${{ matrix.arch }} \
+            --build-arg BUILD_VERSION="$VERSION" \
+            --label "io.hass.type=app" \
+            --label "io.hass.name=Matter All-in-One Bridge" \
+            --label "io.hass.description=Expose Home Assistant entities through one stable Matter bridge with HomeKit-compatible mappings." \
+            --label "org.opencontainers.image.source=https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            --tag "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${VERSION}-${{ matrix.arch }}" .
+      - name: Verify image and production services
+        env:
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          IMAGE="ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${VERSION}-${{ matrix.arch }}"
+          test "$(docker image inspect "$IMAGE" --format '{{.Architecture}}')" = '${{ matrix.arch }}'
+          docker run --rm --network none --entrypoint node "$IMAGE" scripts/verify-runtime.mjs
           # Starting without Supervisor configuration must fail closed (78).
           status=0
-          docker run --rm --network none matter-native:ci || status=$?
+          docker run --rm --network none "$IMAGE" || status=$?
           test "$status" -eq 78
-          docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg matter-native:ci -version
-          docker run --rm --network none --entrypoint ffprobe matter-native:ci -version
+          docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg "$IMAGE" -version
+          docker run --rm --network none --entrypoint ffprobe "$IMAGE" -version
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push verified native image
+        env:
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          docker push "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${VERSION}-${{ matrix.arch }}"
 
   build-and-publish:
     needs: [validate-tag, native-container-smoke]
-    name: Build multi-arch image and publish to GHCR
-    runs-on: ubuntu-latest
+    name: Create multi-arch manifest and publish to GHCR
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.metadata.outputs.version }}
+    env:
+      IMAGE: ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,9 +145,6 @@ jobs:
         working-directory: matter-all-in-one-addon
         run: node scripts/verify-ha-changelog.mjs
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -123,28 +155,19 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push multi-arch Docker image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ./matter-all-in-one-addon
-          platforms: linux/amd64,linux/arm64
-          build-args: |
-            BUILD_VERSION=${{ steps.metadata.outputs.version }}
-          push: true
-          tags: |
-            ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${{ steps.metadata.outputs.version }}
-          labels: |
-            io.hass.type=app
-            io.hass.name=Matter All-in-One Bridge
-            io.hass.description=Expose Home Assistant entities through one stable Matter bridge with HomeKit-compatible mappings.
-            org.opencontainers.image.source=https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir
-            org.opencontainers.image.version=${{ steps.metadata.outputs.version }}
-            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Publish multi-arch manifest from native images
+        env:
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create -t "$IMAGE:$VERSION" \
+            "$IMAGE:${VERSION}-amd64" \
+            "$IMAGE:${VERSION}-arm64"
 
   verify-public:
     name: Verify image and promote exact digest to latest
     needs: build-and-publish
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     env:
       VERSION: ${{ needs.build-and-publish.outputs.version }}
       IMAGE: ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir
@@ -195,7 +218,7 @@ jobs:
     name: Publish GitHub release after the HA image is verified
     needs: verify-public
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout release notes
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

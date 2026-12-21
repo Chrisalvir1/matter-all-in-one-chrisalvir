@@ -18,7 +18,7 @@ permissions:
 jobs:
   publish-candidate:
     if: github.ref == 'refs/heads/experiment/miao-native-host-runtime'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
@@ -76,7 +76,7 @@ jobs:
           printf '## MAIOC v2.4.0 candidate\n\nSource: `%s`\n\nTag: `%s`\n\nImage: `%s@%s`\n\nEtapa B candidate ready for manual Home Assistant validation; no stable tag or latest change.\n' "$SOURCE_SHA" "$CANDIDATE_TAG" "$IMAGE" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
   verify-public:
     needs: publish-candidate
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Verify anonymous access to candidate image
         run: docker buildx imagetools inspect "ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir:${{ needs.publish-candidate.outputs.tag }}"
