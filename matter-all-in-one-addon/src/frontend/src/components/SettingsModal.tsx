@@ -185,20 +185,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <motion.div
+    <div
       className="modal-backdrop open"
       id="settings-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.18 }}
     >
       <motion.section
         className="modal modal-settings-wide lg-sheet"
-        initial={{ opacity: 0, scale: 0.96, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={sheetSpring}
       >
         <button
@@ -1053,6 +1050,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
         <DevelopmentSupport />
       </motion.section>
-    </motion.div>
+    </div>
   );
 };

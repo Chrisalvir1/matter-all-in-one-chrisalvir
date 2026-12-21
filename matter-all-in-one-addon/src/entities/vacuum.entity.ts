@@ -189,7 +189,7 @@ export class VacuumEntity extends BaseEntity {
           if (
             dc === "battery" ||
             (/(battery|bateria|electricity[_ ]left)/i.test(label) &&
-              unit === "%")
+              (unit === "%" || unit === ""))
           ) {
             const level = parseLevel(stateObj);
             if (level !== null) return level;
@@ -553,6 +553,29 @@ export class VacuumEntity extends BaseEntity {
       this.platform.log,
     );
 
+    const initialBattery =
+      this.getLinkedBatteryLevel() ?? initialUpdate.batteryLevel;
+    if (initialBattery !== null) {
+      const clampedBattery = Math.min(
+        100,
+        Math.max(0, Math.round(initialBattery)),
+      );
+      safeSetAttribute(
+        this.endpoint as any,
+        "powerSource" as any,
+        "batPercentRemaining",
+        clampedBattery * 2,
+        this.platform.log,
+      );
+      safeSetAttribute(
+        this.endpoint as any,
+        "powerSource" as any,
+        "batChargeLevel",
+        clampedBattery <= 10 ? 2 : clampedBattery <= 20 ? 1 : 0,
+        this.platform.log,
+      );
+    }
+
     this.registerCommandHandlers();
 
     return this.endpoint as unknown as MatterbridgeEndpoint;
@@ -636,13 +659,27 @@ export class VacuumEntity extends BaseEntity {
         }
       }
 
-      const batteryLevel = update.batteryLevel ?? this.getLinkedBatteryLevel();
-      if (batteryLevel !== null) {
+      // Prefer the live linked HA battery sensor (e.g. Tuya DPS electricity_left)
+      // over potentially stale attributes on the vacuum entity itself.
+      const rawBatteryLevel =
+        this.getLinkedBatteryLevel() ?? update.batteryLevel;
+      if (rawBatteryLevel !== null) {
+        const clampedBattery = Math.min(
+          100,
+          Math.max(0, Math.round(rawBatteryLevel)),
+        );
         await syncFunc(
           endpoint as any,
           "powerSource" as any,
           "batPercentRemaining",
-          Math.round(batteryLevel * 2),
+          clampedBattery * 2,
+          this.platform.log,
+        );
+        await syncFunc(
+          endpoint as any,
+          "powerSource" as any,
+          "batChargeLevel",
+          clampedBattery <= 10 ? 2 : clampedBattery <= 20 ? 1 : 0,
           this.platform.log,
         );
       }

@@ -1,3 +1,10 @@
+## [2.5.2] — Correcciones visuales móvil, modales sin parpadeo y batería real de Vacuum
+
+- **Cuadrícula móvil sin desbordes ni recortes (`liquid-glass.css`, `DeviceCard.tsx`):** `min-width: 0` en tarjetas y filas; cámaras sin `aspect-ratio: 1 / 1` vacío; pills sin recorte vertical; botón `Configurar` limpio en móvil; badge compacto (`1/2 vinc.`) y emoji duplicado corregido.
+- **Modales sin parpadeo en iOS WebKit:** un único `backdrop-filter: blur(8px)` en el scrim, superficie sólida esmerilada `.lg-sheet` y entrada `y: 20 → 0`.
+- **Batería real de Vacuum (`src/entities/vacuum.entity.ts`):** prioriza `getLinkedBatteryLevel()`, admite `electricity_left` sin unidad explícita e inicializa `batPercentRemaining` y `batChargeLevel` al arrancar.
+- **CI en Ubuntu 26.04 sin QEMU:** publicación multi-arch nativa más rápida.
+
 ## [2.5.1] — Rediseño Liquid Glass, limpieza integral y mejoras de latencia/color
 
 - **Interfaz Liquid Glass / SwiftUI (`motion/react` + `lucide-react`):** nuevo sistema visual `liquid-glass.css`, primitivas animadas (`MotionPrimitives.tsx`: `GlassButton`, `LiquidSwitch`, `LiquidSegmentedControl`), *bottom sheets* en móvil, cuadrícula cuadrada compacta tipo Apple Casa (`2` columnas en móvil, `auto-fill` en web), filtro por habitación/área de Home Assistant y modales actualizados con `<MotionConfig reducedMotion="user">`.

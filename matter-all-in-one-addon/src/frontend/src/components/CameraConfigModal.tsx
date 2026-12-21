@@ -764,19 +764,12 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     downloadDiagnosticText(cameraId, diagnosticText);
 
   return (
-    <motion.div
-      className="modal-backdrop open"
-      role="dialog"
-      aria-modal="true"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.18 }}
-    >
+    <div className="modal-backdrop open" role="dialog" aria-modal="true">
       <motion.section
         className="modal modal-wide lg-sheet"
         style={{ maxWidth: 940 }}
-        initial={{ opacity: 0, scale: 0.96, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={sheetSpring}
       >
         <button
@@ -2308,6 +2301,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
           </div>
         </div>
       </motion.section>
-    </motion.div>
+    </div>
   );
 };

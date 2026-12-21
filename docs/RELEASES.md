@@ -1,5 +1,6 @@
 # Historial de versiones
 
+- [v2.5.2](RELEASE_NOTES_2.5.2.md) · Cuadrícula móvil, modales sin parpadeo, batería real de Vacuum y CI Ubuntu 26.04 sin QEMU.
 - [v2.5.1](RELEASE_NOTES_2.5.1.md) · Rediseño Liquid Glass, limpieza integral y mejoras de latencia/color.
 - [v2.5.0](RELEASE_NOTES_2.5.0.md) · Control de luces, accesorios compuestos y dependencias estables.
 

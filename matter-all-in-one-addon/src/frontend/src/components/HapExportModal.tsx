@@ -107,20 +107,17 @@ export const HapExportModal: React.FC<HapExportModalProps> = ({
   };
 
   return (
-    <motion.div
+    <div
       className="modal-backdrop open lg-hap-backdrop"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.18 }}
     >
       <motion.div
         className="modal lg-hap-modal lg-sheet"
         onClick={(e) => e.stopPropagation()}
-        initial={{ opacity: 0, scale: 0.94, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={sheetSpring}
       >
         {/* Header */}
@@ -261,6 +258,6 @@ export const HapExportModal: React.FC<HapExportModalProps> = ({
           </button>
         </div>
       </motion.div>
-    </motion.div>
+    </div>
   );
 };

@@ -1,3 +1,10 @@
+## [2.5.2] — Correcciones visuales móvil, modales sin parpadeo y batería real de Vacuum
+
+- **Cuadrícula móvil sin desbordes ni recortes (`liquid-glass.css`, `DeviceCard.tsx`):** `min-width: 0` y ancho acotado en tarjetas y filas internas; se elimina el `aspect-ratio: 1 / 1` fijo que dejaba huecos vacíos en tarjetas de cámara (`ha-camera-card`) y el `max-height: 44px` que cortaba pills por la mitad; botón `Configurar` a ancho completo dentro de cada tarjeta en móvil y badge compacto (`1/2 vinc.`), eliminando además el emoji duplicado en `Desconectado`.
+- **Modales fluidos sin parpadeo en iOS WebKit (`liquid-glass.css`, `DeviceModal.tsx`, `CameraConfigModal.tsx`, `SettingsModal.tsx`, `HapExportModal.tsx`):** se elimina el doble `backdrop-filter` animado (`opacity` + `scale`) que causaba flashes en el primer frame; ahora usa un único scrim `blur(8px)`, superficie sólida esmerilada en `.lg-sheet` y deslizamiento suave `y: 20 → 0`.
+- **Batería real de Vacuum (`src/entities/vacuum.entity.ts`):** prioriza el sensor vinculado en vivo (`getLinkedBatteryLevel()`) sobre atributos `battery_level` obsoletos, admite sensores Tuya `electricity_left` con unidad `"%"` o vacía e inicializa `batPercentRemaining` (`0–200`) y `batChargeLevel` desde `createEndpoint()`.
+- **CI más rápido en Ubuntu 26.04:** migración de todos los workflows a `ubuntu-26.04` / `ubuntu-26.04-arm` y publicación multi-arch nativa desde cada runner sin emulación QEMU.
+
 ## [2.5.1] — Rediseño Liquid Glass, limpieza integral y mejoras de latencia/color
 
 - **Interfaz Liquid Glass / SwiftUI (`motion/react` + `lucide-react`):** nuevo sistema visual `liquid-glass.css`, primitivas animadas (`MotionPrimitives.tsx`: `GlassButton`, `LiquidSwitch`, `LiquidSegmentedControl`), *bottom sheets* en móvil, cuadrícula cuadrada compacta tipo Apple Casa (`2` columnas en móvil, `auto-fill` en web), filtro por habitación/área de Home Assistant y modales actualizados (`DeviceModal`, `CameraConfigModal`, `SettingsModal`, `HapExportModal`) con `<MotionConfig reducedMotion="user">`.

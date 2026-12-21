@@ -179,8 +179,8 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
               : "0/1 Matter"
             : isMultiGang
               ? commissioned > 0
-                ? `${commissioned}/${primaryEntities.length} vinculados`
-                : `${exported}/${primaryEntities.length} en Matter`
+                ? `${commissioned}/${primaryEntities.length} vinc.`
+                : `${exported}/${primaryEntities.length} Matter`
               : `${exported}/${primaryEntities.length}`}
         </span>
       </div>
@@ -270,7 +270,7 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
             ⚠️{" "}
             {problematicEntities.length === 1 && isMultiGang
               ? `${problematicEntities[0].name || "Botón"}: Desconectado`
-              : "⚠️ Desconectado"}
+              : "Desconectado"}
           </span>
         ) : hasIssue ? (
           <span

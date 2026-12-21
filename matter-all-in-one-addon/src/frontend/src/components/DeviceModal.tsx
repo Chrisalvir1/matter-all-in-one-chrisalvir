@@ -1241,20 +1241,17 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   ).size;
 
   return (
-    <motion.div
+    <div
       className="modal-backdrop device-modal-backdrop open"
       id="device-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="device-modal-name"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.18 }}
     >
       <motion.section
         className="modal modal-wide modal-fullscreen device-modal-shell lg-sheet"
-        initial={{ opacity: 0, scale: 0.97, y: 18 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
+        initial={{ y: 20 }}
+        animate={{ y: 0 }}
         transition={sheetSpring}
       >
         <button
@@ -3340,6 +3337,6 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           showToast={showToast}
         />
       )}
-    </motion.div>
+    </div>
   );
 };
