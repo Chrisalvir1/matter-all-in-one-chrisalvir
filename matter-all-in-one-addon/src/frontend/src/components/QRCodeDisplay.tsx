@@ -22,10 +22,10 @@ interface QRCodeDisplayProps {
  * Variant "purple": Royal violet & purple for HAP HEVC / HKSV3
  * Variant "mono": Sleek dark graphite & silver for Matter IoT
  */
-export const AppleHomeModernIcon: React.FC<{ variant?: "color" | "mono" | "purple"; size?: number }> = ({
-  variant = "color",
-  size = 48,
-}) => {
+export const AppleHomeModernIcon: React.FC<{
+  variant?: "color" | "mono" | "purple";
+  size?: number;
+}> = ({ variant = "color", size = 48 }) => {
   const isPurple = variant === "purple";
   const isColor = variant === "color";
   const p = isPurple ? "purp" : isColor ? "col" : "mon";
@@ -43,65 +43,206 @@ export const AppleHomeModernIcon: React.FC<{ variant?: "color" | "mono" | "purpl
       <defs>
         {isPurple ? (
           <>
-            <linearGradient id={`${p}-out`} x1="50" y1="8" x2="50" y2="92" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={`${p}-out`}
+              x1="50"
+              y1="8"
+              x2="50"
+              y2="92"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#9333ea" />
               <stop offset="100%" stopColor="#7e22ce" />
             </linearGradient>
-            <linearGradient id={`${p}-mid`} x1="50" y1="26" x2="50" y2="82" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={`${p}-mid`}
+              x1="50"
+              y1="26"
+              x2="50"
+              y2="82"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#c084fc" />
               <stop offset="100%" stopColor="#a855f7" />
             </linearGradient>
-            <linearGradient id={`${p}-in`} x1="50" y1="44" x2="50" y2="74" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={`${p}-in`}
+              x1="50"
+              y1="44"
+              x2="50"
+              y2="74"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#faf5ff" />
               <stop offset="100%" stopColor="#f3e8ff" />
             </linearGradient>
-            <filter id={`${p}-sh1`} x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse">
-              <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" floodColor="#581c87" floodOpacity="0.4" />
+            <filter
+              id={`${p}-sh1`}
+              x="0"
+              y="0"
+              width="100"
+              height="100"
+              filterUnits="userSpaceOnUse"
+            >
+              <feDropShadow
+                dx="0"
+                dy="2.5"
+                stdDeviation="2.5"
+                floodColor="#581c87"
+                floodOpacity="0.4"
+              />
             </filter>
-            <filter id={`${p}-sh2`} x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse">
-              <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" floodColor="#6b21a8" floodOpacity="0.3" />
+            <filter
+              id={`${p}-sh2`}
+              x="0"
+              y="0"
+              width="100"
+              height="100"
+              filterUnits="userSpaceOnUse"
+            >
+              <feDropShadow
+                dx="0"
+                dy="1.5"
+                stdDeviation="1.5"
+                floodColor="#6b21a8"
+                floodOpacity="0.3"
+              />
             </filter>
           </>
         ) : isColor ? (
           <>
-            <linearGradient id={`${p}-out`} x1="50" y1="8" x2="50" y2="92" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={`${p}-out`}
+              x1="50"
+              y1="8"
+              x2="50"
+              y2="92"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#ff9f0a" />
               <stop offset="100%" stopColor="#f57c00" />
             </linearGradient>
-            <linearGradient id={`${p}-mid`} x1="50" y1="26" x2="50" y2="82" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={`${p}-mid`}
+              x1="50"
+              y1="26"
+              x2="50"
+              y2="82"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#ffc83b" />
               <stop offset="100%" stopColor="#ffab10" />
             </linearGradient>
-            <linearGradient id={`${p}-in`} x1="50" y1="44" x2="50" y2="74" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={`${p}-in`}
+              x1="50"
+              y1="44"
+              x2="50"
+              y2="74"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#fffde7" />
               <stop offset="100%" stopColor="#fff3b0" />
             </linearGradient>
-            <filter id={`${p}-sh1`} x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse">
-              <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" floodColor="#b25000" floodOpacity="0.35" />
+            <filter
+              id={`${p}-sh1`}
+              x="0"
+              y="0"
+              width="100"
+              height="100"
+              filterUnits="userSpaceOnUse"
+            >
+              <feDropShadow
+                dx="0"
+                dy="2.5"
+                stdDeviation="2.5"
+                floodColor="#b25000"
+                floodOpacity="0.35"
+              />
             </filter>
-            <filter id={`${p}-sh2`} x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse">
-              <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" floodColor="#d97706" floodOpacity="0.25" />
+            <filter
+              id={`${p}-sh2`}
+              x="0"
+              y="0"
+              width="100"
+              height="100"
+              filterUnits="userSpaceOnUse"
+            >
+              <feDropShadow
+                dx="0"
+                dy="1.5"
+                stdDeviation="1.5"
+                floodColor="#d97706"
+                floodOpacity="0.25"
+              />
             </filter>
           </>
         ) : (
           <>
-            <linearGradient id={`${p}-out`} x1="50" y1="8" x2="50" y2="92" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={`${p}-out`}
+              x1="50"
+              y1="8"
+              x2="50"
+              y2="92"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#1e293b" />
               <stop offset="100%" stopColor="#0f172a" />
             </linearGradient>
-            <linearGradient id={`${p}-mid`} x1="50" y1="26" x2="50" y2="82" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={`${p}-mid`}
+              x1="50"
+              y1="26"
+              x2="50"
+              y2="82"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#64748b" />
               <stop offset="100%" stopColor="#475569" />
             </linearGradient>
-            <linearGradient id={`${p}-in`} x1="50" y1="44" x2="50" y2="74" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id={`${p}-in`}
+              x1="50"
+              y1="44"
+              x2="50"
+              y2="74"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#ffffff" />
               <stop offset="100%" stopColor="#f1f5f9" />
             </linearGradient>
-            <filter id={`${p}-sh1`} x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse">
-              <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" floodColor="#000000" floodOpacity="0.45" />
+            <filter
+              id={`${p}-sh1`}
+              x="0"
+              y="0"
+              width="100"
+              height="100"
+              filterUnits="userSpaceOnUse"
+            >
+              <feDropShadow
+                dx="0"
+                dy="2.5"
+                stdDeviation="2.5"
+                floodColor="#000000"
+                floodOpacity="0.45"
+              />
             </filter>
-            <filter id={`${p}-sh2`} x="0" y="0" width="100" height="100" filterUnits="userSpaceOnUse">
-              <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" floodColor="#0f172a" floodOpacity="0.3" />
+            <filter
+              id={`${p}-sh2`}
+              x="0"
+              y="0"
+              width="100"
+              height="100"
+              filterUnits="userSpaceOnUse"
+            >
+              <feDropShadow
+                dx="0"
+                dy="1.5"
+                stdDeviation="1.5"
+                floodColor="#0f172a"
+                floodOpacity="0.3"
+              />
             </filter>
           </>
         )}
@@ -162,7 +303,10 @@ function formatPinCode(raw?: string): string {
  * For HAP: 8 digits split into 2 rows of 4 digits (e.g. 6640 / 7443)
  * For Matter: 11 digits (e.g. 3497 / 011-2983)
  */
-function getStickerDigits(code?: string, isHomeKit?: boolean): { line1: string; line2: string } {
+function getStickerDigits(
+  code?: string,
+  isHomeKit?: boolean,
+): { line1: string; line2: string } {
   if (!code) return { line1: "••••", line2: "••••" };
   const clean = String(code).replace(/\D/g, "");
   if (clean.length === 8) {
@@ -263,11 +407,7 @@ export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({
   };
 
   if (!pairingCode) {
-    return (
-      <div className="qr-empty-card">
-        Sin código QR disponible.
-      </div>
-    );
+    return <div className="qr-empty-card">Sin código QR disponible.</div>;
   }
 
   const rawCode = isHomeKit ? pinCode || manualCode : manualCode || pairingCode;
@@ -277,29 +417,42 @@ export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({
     <div className="qr-display-container" style={{ display: "block" }}>
       {/* 1. iOS 27 Liquid Glass Physical Setup Sticker (HAP and Matter IoT) */}
       {!isMultiAdmin ? (
-        <div className={`ios27-glass-sticker ${isHevcCodec ? "sticker-hevc" : isHomeKit ? "sticker-hap" : "sticker-matter"}`}>
+        <div
+          className={`ios27-glass-sticker ${isHevcCodec ? "sticker-hevc" : isHomeKit ? "sticker-hap" : "sticker-matter"}`}
+        >
           {/* Top Header: Apple Home Modern Layered Icon (Left) + 2-Row Digits (Right) */}
           <div className="sticker-header">
             <div className="sticker-house-col">
-              <AppleHomeModernIcon variant={isHevcCodec ? "purple" : isHomeKit ? "color" : "mono"} size={48} />
+              <AppleHomeModernIcon
+                variant={isHevcCodec ? "purple" : isHomeKit ? "color" : "mono"}
+                size={48}
+              />
             </div>
             <div className="sticker-code-col">
-              <div className="sticker-code-line line-1">{stickerDigits.line1}</div>
-              <div className="sticker-code-line line-2">{stickerDigits.line2}</div>
+              <div className="sticker-code-line line-1">
+                {stickerDigits.line1}
+              </div>
+              <div className="sticker-code-line line-2">
+                {stickerDigits.line2}
+              </div>
             </div>
           </div>
 
           {/* Center QR Canvas Frame */}
           <div className="sticker-qr-frame">
             <div id={elementId} className="sticker-qr-canvas-wrapper">
-              <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} />
+              <canvas
+                ref={canvasRef}
+                style={{ width: "100%", height: "100%", display: "block" }}
+              />
             </div>
           </div>
 
           {/* Quick Copy Pill Inside Sticker Footer */}
           <div className="sticker-footer-row">
             <span className="sticker-badge-tag">
-              {badgeLabel || (isHomeKit ? "Apple HomeKit HAP" : "Matter (Multi-plataforma)")}
+              {badgeLabel ||
+                (isHomeKit ? "Apple HomeKit HAP" : "Matter (Multi-plataforma)")}
             </span>
             <button
               className="button-sticker-copy"
@@ -318,14 +471,25 @@ export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({
           <div className="qr-badge-header multi-admin-header">
             <div className="qr-badge-title-group">
               <span className="multi-admin-sparkle-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <circle cx="12" cy="12" r="10" />
                   <line x1="2" y1="12" x2="22" y2="12" />
                   <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                 </svg>
               </span>
               <div>
-                <strong className="qr-badge-brand text-cyan">Modo Multi-Admin</strong>
+                <strong className="qr-badge-brand text-cyan">
+                  Modo Multi-Admin
+                </strong>
                 <span className="qr-badge-type">Ventana abierta (15 min)</span>
               </div>
             </div>
@@ -336,9 +500,11 @@ export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({
             <div className="qr-frame-glow" aria-hidden="true" />
             <div className="qr-frame">
               <div id={elementId}>
-                <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block" }} />
+                <canvas
+                  ref={canvasRef}
+                  style={{ width: "100%", height: "100%", display: "block" }}
+                />
               </div>
-
             </div>
           </div>
 
@@ -356,7 +522,9 @@ export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({
                 aria-label="Copiar código manual"
               >
                 <span className="copy-icon">📋</span>
-                <span className="copy-text">{copied ? "¡Copiado!" : "Copiar"}</span>
+                <span className="copy-text">
+                  {copied ? "¡Copiado!" : "Copiar"}
+                </span>
               </button>
             </div>
           </div>
@@ -364,7 +532,14 @@ export const QRCodeDisplay: React.FC<QRCodeDisplayProps> = ({
       )}
 
       {qrError && (
-        <p style={{ color: "#f87171", fontSize: "0.8rem", marginTop: 6, textAlign: "center" }}>
+        <p
+          style={{
+            color: "#f87171",
+            fontSize: "0.8rem",
+            marginTop: 6,
+            textAlign: "center",
+          }}
+        >
           {qrError}
         </p>
       )}

@@ -596,7 +596,7 @@ export class VacuumEntity extends BaseEntity {
 
     try {
       const now = Date.now();
-      const commandCooldown = now - this.lastCommandTime < 15000;
+      const commandCooldown = now - this.lastCommandTime < 5000;
 
       if (!commandCooldown || isInitialSync || isChargingOrDocked) {
         await syncFunc(

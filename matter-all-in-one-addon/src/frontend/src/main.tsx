@@ -1,8 +1,10 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { MotionConfig } from "motion/react";
 import { App } from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import "../style.css";
+import "./liquid-glass.css";
 
 // Global fallback for unhandled script or module errors
 window.addEventListener("error", (event) => {
@@ -18,9 +20,11 @@ if (container) {
   const root = createRoot(container);
   root.render(
     <React.StrictMode>
-      <ErrorBoundary>
-        <App />
-      </ErrorBoundary>
-    </React.StrictMode>
+      <MotionConfig reducedMotion="user">
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
+      </MotionConfig>
+    </React.StrictMode>,
   );
 }

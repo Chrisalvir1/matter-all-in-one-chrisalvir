@@ -36,13 +36,21 @@ function getDomainIcon(domain: string): string {
   }
 }
 
-export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onConfigure }) => {
+export const DeviceCard: React.FC<DeviceCardProps> = ({
+  device,
+  searchQuery,
+  onConfigure,
+}) => {
   const isAppliance = device.entities.some((e) =>
     ["camera", "humidifier", "lock", "climate", "vacuum"].includes(e.domain),
   );
   const isLightingDevice =
-    /\b(light|lamp|tira|neon|foco|bombilla|bulb|rgb|rgbic|led)\b/i.test(device.name || "") ||
-    /\b(light|lamp|tira|neon|foco|bulb|rgb|rgbic|led|h61\w*)\b/i.test(device.model || "");
+    /\b(light|lamp|tira|neon|foco|bombilla|bulb|rgb|rgbic|led)\b/i.test(
+      device.name || "",
+    ) ||
+    /\b(light|lamp|tira|neon|foco|bulb|rgb|rgbic|led|h61\w*)\b/i.test(
+      device.model || "",
+    );
   const primaryButtons = device.entities.filter(
     (e) => (e.domain === "switch" || e.domain === "light") && !e.auxiliary,
   );
@@ -52,7 +60,9 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
   const lights = device.entities.filter(
     (e) => e.domain === "light" && !e.auxiliary,
   );
-  const hasFan = device.entities.some((e) => e.domain === "fan" && !e.auxiliary);
+  const hasFan = device.entities.some(
+    (e) => e.domain === "fan" && !e.auxiliary,
+  );
   const isMultiSwitch =
     !isAppliance &&
     !hasFan &&
@@ -66,16 +76,26 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
 
   const isComposite =
     !isMultiSwitch &&
-    (device.entities.some((e) => (e.composite || e.isComposite || e.compositeDeviceId) && !e.auxiliary) ||
+    (device.entities.some(
+      (e) =>
+        (e.composite || e.isComposite || e.compositeDeviceId) && !e.auxiliary,
+    ) ||
       (device.entities.some((e) => e.domain === "fan" && !e.auxiliary) &&
-       device.entities.some((e) => e.domain === "light" && !e.auxiliary)));
+        device.entities.some((e) => e.domain === "light" && !e.auxiliary)));
 
   const compositeExported =
     isComposite && device.entities.some((e) => e.exported && !e.auxiliary);
   const exported = device.entities.filter((e) => e.exported).length;
-  const commissioned = device.entities.filter((e) => e.exported && e.commissioned).length;
+  const commissioned = device.entities.filter(
+    (e) => e.exported && e.commissioned,
+  ).length;
   const isDeviceCommissioned = commissioned > 0;
-  const isMqtt = device.entities.some((e) => e.platform === "mqtt" || e.origin === "mqtt" || e.entityId.startsWith("mqtt."));
+  const isMqtt = device.entities.some(
+    (e) =>
+      e.platform === "mqtt" ||
+      e.origin === "mqtt" ||
+      e.entityId.startsWith("mqtt."),
+  );
   const hapEntity = device.entities.find((e) => e.hapAccessory?.published);
   const isHapExported = Boolean(hapEntity);
   const isHapPaired = Boolean(hapEntity?.hapAccessory?.isPaired);
@@ -86,24 +106,40 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
       (e.hasIssue ||
         e.state === "unavailable" ||
         e.state === "unknown" ||
-        e.state === "offline")
+        e.state === "offline"),
   );
   const hasUnavailable = problematicEntities.some(
-    (e) => e.state === "unavailable" || e.state === "unknown" || e.state === "offline"
+    (e) =>
+      e.state === "unavailable" ||
+      e.state === "unknown" ||
+      e.state === "offline",
   );
   const hasIssue = problematicEntities.length > 0;
   const fanEntity = device.entities.find((e) => e.domain === "fan");
   const primaryDomain = isComposite
-    ? (fanEntity ? "fan" : "light")
-    : (device.entities[0]?.domain || "switch");
+    ? fanEntity
+      ? "fan"
+      : "light"
+    : device.entities[0]?.domain || "switch";
 
-  const domains = [...new Set(device.entities.map((e) => e.domain))].slice(0, 3);
+  const domains = [...new Set(device.entities.map((e) => e.domain))].slice(
+    0,
+    3,
+  );
   const primaryEntities = device.entities.filter((e) => !e.auxiliary);
   const isMultiGang = isMultiSwitch && primaryEntities.length > 1;
 
-  const deviceIp = device.entities.flatMap((entity) => [entity.attributes?.ip_address, entity.attributes?.ip, entity.registryIp]).find(
-    (value): value is string => typeof value === "string" && /^(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|[a-f0-9]*:[a-f0-9:]+)$/i.test(value),
-  );
+  const deviceIp = device.entities
+    .flatMap((entity) => [
+      entity.attributes?.ip_address,
+      entity.attributes?.ip,
+      entity.registryIp,
+    ])
+    .find(
+      (value): value is string =>
+        typeof value === "string" &&
+        /^(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|[a-f0-9]*:[a-f0-9:]+)$/i.test(value),
+    );
   const brandInfo = device.manufacturer
     ? `${device.manufacturer}${device.model ? ` (${device.model})` : ""}`
     : "";
@@ -133,8 +169,8 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
                 ? "active"
                 : ""
               : exported
-              ? "active"
-              : ""
+                ? "active"
+                : ""
           }`}
         >
           {isComposite
@@ -142,10 +178,10 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
               ? "1/1 Matter"
               : "0/1 Matter"
             : isMultiGang
-            ? commissioned > 0
-              ? `${commissioned}/${primaryEntities.length} vinculados`
-              : `${exported}/${primaryEntities.length} en Matter`
-            : `${exported}/${primaryEntities.length}`}
+              ? commissioned > 0
+                ? `${commissioned}/${primaryEntities.length} vinculados`
+                : `${exported}/${primaryEntities.length} en Matter`
+              : `${exported}/${primaryEntities.length}`}
         </span>
       </div>
       <h3 title={device.name}>{device.name}</h3>
@@ -181,7 +217,10 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
               fontWeight: 600,
             }}
           >
-            🍏 Matter Vinculado {isMultiGang ? `(${commissioned}/${primaryEntities.length} botones)` : ""}
+            🍏 Matter Vinculado{" "}
+            {isMultiGang
+              ? `(${commissioned}/${primaryEntities.length} botones)`
+              : ""}
           </span>
         )}
         {isComposite && (
@@ -210,13 +249,13 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
               fontWeight: 600,
             }}
           >
-            {isHapPaired
-              ? "🍏 Enlazada a Casa"
-              : "🏠 HomeKit HAP"}
+            {isHapPaired ? "🍏 Enlazada a Casa" : "🏠 HomeKit HAP"}
           </span>
         )}
         {deviceIp && <span className="tag">{deviceIp}</span>}
-        {device.manufacturer && <span className="tag tag-brand">{device.manufacturer}</span>}
+        {device.manufacturer && (
+          <span className="tag tag-brand">{device.manufacturer}</span>
+        )}
         {hasUnavailable ? (
           <span
             className="tag"
@@ -228,14 +267,20 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
             }}
             title={`Entidad desconectada en HA: ${problematicEntities.map((e) => e.name || e.entityId).join(", ")}`}
           >
-            ⚠️ {problematicEntities.length === 1 && isMultiGang ? `${problematicEntities[0].name || "Botón"}: Desconectado` : "⚠️ Desconectado"}
+            ⚠️{" "}
+            {problematicEntities.length === 1 && isMultiGang
+              ? `${problematicEntities[0].name || "Botón"}: Desconectado`
+              : "⚠️ Desconectado"}
           </span>
         ) : hasIssue ? (
           <span
             className="tag tag-warning"
             title={`Incidencia en: ${problematicEntities.map((e) => e.name || e.entityId).join(", ")}`}
           >
-            ⚠️ {problematicEntities.length === 1 && isMultiGang ? `${problematicEntities[0].name || "Botón"}: Revisar` : "Revisar"}
+            ⚠️{" "}
+            {problematicEntities.length === 1 && isMultiGang
+              ? `${problematicEntities[0].name || "Botón"}: Revisar`
+              : "Revisar"}
           </span>
         ) : null}
         {domains.map((dom) => (
@@ -249,8 +294,8 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({ device, searchQuery, onC
           {isComposite
             ? `1 accesorio · ${device.entities.length} entidad${device.entities.length === 1 ? "" : "es"}`
             : isMultiGang
-            ? `${device.entities.length} ${/plug|enchufe|regleta|toma|socket|outlet/i.test(device.name || "") ? "enchufes" : "botones"} (${exported} en Matter)`
-            : `${device.entities.length} entidad${device.entities.length === 1 ? "" : "es"}`}
+              ? `${device.entities.length} ${/plug|enchufe|regleta|toma|socket|outlet/i.test(device.name || "") ? "enchufes" : "botones"} (${exported} en Matter)`
+              : `${device.entities.length} entidad${device.entities.length === 1 ? "" : "es"}`}
         </span>
         <button
           className="button button-secondary"

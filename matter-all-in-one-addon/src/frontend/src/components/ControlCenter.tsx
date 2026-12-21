@@ -1,5 +1,19 @@
 import React from "react";
+import { motion } from "motion/react";
+import {
+  Globe,
+  Zap,
+  Video,
+  CheckCircle2,
+  Clock,
+  CircleDashed,
+  Radio,
+  AlertTriangle,
+  RefreshCw,
+  Sparkles,
+} from "lucide-react";
 import { FilterType } from "../hooks/useAddonState";
+import { GlassButton, iosSpring } from "./MotionPrimitives";
 
 interface ControlCenterProps {
   stats: {
@@ -52,7 +66,7 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
 
   const cards: Array<{
     id: FilterType;
-    icon: string;
+    icon: React.ReactNode;
     label: string;
     count: number;
     subtext: string;
@@ -60,15 +74,15 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
   }> = [
     {
       id: "all",
-      icon: "🌐",
+      icon: <Globe size={15} strokeWidth={2} />,
       label: "TODOS",
       count: stats.totalDevices,
-      subtext: `${stats.iotDevices} IoT + ${stats.totalCameras} Cams`,
+      subtext: `${stats.iotDevices} IoT · ${stats.totalCameras} Cams`,
       variant: "default",
     },
     {
       id: "iot",
-      icon: "⚡",
+      icon: <Zap size={15} strokeWidth={2} />,
       label: "DISPOSITIVOS IOT",
       count: stats.iotDevices,
       subtext: "Luces, switches, clima",
@@ -76,7 +90,7 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
     },
     {
       id: "cameras",
-      icon: "📹",
+      icon: <Video size={15} strokeWidth={2} />,
       label: "CÁMARAS HAP & MATTER",
       count: stats.totalCameras,
       subtext: cameraSubtext,
@@ -84,7 +98,7 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
     },
     {
       id: "paired",
-      icon: "🍏",
+      icon: <CheckCircle2 size={15} strokeWidth={2} />,
       label: "EMPAREJADOS",
       count: stats.pairedTotal,
       subtext: `${totalMatter} Matter · ${totalHap} HAP`,
@@ -92,23 +106,23 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
     },
     {
       id: "unpaired",
-      icon: "⏳",
+      icon: <Clock size={15} strokeWidth={2} />,
       label: "MATTER ACTIVO SIN EMPAREJAR",
       count: stats.unpairedTotal,
-      subtext: "Código QR listo para enlazar",
+      subtext: "Listos para enlazar",
       variant: "default",
     },
     {
       id: "unactivated",
-      icon: "⚪",
+      icon: <CircleDashed size={15} strokeWidth={2} />,
       label: "NO ACTIVADOS",
       count: stats.unactivatedTotal,
-      subtext: "Dispositivos inactivos",
+      subtext: "Inactivos",
       variant: "default",
     },
     {
       id: "mqtt",
-      icon: "📡",
+      icon: <Radio size={15} strokeWidth={2} />,
       label: "DISPOSITIVOS MQTT",
       count: stats.mqttCount,
       subtext: "Auto-Discovery",
@@ -116,13 +130,13 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
     },
     {
       id: "issues",
-      icon: "⚠️",
+      icon: <AlertTriangle size={15} strokeWidth={2} />,
       label: "NECESITA ATENCIÓN",
       count: stats.issues,
       subtext:
         stats.issues > 0
           ? `${stats.issues} con incidencias`
-          : "Sin incidencias detectadas",
+          : "Sin incidencias",
       variant: stats.issues > 0 ? "warning" : "default",
     },
   ];
@@ -132,60 +146,63 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
       className="liquid-control-center"
       aria-label="Centro de Control de Dispositivos"
     >
-      {/* Top Glass Header Bar */}
       <div className="control-center-header">
         <div className="control-center-title-group">
           <span className="control-center-sparkle" aria-hidden="true">
-            ✦
+            <Sparkles size={15} strokeWidth={2} />
           </span>
-          <div>
-            <div className="control-center-badge-row">
-              <span className="control-center-label">
-                CENTRO DE CONTROL MATTER & HAP
-              </span>
-              <span className="control-center-status-pill">
-                {partialLoad || connectionStatus !== "conectado" ? (
-                  <span className="pill-warning">
-                    {partialLoad
-                      ? "Datos incompletos"
-                      : connectionStatus
-                        ? "Home Assistant desconectado"
-                        : "Estado pendiente"}
-                  </span>
-                ) : stats.issues > 0 ? (
-                  <span className="pill-warning">
-                    ⚠️ {stats.issues} requieren atención
-                  </span>
-                ) : (
-                  <span className="pill-healthy">
-                    ✓ Sin incidencias detectadas
-                  </span>
-                )}
-              </span>
-            </div>
+          <div className="control-center-badge-row">
+            <span className="control-center-label">
+              CONTROL CENTER · MATTER & HAP
+            </span>
+            <span className="control-center-status-pill">
+              {partialLoad || connectionStatus !== "conectado" ? (
+                <span className="pill-warning">
+                  {partialLoad
+                    ? "Datos incompletos"
+                    : connectionStatus
+                      ? "HA desconectado"
+                      : "Conectando…"}
+                </span>
+              ) : stats.issues > 0 ? (
+                <span className="pill-warning">
+                  <AlertTriangle size={12} strokeWidth={2.2} /> {stats.issues}{" "}
+                  atención
+                </span>
+              ) : (
+                <span className="pill-healthy">
+                  <CheckCircle2 size={12} strokeWidth={2.2} /> Operativo
+                </span>
+              )}
+            </span>
           </div>
         </div>
 
         <div className="control-center-actions">
           {typeof filteredCount === "number" && (
             <span className="filtered-counter-tag">
-              Mostrando: <strong>{filteredCount}</strong>
+              Mostrando <strong>{filteredCount}</strong>
             </span>
           )}
-          <button
-            className="refresh-glass-button"
+          <GlassButton
+            className="refresh-glass-button lg-btn"
             id="refresh-button"
             type="button"
             onClick={onRefresh}
             title="Recargar estados en tiempo real"
             disabled={loading}
           >
-            <span className={loading ? "spin" : ""}>↻</span> Actualizar
-          </button>
+            <RefreshCw
+              size={14}
+              strokeWidth={2}
+              className={loading ? "spin" : ""}
+              aria-hidden="true"
+            />
+            Actualizar
+          </GlassButton>
         </div>
       </div>
 
-      {/* Interactive Liquid Glass Grid */}
       <div
         className="control-center-grid"
         role="tablist"
@@ -201,7 +218,7 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
             (card.id === "paired" && card.count > 0);
 
           return (
-            <button
+            <motion.button
               key={card.id}
               role="tab"
               aria-selected={isActive}
@@ -209,7 +226,18 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
               className={`glass-card-tab ${isActive ? "active" : ""} ${isWarning ? "card-warning" : ""} ${isSuccess ? "card-success" : ""}`}
               onClick={() => onFilterChange(card.id)}
               type="button"
+              whileHover={{ y: -2, scale: 1.01 }}
+              whileTap={{ scale: 0.965 }}
+              transition={iosSpring}
             >
+              {isActive && (
+                <motion.span
+                  layoutId="cc-active-glass"
+                  className="cc-active-glow"
+                  transition={iosSpring}
+                  aria-hidden="true"
+                />
+              )}
               <div className="tab-card-header">
                 <span className="tab-card-icon" aria-hidden="true">
                   {card.icon}
@@ -225,16 +253,22 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
 
               <div className="tab-card-footer">
                 <span className="tab-card-subtext">{card.subtext}</span>
-                {isActive && <span className="active-indicator-dot" />}
+                {isActive && (
+                  <motion.span
+                    layoutId="cc-active-dot"
+                    className="active-indicator-dot"
+                    transition={iosSpring}
+                  />
+                )}
               </div>
-            </button>
+            </motion.button>
           );
         })}
       </div>
 
       {activeFilter === "paired" && (
         <div
-          className="paired-protocol-filter"
+          className="paired-protocol-filter lg-segmented"
           role="tablist"
           aria-label="Filtrar accesorios emparejados"
         >
@@ -244,19 +278,33 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
               ["matter", "Matter", totalMatter],
               ["hap", "HAP", totalHap],
             ] as const
-          ).map(([filter, label, count]) => (
-            <button
-              key={filter}
-              type="button"
-              role="tab"
-              aria-selected={pairedProtocolFilter === filter}
-              className={pairedProtocolFilter === filter ? "active" : ""}
-              onClick={() => onPairedProtocolFilterChange(filter)}
-            >
-              {label}
-              <span>{loading ? "—" : count}</span>
-            </button>
-          ))}
+          ).map(([filter, label, count]) => {
+            const active = pairedProtocolFilter === filter;
+            return (
+              <motion.button
+                key={filter}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`lg-segmented-item ${active ? "active is-active" : ""}`}
+                onClick={() => onPairedProtocolFilterChange(filter)}
+                whileTap={{ scale: 0.96 }}
+                transition={iosSpring}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="paired-proto-pill"
+                    className="lg-segmented-pill"
+                    transition={iosSpring}
+                  />
+                )}
+                <span className="lg-segmented-label">{label}</span>
+                <span className="lg-segmented-badge">
+                  {loading ? "—" : count}
+                </span>
+              </motion.button>
+            );
+          })}
         </div>
       )}
     </section>

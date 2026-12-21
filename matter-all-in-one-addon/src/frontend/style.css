@@ -31,7 +31,9 @@ body {
   font-family: var(--font);
 }
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 button {
@@ -398,7 +400,7 @@ h2 {
   border-radius: 50%;
   color: var(--blue);
   font-size: 12px;
-  font-family: Georgia, serif;
+  font-family: var(--font);
 }
 .info-banner strong {
   font-size: 13px;
@@ -837,7 +839,10 @@ h2 {
   font-size: 11px;
   font-weight: 750;
   cursor: pointer;
-  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+  transition:
+    color 0.18s ease,
+    border-color 0.18s ease,
+    background 0.18s ease;
 }
 
 .paired-protocol-filter button:hover,
@@ -4531,7 +4536,7 @@ mark {
     max-height: none;
     min-width: 0;
   }
-.device-modal-backdrop .entity-list {
+  .device-modal-backdrop .entity-list {
     flex: 0 0 auto;
     max-height: 34dvh;
   }
@@ -4815,6 +4820,10 @@ mark {
 }
 
 @keyframes restart-pulse {
-  from { opacity: 0.6; }
-  to { opacity: 1; }
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
 }

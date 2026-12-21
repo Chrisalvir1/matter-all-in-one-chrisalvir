@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.5.0
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.5.1
 
-> **MAIOC 2.5.0** mejora el control de brillo y color, la enumeración de accesorios compuestos y la información de batería. Incluye TypeScript 7.1.2 y Node.js 26.15.1 LTS.
+> **MAIOC 2.5.1** estrena el rediseño **Liquid Glass** (SwiftUI + `motion/react`), cuadrícula cuadrada compacta con filtro por habitación, limpieza integral del repositorio y mejoras de latencia/precisión de color en HAP, Matter y luces Govee.
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />

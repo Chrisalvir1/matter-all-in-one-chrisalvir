@@ -106,7 +106,7 @@ export class BaseEntity {
   private shouldIgnoreStateUpdate(
     attribute: string,
     haValue: any,
-    windowMs = 3000,
+    windowMs = 1800,
   ): boolean {
     const key = `${this.entityId}:${attribute}`;
     const last = this.lastCommands.get(key);
@@ -640,7 +640,7 @@ export class BaseEntity {
   protected isFanCommandLocked(
     isOn: boolean,
     pct?: number,
-    windowMs = 4000,
+    windowMs = 2500,
   ): boolean {
     const now = Date.now();
 
@@ -690,7 +690,7 @@ export class BaseEntity {
     return false;
   }
 
-  protected isOnOffCommandLocked(isOn: boolean, windowMs = 4000): boolean {
+  protected isOnOffCommandLocked(isOn: boolean, windowMs = 2000): boolean {
     const now = Date.now();
     const stateKey = `${this.entityId}:onOff`;
     const lastCmd = this.lastCommands.get(stateKey);

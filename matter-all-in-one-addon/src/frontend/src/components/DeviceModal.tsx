@@ -1,11 +1,22 @@
 import { downloadDiagnosticText } from "../utils/download-diagnostics";
 import { redactDiagnosticLine } from "../../../utils/diagnostic-redaction";
 import React, { useState, useEffect, useMemo } from "react";
-import { DeviceRecord, EntityRecord, HapProfile, HapAccessoryInfo } from "../types";
+import { motion } from "motion/react";
+import { sheetSpring } from "./MotionPrimitives";
+import {
+  DeviceRecord,
+  EntityRecord,
+  HapProfile,
+  HapAccessoryInfo,
+} from "../types";
 import { api } from "../api/client";
 import { QRCodeDisplay, AppleHomeModernIcon } from "./QRCodeDisplay";
 import { copyToClipboard } from "../utils/clipboard";
-import { HapExportModal, isHapEligible, isMatterOnlyDomain } from "./HapExportModal";
+import {
+  HapExportModal,
+  isHapEligible,
+  isMatterOnlyDomain,
+} from "./HapExportModal";
 
 interface DeviceModalProps {
   device: DeviceRecord | null;
@@ -81,17 +92,23 @@ function detectHapRecommendation(
       allStrings,
     )
   ) {
-    const climate = device.entities.find((entity) => entity.domain === "climate");
+    const climate = device.entities.find(
+      (entity) => entity.domain === "climate",
+    );
     const modes = climate?.attributes?.hvac_modes;
-    if (Array.isArray(modes) && modes.includes("heat") &&
-        !modes.some((mode) => mode === "cool" || mode === "heat_cool")) {
+    if (
+      Array.isArray(modes) &&
+      modes.includes("heat") &&
+      !modes.some((mode) => mode === "cool" || mode === "heat_cool")
+    ) {
       return {
         isRecommended: true,
         recommendedProfile: "thermostat_hap",
         categoryName: "Termostato HomeKit",
         badgeText: "⭐ Recomendado para Apple Casa (Termostato)",
         reason: "Home Assistant anuncia calefacción sin modo de frío.",
-        appleAdvantage: "Apple Casa presenta la temperatura y la consigna en el control de termostato.",
+        appleAdvantage:
+          "Apple Casa presenta la temperatura y la consigna en el control de termostato.",
       };
     }
     return {
@@ -298,7 +315,11 @@ function computeButtonBadges(
 
   for (const ent of relevant) {
     const idLower = ent.entityId.toLowerCase();
-    const nameLower = (ent.name || ent.attributes?.friendly_name || "").toLowerCase();
+    const nameLower = (
+      ent.name ||
+      ent.attributes?.friendly_name ||
+      ""
+    ).toLowerCase();
 
     const isMaster =
       /master|general|todos?|all/i.test(nameLower) ||
@@ -310,8 +331,12 @@ function computeButtonBadges(
     }
 
     const match =
-      idLower.match(/(?:canal|channel|gang|btn|boton|botón|switch|plug|enchufe|socket|relay|_)?_?(\d+)$/i) ||
-      nameLower.match(/(?:canal|channel|gang|btn|boton|botón|switch|plug|enchufe|socket|relay)\s*(\d+)/i) ||
+      idLower.match(
+        /(?:canal|channel|gang|btn|boton|botón|switch|plug|enchufe|socket|relay|_)?_?(\d+)$/i,
+      ) ||
+      nameLower.match(
+        /(?:canal|channel|gang|btn|boton|botón|switch|plug|enchufe|socket|relay)\s*(\d+)/i,
+      ) ||
       nameLower.match(/(\d+)$/);
 
     if (match) {
@@ -349,7 +374,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   onRefresh,
   showToast,
 }) => {
-  const [selectedEntity, setSelectedEntity] = useState<EntityRecord | null>(null);
+  const [selectedEntity, setSelectedEntity] = useState<EntityRecord | null>(
+    null,
+  );
   const [isBusy, setIsBusy] = useState(false);
   const [isHapBusy, setIsHapBusy] = useState(false);
   const [alarmCodeInput, setAlarmCodeInput] = useState("");
@@ -364,16 +391,25 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   const [freshManualCode, setFreshManualCode] = useState<string | null>(null);
   const [resetFabrics, setResetFabrics] = useState<boolean>(false);
   /** Entidad seleccionada para exportar como HAP — abre el modal HAP */
-  const [hapExportTarget, setHapExportTarget] = useState<EntityRecord | null>(null);
+  const [hapExportTarget, setHapExportTarget] = useState<EntityRecord | null>(
+    null,
+  );
   const [showRawLogs, setShowRawLogs] = useState(false);
 
   // Recommendations calculated once based on device properties
-  const hapRecDetails = useMemo(() => detectHapRecommendation(device), [device]);
+  const hapRecDetails = useMemo(
+    () => detectHapRecommendation(device),
+    [device],
+  );
   const backendRecommendation = useMemo(() => {
     if (!device?.entities?.length) return undefined;
     const preferred =
-      device.entities.find((e) => e.entityId === targetEntity?.entityId && e.recommendation) ||
-      device.entities.find((e) => e.recommendation?.recommendedProtocol === "hap") ||
+      device.entities.find(
+        (e) => e.entityId === targetEntity?.entityId && e.recommendation,
+      ) ||
+      device.entities.find(
+        (e) => e.recommendation?.recommendedProtocol === "hap",
+      ) ||
       device.entities.find((e) => e.recommendation);
     return preferred?.recommendation;
   }, [device, targetEntity]);
@@ -381,35 +417,42 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   // Initial props extraction
   const activeHapFromProps =
     device?.entities.find((e) => e.hapAccessory?.published)?.hapAccessory ||
-    (device?.entities[0]?.hapAccessory?.published ? device.entities[0].hapAccessory : null);
+    (device?.entities[0]?.hapAccessory?.published
+      ? device.entities[0].hapAccessory
+      : null);
 
   // localHapAccessory tracks HAP publication as proper React state for 0ms reactivity
-  const [localHapAccessory, setLocalHapAccessory] = useState<HapAccessoryInfo | null>(
-    () => activeHapFromProps || null
-  );
+  const [localHapAccessory, setLocalHapAccessory] =
+    useState<HapAccessoryInfo | null>(() => activeHapFromProps || null);
 
   // localCompositeExported tracks the toggle state as proper React state
   const [localCompositeExported, setLocalCompositeExported] = useState<boolean>(
-    () => Boolean(device?.entities.some((e) => e.composite && e.exported))
+    () => Boolean(device?.entities.some((e) => e.composite && e.exported)),
   );
 
   const isDeviceHapPublished = Boolean(localHapAccessory?.published);
   const activeHapAccessory = localHapAccessory;
-  const [selectedProtocol, setSelectedProtocol] = useState<"matter" | "hap">(() => {
-    if (device?.entities.some((e) => e.domain === "vacuum")) return "matter";
-    if (activeHapFromProps?.published) return "hap";
-    return "matter";
-  });
+  const [selectedProtocol, setSelectedProtocol] = useState<"matter" | "hap">(
+    () => {
+      if (device?.entities.some((e) => e.domain === "vacuum")) return "matter";
+      if (activeHapFromProps?.published) return "hap";
+      return "matter";
+    },
+  );
 
-  const [hapProfiles, setHapProfiles] = useState<Array<{ id: string; label: string }>>([]);
-  const [selectedHapProfile, setSelectedHapProfile] = useState<HapProfile>(() => {
-    if (activeHapFromProps?.hapProfile) return activeHapFromProps.hapProfile;
-    if (hapRecDetails.isRecommended) return hapRecDetails.recommendedProfile;
-    if (device?.entities.some((entity) => entity.domain === "light")) {
-      return "lightbulb_hap";
-    }
-    return "humidifier";
-  });
+  const [hapProfiles, setHapProfiles] = useState<
+    Array<{ id: string; label: string }>
+  >([]);
+  const [selectedHapProfile, setSelectedHapProfile] = useState<HapProfile>(
+    () => {
+      if (activeHapFromProps?.hapProfile) return activeHapFromProps.hapProfile;
+      if (hapRecDetails.isRecommended) return hapRecDetails.recommendedProfile;
+      if (device?.entities.some((entity) => entity.domain === "light")) {
+        return "lightbulb_hap";
+      }
+      return "humidifier";
+    },
+  );
 
   useEffect(() => {
     api
@@ -423,10 +466,18 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   }, []);
 
   const isLightingDevice =
-    /\b(light|lamp|tira|neon|foco|bombilla|bulb|rgb|rgbic|led)\b/i.test(device?.name || "") ||
-    /\b(light|lamp|tira|neon|foco|bulb|rgb|rgbic|led|h61\w*)\b/i.test(device?.model || "");
-  const hasFan = Boolean(device?.entities.some((e) => e.domain === "fan" && !e.auxiliary));
-  const hasLight = Boolean(device?.entities.some((e) => e.domain === "light" && !e.auxiliary));
+    /\b(light|lamp|tira|neon|foco|bombilla|bulb|rgb|rgbic|led)\b/i.test(
+      device?.name || "",
+    ) ||
+    /\b(light|lamp|tira|neon|foco|bulb|rgb|rgbic|led|h61\w*)\b/i.test(
+      device?.model || "",
+    );
+  const hasFan = Boolean(
+    device?.entities.some((e) => e.domain === "fan" && !e.auxiliary),
+  );
+  const hasLight = Boolean(
+    device?.entities.some((e) => e.domain === "light" && !e.auxiliary),
+  );
   const primaryButtons = (device?.entities || []).filter(
     (e) => (e.domain === "switch" || e.domain === "light") && !e.auxiliary,
   );
@@ -454,14 +505,13 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     ) ||
       Boolean(
         device?.entities.some((e) =>
-          /plug|enchufe|outlet|socket/i.test(
-            e.entityId + " " + (e.name || ""),
-          ),
+          /plug|enchufe|outlet|socket/i.test(e.entityId + " " + (e.name || "")),
         ),
       ));
 
   const buttonBadgesMap = useMemo(
-    () => computeButtonBadges(device?.entities || [], isMultiSwitch, isPlugDevice),
+    () =>
+      computeButtonBadges(device?.entities || [], isMultiSwitch, isPlugDevice),
     [device, isMultiSwitch, isPlugDevice],
   );
 
@@ -471,8 +521,12 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           if (a.entityId === targetEntity.entityId) return -1;
           if (b.entityId === targetEntity.entityId) return 1;
         }
-        const aUnavailable = ["unavailable", "unknown", "offline"].includes((a.state || "").toLowerCase());
-        const bUnavailable = ["unavailable", "unknown", "offline"].includes((b.state || "").toLowerCase());
+        const aUnavailable = ["unavailable", "unknown", "offline"].includes(
+          (a.state || "").toLowerCase(),
+        );
+        const bUnavailable = ["unavailable", "unknown", "offline"].includes(
+          (b.state || "").toLowerCase(),
+        );
         const aProblem = (a.hasIssue || aUnavailable) && a.exported;
         const bProblem = (b.hasIssue || bUnavailable) && b.exported;
         if (aProblem && !bProblem) return -1;
@@ -487,9 +541,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
         }
 
         const primaryDelta =
-          Number(b.entityId === b.compositePrimaryEntityId || b.domain === "vacuum") -
-          Number(a.entityId === a.compositePrimaryEntityId || a.domain === "vacuum");
-        const auxDelta = Number(Boolean(a.auxiliary)) - Number(Boolean(b.auxiliary));
+          Number(
+            b.entityId === b.compositePrimaryEntityId || b.domain === "vacuum",
+          ) -
+          Number(
+            a.entityId === a.compositePrimaryEntityId || a.domain === "vacuum",
+          );
+        const auxDelta =
+          Number(Boolean(a.auxiliary)) - Number(Boolean(b.auxiliary));
         return (
           primaryDelta ||
           Number(b.exported) - Number(a.exported) ||
@@ -506,14 +565,23 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   useEffect(() => {
     if (!device) return;
     // Sync composite exported state whenever the parent pushes fresh device data
-    setLocalCompositeExported(device.entities.some((e) => e.composite && e.exported));
+    setLocalCompositeExported(
+      device.entities.some((e) => e.composite && e.exported),
+    );
     setLocalHapAccessory(activeHapFromProps || null);
     setSelectedEntity((prev) => {
       if (prev) {
         const found = device.entities.find((e) => e.entityId === prev.entityId);
         if (found) return found;
       }
-      return device.entities.find((entry) => entry.entityId === targetEntity?.entityId) || sortedEntities[0] || device.entities[0] || null;
+      return (
+        device.entities.find(
+          (entry) => entry.entityId === targetEntity?.entityId,
+        ) ||
+        sortedEntities[0] ||
+        device.entities[0] ||
+        null
+      );
     });
     // Only clear freshPairingCode / resetFabrics once the backend device snapshot
     // confirms the accessory is no longer commissioned and matches the new code.
@@ -533,7 +601,13 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
         setFreshManualCode(null);
       }
     }
-  }, [device, targetEntity, activeHapFromProps, isMultiSwitch, selectedEntity?.entityId]);
+  }, [
+    device,
+    targetEntity,
+    activeHapFromProps,
+    isMultiSwitch,
+    selectedEntity?.entityId,
+  ]);
 
   if (!device) return null;
 
@@ -557,10 +631,15 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
 
   const isVacuum = activeEntity?.domain === "vacuum";
 
-  const multiAdminOpen = Boolean(multiAdmin && multiAdmin.entityId === activeEntity?.entityId);
+  const multiAdminOpen = Boolean(
+    multiAdmin && multiAdmin.entityId === activeEntity?.entityId,
+  );
   useEffect(() => {
     if (!multiAdmin) return;
-    const timer = setTimeout(() => setMultiAdmin(null), Math.max(0, multiAdmin.expiresAt - Date.now()));
+    const timer = setTimeout(
+      () => setMultiAdmin(null),
+      Math.max(0, multiAdmin.expiresAt - Date.now()),
+    );
     return () => clearTimeout(timer);
   }, [multiAdmin]);
 
@@ -571,10 +650,12 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     (isVacuum
       ? activeEntity?.pairingCode
       : isComposite
-      ? compositePrimary?.pairingCode
-      : isMultiSwitch
-      ? activeEntity?.pairingCode
-      : (activeEntity?.pairingCode || device.entities.find((e) => e.exported && e.pairingCode)?.pairingCode)) ||
+        ? compositePrimary?.pairingCode
+        : isMultiSwitch
+          ? activeEntity?.pairingCode
+          : activeEntity?.pairingCode ||
+            device.entities.find((e) => e.exported && e.pairingCode)
+              ?.pairingCode) ||
     "";
   const manualCode =
     (multiAdminOpen ? multiAdmin?.manualCode : undefined) ||
@@ -582,23 +663,33 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     (isVacuum
       ? activeEntity?.manualPairingCode
       : isComposite
-      ? compositePrimary?.manualPairingCode
-      : isMultiSwitch
-      ? activeEntity?.manualPairingCode
-      : (activeEntity?.manualPairingCode || device.entities.find((e) => e.exported && e.manualPairingCode)?.manualPairingCode)) ||
+        ? compositePrimary?.manualPairingCode
+        : isMultiSwitch
+          ? activeEntity?.manualPairingCode
+          : activeEntity?.manualPairingCode ||
+            device.entities.find((e) => e.exported && e.manualPairingCode)
+              ?.manualPairingCode) ||
     "";
 
   const matterFabrics = resetFabrics
     ? []
-    : Array.isArray(activeEntity?.matterFabrics) && activeEntity.matterFabrics.length > 0
-    ? activeEntity.matterFabrics
-    : isMultiSwitch || isVacuum
-    ? (Array.isArray(activeEntity?.matterFabrics) ? activeEntity.matterFabrics : [])
-    : Array.isArray(compositePrimary?.matterFabrics) && compositePrimary.matterFabrics.length > 0
-    ? compositePrimary.matterFabrics
-    : Array.isArray(device.entities.find((e) => e.matterFabrics?.length)?.matterFabrics)
-    ? device.entities.find((e) => e.matterFabrics?.length)!.matterFabrics!
-    : [];
+    : Array.isArray(activeEntity?.matterFabrics) &&
+        activeEntity.matterFabrics.length > 0
+      ? activeEntity.matterFabrics
+      : isMultiSwitch || isVacuum
+        ? Array.isArray(activeEntity?.matterFabrics)
+          ? activeEntity.matterFabrics
+          : []
+        : Array.isArray(compositePrimary?.matterFabrics) &&
+            compositePrimary.matterFabrics.length > 0
+          ? compositePrimary.matterFabrics
+          : Array.isArray(
+                device.entities.find((e) => e.matterFabrics?.length)
+                  ?.matterFabrics,
+              )
+            ? device.entities.find((e) => e.matterFabrics?.length)!
+                .matterFabrics!
+            : [];
 
   const isExported = isComposite
     ? Boolean(isCompositeExported)
@@ -609,14 +700,17 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
       ? Boolean(compositePrimary?.commissioned) ||
         device.entities.some((e) => e.composite && e.commissioned)
       : isMultiSwitch
-      ? Boolean(activeEntity?.commissioned)
-      : Boolean(activeEntity?.commissioned));
+        ? Boolean(activeEntity?.commissioned)
+        : Boolean(activeEntity?.commissioned));
 
   // Optimistic, instantaneous toggle for Composite Matter
   const handleToggleCompositeExport = async () => {
     if (!compositePrimary || isBusy) return;
     if (!isCompositeExported && isDeviceHapPublished) {
-      showToast("Este accesorio ya está publicado por HAP. El cambio de protocolo requiere revisar su migración.", true);
+      showToast(
+        "Este accesorio ya está publicado por HAP. El cambio de protocolo requiere revisar su migración.",
+        true,
+      );
       return;
     }
     setIsBusy(true);
@@ -628,9 +722,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
       }
     });
     try {
-      const res: any = await api.toggleExport(compositePrimary.entityId, nextState);
+      const res: any = await api.toggleExport(
+        compositePrimary.entityId,
+        nextState,
+      );
       if (res && res.success === false) {
-        throw new Error(res.error || "No se pudo modificar la publicación en Matter");
+        throw new Error(
+          res.error || "No se pudo modificar la publicación en Matter",
+        );
       }
       if (!nextState) {
         setFreshPairingCode(null);
@@ -646,7 +745,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
       showToast(
         nextState
           ? `✓ Accesorio publicado en Matter`
-          : `Accesorio retirado de Matter`
+          : `Accesorio retirado de Matter`,
       );
       await onRefresh();
     } catch (err: any) {
@@ -666,7 +765,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   const handleToggleExport = async (entity: EntityRecord) => {
     if (isBusy) return;
     if (!entity.exported && isDeviceHapPublished) {
-      showToast("Este accesorio ya está publicado por HAP. El cambio de protocolo requiere revisar su migración.", true);
+      showToast(
+        "Este accesorio ya está publicado por HAP. El cambio de protocolo requiere revisar su migración.",
+        true,
+      );
       return;
     }
     setIsBusy(true);
@@ -678,7 +780,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     try {
       const res: any = await api.toggleExport(entity.entityId, nextState);
       if (res && res.success === false) {
-        throw new Error(res.error || "No se pudo modificar la publicación en Matter");
+        throw new Error(
+          res.error || "No se pudo modificar la publicación en Matter",
+        );
       }
       if (!nextState) {
         setFreshPairingCode(null);
@@ -699,14 +803,18 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
         setSelectedEntity({
           ...activeEntity,
           exported: nextState,
-          pairingCode: nextState ? (res?.pairingCode || entity.pairingCode) : undefined,
-          manualPairingCode: nextState ? (res?.manualPairingCode || entity.manualPairingCode) : undefined,
+          pairingCode: nextState
+            ? res?.pairingCode || entity.pairingCode
+            : undefined,
+          manualPairingCode: nextState
+            ? res?.manualPairingCode || entity.manualPairingCode
+            : undefined,
         });
       }
       showToast(
         nextState
           ? `✓ ${entity.name || entity.entityId} publicado en Matter`
-          : `${entity.name || entity.entityId} retirado de Matter`
+          : `${entity.name || entity.entityId} retirado de Matter`,
       );
       void onRefresh();
     } catch (err: any) {
@@ -723,17 +831,26 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   // Direct HAP publish handler with 0ms optimistic UI update
   const handlePublishHapDirect = async () => {
     if (isExported) {
-      showToast("Este accesorio ya está publicado por Matter. El cambio de protocolo requiere revisar su migración.", true);
+      showToast(
+        "Este accesorio ya está publicado por Matter. El cambio de protocolo requiere revisar su migración.",
+        true,
+      );
       return;
     }
-    const mediaEntity = device.entities.find((e) => e.domain === "media_player");
+    const mediaEntity = device.entities.find(
+      (e) => e.domain === "media_player",
+    );
     const climateEntity = device.entities.find((e) => e.domain === "climate");
     const targetId =
       selectedHapProfile === "television" && mediaEntity
         ? mediaEntity.entityId
-        : (selectedHapProfile === "heater_cooler" || selectedHapProfile === "thermostat_hap") && climateEntity
-        ? climateEntity.entityId
-        : compositePrimary?.entityId || activeEntity?.entityId || device.entities[0].entityId;
+        : (selectedHapProfile === "heater_cooler" ||
+              selectedHapProfile === "thermostat_hap") &&
+            climateEntity
+          ? climateEntity.entityId
+          : compositePrimary?.entityId ||
+            activeEntity?.entityId ||
+            device.entities[0].entityId;
     setIsHapBusy(true);
     setIsBusy(true);
     try {
@@ -755,7 +872,8 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           port: res.port || 0,
           setupId: res.setupId || "HAP1",
           setupUri,
-          pairingState: "⏳ Listo para vincular (Escanea el código QR en Apple Home)",
+          pairingState:
+            "⏳ Listo para vincular (Escanea el código QR en Apple Home)",
         };
         device.entities.forEach((e) => {
           e.hapAccessory = updatedAcc as any;
@@ -778,15 +896,23 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
 
   // Direct HAP unregister handler with 0ms optimistic UI update
   const handleUnregisterHapDirect = async () => {
-    const mediaEntity = device.entities.find((e) => e.domain === "media_player");
+    const mediaEntity = device.entities.find(
+      (e) => e.domain === "media_player",
+    );
     const climateEntity = device.entities.find((e) => e.domain === "climate");
     if (isBusy) return;
-    const targetId = device.entities.find((entity) => entity.hapAccessory?.published)?.entityId ??
+    const targetId =
+      device.entities.find((entity) => entity.hapAccessory?.published)
+        ?.entityId ??
       (selectedHapProfile === "television" && mediaEntity
         ? mediaEntity.entityId
-        : (selectedHapProfile === "heater_cooler" || selectedHapProfile === "thermostat_hap") && climateEntity
-        ? climateEntity.entityId
-        : compositePrimary?.entityId || activeEntity?.entityId || device.entities[0].entityId);
+        : (selectedHapProfile === "heater_cooler" ||
+              selectedHapProfile === "thermostat_hap") &&
+            climateEntity
+          ? climateEntity.entityId
+          : compositePrimary?.entityId ||
+            activeEntity?.entityId ||
+            device.entities[0].entityId);
     const previousAccessory = localHapAccessory;
     // Reflect the requested action immediately; restore the QR state if the
     // server cannot stop the accessory.
@@ -798,10 +924,13 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
       if (res?.success === false) {
         throw new Error(res.error || "No se pudo retirar el accesorio de HAP");
       }
-      const removed = device.entities.find((entity) => entity.entityId === targetId);
+      const removed = device.entities.find(
+        (entity) => entity.entityId === targetId,
+      );
       if (removed) removed.hapAccessory = null;
       setLocalHapAccessory(
-        device.entities.find((entity) => entity.hapAccessory?.published)?.hapAccessory || null,
+        device.entities.find((entity) => entity.hapAccessory?.published)
+          ?.hapAccessory || null,
       );
       showToast("Accesorio retirado de HomeKit HAP");
       void onRefresh();
@@ -815,21 +944,28 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   };
 
   const handleSaveAlarmCode = async (alarmCode = alarmCodeInput) => {
-    const targetId = activeHapAccessory?.hapProfile === "security_system"
-      ? device?.entities.find((entity) => entity.hapAccessory?.published)?.entityId
-      : undefined;
+    const targetId =
+      activeHapAccessory?.hapProfile === "security_system"
+        ? device?.entities.find((entity) => entity.hapAccessory?.published)
+            ?.entityId
+        : undefined;
     if (!targetId) return;
     setIsAlarmCodeSaving(true);
     try {
       const result = await api.setHapAlarmCode(targetId, alarmCode);
-      if (!result.success) throw new Error(result.error || "No se pudo guardar el PIN de alarma.");
-      setLocalHapAccessory((current) => current
-        ? { ...current, alarmCodeConfigured: Boolean(result.configured) }
-        : current);
+      if (!result.success)
+        throw new Error(result.error || "No se pudo guardar el PIN de alarma.");
+      setLocalHapAccessory((current) =>
+        current
+          ? { ...current, alarmCodeConfigured: Boolean(result.configured) }
+          : current,
+      );
       setAlarmCodeInput("");
-      showToast(result.configured
-        ? "PIN de alarma guardado. No se muestra ni se registra en logs."
-        : "PIN de alarma eliminado.");
+      showToast(
+        result.configured
+          ? "PIN de alarma guardado. No se muestra ni se registra en logs."
+          : "PIN de alarma eliminado.",
+      );
     } catch (err: any) {
       showToast(err.message || "No se pudo guardar el PIN de alarma.", true);
     } finally {
@@ -841,9 +977,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     if (!activeEntity || isBusy) return;
     setIsBusy(true);
     showToast("Desconectando fabric Matter...");
-    const targetEntityId = (!isMultiSwitch && isComposite)
-      ? (compositePrimary?.entityId || activeEntity.entityId)
-      : activeEntity.entityId;
+    const targetEntityId =
+      !isMultiSwitch && isComposite
+        ? compositePrimary?.entityId || activeEntity.entityId
+        : activeEntity.entityId;
     try {
       const res: any = await api.removeFabric(targetEntityId, fabricIndex);
       if (res?.remainingFabrics === 0 || res?.pairingCode) {
@@ -854,20 +991,23 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
         activeEntity.commissioned = false;
         activeEntity.matterFabrics = [];
         if (res?.pairingCode) activeEntity.pairingCode = res.pairingCode;
-        if (res?.manualPairingCode) activeEntity.manualPairingCode = res.manualPairingCode;
+        if (res?.manualPairingCode)
+          activeEntity.manualPairingCode = res.manualPairingCode;
         setSelectedEntity({
           ...activeEntity,
           commissioned: false,
           matterFabrics: [],
           pairingCode: res?.pairingCode || activeEntity.pairingCode,
-          manualPairingCode: res?.manualPairingCode || activeEntity.manualPairingCode,
+          manualPairingCode:
+            res?.manualPairingCode || activeEntity.manualPairingCode,
         });
         if (!isMultiSwitch) {
           device.entities.forEach((e) => {
             e.commissioned = false;
             e.matterFabrics = [];
             if (res?.pairingCode) e.pairingCode = res.pairingCode;
-            if (res?.manualPairingCode) e.manualPairingCode = res.manualPairingCode;
+            if (res?.manualPairingCode)
+              e.manualPairingCode = res.manualPairingCode;
           });
         }
       } else {
@@ -875,7 +1015,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           activeEntity.matterFabrics = activeEntity.matterFabrics.filter(
             (f: any) =>
               String(f.fabricIndex) !== String(fabricIndex) &&
-              String(f.fabricId) !== String(fabricIndex)
+              String(f.fabricId) !== String(fabricIndex),
           );
         }
         if (!isMultiSwitch) {
@@ -884,7 +1024,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
               e.matterFabrics = e.matterFabrics.filter(
                 (f: any) =>
                   String(f.fabricIndex) !== String(fabricIndex) &&
-                  String(f.fabricId) !== String(fabricIndex)
+                  String(f.fabricId) !== String(fabricIndex),
               );
             }
           });
@@ -903,12 +1043,15 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     if (!activeEntity) return;
     setIsBusy(true);
     showToast("Reconectando accesorio Matter...");
-    const targetEntityId = (!isMultiSwitch && isComposite)
-      ? (compositePrimary?.entityId || activeEntity.entityId)
-      : activeEntity.entityId;
+    const targetEntityId =
+      !isMultiSwitch && isComposite
+        ? compositePrimary?.entityId || activeEntity.entityId
+        : activeEntity.entityId;
     try {
       await api.reconnectAccessory(
-        (!isMultiSwitch && activeEntity.compositeDeviceId) ? activeEntity.compositeDeviceId : targetEntityId
+        !isMultiSwitch && activeEntity.compositeDeviceId
+          ? activeEntity.compositeDeviceId
+          : targetEntityId,
       );
       showToast("✓ Accesorio reconectado");
       onRefresh();
@@ -922,12 +1065,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   const handleOpenCommissioning = async () => {
     if (!activeEntity || isBusy) return;
     setIsBusy(true);
-    const targetEntityId = (!isMultiSwitch && isComposite)
-      ? (compositePrimary?.entityId || activeEntity.entityId)
-      : activeEntity.entityId;
+    const targetEntityId =
+      !isMultiSwitch && isComposite
+        ? compositePrimary?.entityId || activeEntity.entityId
+        : activeEntity.entityId;
     try {
       const result = await api.openCommissioning(targetEntityId);
-      if (!result.pairingCode) throw new Error("El nodo no devolvió un código QR utilizable.");
+      if (!result.pairingCode)
+        throw new Error("El nodo no devolvió un código QR utilizable.");
       setMultiAdmin({
         entityId: activeEntity.entityId,
         pairingCode: result.pairingCode,
@@ -935,7 +1080,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
         expiresAt: Date.now() + (result.windowTimeout ?? 900) * 1000,
       });
       showToast(
-        "✓ Modo Multi-Admin Abierto. Puedes emparejar en una segunda plataforma."
+        "✓ Modo Multi-Admin Abierto. Puedes emparejar en una segunda plataforma.",
       );
     } catch (err: any) {
       showToast(err.message || "Error al abrir Multi-Admin", true);
@@ -948,9 +1093,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     if (!activeEntity || isBusy) return;
     setIsBusy(true);
     showToast("Desconectando fabrics y preparando el código de vinculación...");
-    const targetEntityId = (!isMultiSwitch && isComposite)
-      ? (compositePrimary?.entityId || activeEntity.entityId)
-      : activeEntity.entityId;
+    const targetEntityId =
+      !isMultiSwitch && isComposite
+        ? compositePrimary?.entityId || activeEntity.entityId
+        : activeEntity.entityId;
     try {
       const res: any = await api.resetAccessory(targetEntityId);
       const newPairingCode = res?.pairingCode || null;
@@ -978,9 +1124,11 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           if (newManualCode) e.manualPairingCode = newManualCode;
         });
       }
-      showToast(newPairingCode
-        ? "✓ Accesorio desvinculado; código de emparejamiento disponible"
-        : "Accesorio desvinculado. El nodo aún no entregó el código.");
+      showToast(
+        newPairingCode
+          ? "✓ Accesorio desvinculado; código de emparejamiento disponible"
+          : "Accesorio desvinculado. El nodo aún no entregó el código.",
+      );
       void onRefresh();
     } catch (err: any) {
       showToast(err.message || "Error al desvincular", true);
@@ -991,7 +1139,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
 
   const currentEntity = selectedEntity || activeEntity;
   const entityState = (currentEntity?.state || "").toLowerCase();
-  const isEntityUnavailable = entityState === "unavailable" || entityState === "unknown" || entityState === "offline";
+  const isEntityUnavailable =
+    entityState === "unavailable" ||
+    entityState === "unknown" ||
+    entityState === "offline";
   const entityDiagnostics = currentEntity?.diagnostics || [];
   const rawLogs = selectedEntity?.logs || currentEntity?.logs || [];
 
@@ -1014,8 +1165,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     }
 
     for (const l of rawLogs) {
-      const msg = typeof l === "string" ? l : (l as any)?.message || JSON.stringify(l);
-      const lvl = typeof l === "object" && (l as any)?.level ? (l as any).level : "error";
+      const msg =
+        typeof l === "string" ? l : (l as any)?.message || JSON.stringify(l);
+      const lvl =
+        typeof l === "object" && (l as any)?.level ? (l as any).level : "error";
       list.push({ text: msg, level: lvl });
     }
 
@@ -1026,7 +1179,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     if (!activeEntity) return "";
     const formattedEvents = combinedEvents
       .map((e: { text: string; level: string; timestamp?: string }) => {
-        const timeStr = e.timestamp ? `[${new Date(e.timestamp).toLocaleTimeString()}] ` : "";
+        const timeStr = e.timestamp
+          ? `[${new Date(e.timestamp).toLocaleTimeString()}] `
+          : "";
         return `${timeStr}[${e.level.toUpperCase()}] ${e.text}`;
       })
       .join("\n");
@@ -1038,15 +1193,18 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
       `Dominio: ${activeEntity.domain}`,
       `Estado en Home Assistant: ${activeEntity.state ? activeEntity.state.toUpperCase() : "N/A"}`,
       ...(isEntityUnavailable
-        ? [`Causa detectada: Dispositivo físico no responde en Home Assistant (apagado, sin batería o sin enlace con la integración)`]
+        ? [
+            `Causa detectada: Dispositivo físico no responde en Home Assistant (apagado, sin batería o sin enlace con la integración)`,
+          ]
         : []),
       `Publicado en Matter: ${activeEntity.exported ? "SÍ" : "NO"}`,
       `Emparejado: ${activeEntity.commissioned ? "SÍ (Vinculado)" : "NO"}`,
       `Incidencias activas: ${activeEntity.hasIssue || isEntityUnavailable ? "SÍ" : "NO"}`,
       `\n=== HISTORIAL DE EVENTOS Y DIAGNÓSTICO (${combinedEvents.length}) ===`,
       formattedEvents || "(Sin incidencias ni eventos registrados)",
-    ].map(redactDiagnosticLine).join("\n");
-
+    ]
+      .map(redactDiagnosticLine)
+      .join("\n");
   };
 
   const handleCopyDiagnostics = async () => {
@@ -1056,7 +1214,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
     if (ok) {
       showToast("✓ Diagnóstico y logs copiados al portapapeles");
     } else {
-      showToast("⚠️ No se pudo acceder al portapapeles, intenta seleccionar el texto manualmente", true);
+      showToast(
+        "⚠️ No se pudo acceder al portapapeles, intenta seleccionar el texto manualmente",
+        true,
+      );
     }
   };
 
@@ -1074,20 +1235,27 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
   };
 
   const activeNodesCount = new Set(
-    device.entities.filter((e) => e.exported).map((e) => e.compositeDeviceId || e.entityId)
+    device.entities
+      .filter((e) => e.exported)
+      .map((e) => e.compositeDeviceId || e.entityId),
   ).size;
 
   return (
-    <div
+    <motion.div
       className="modal-backdrop device-modal-backdrop open"
       id="device-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="device-modal-name"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18 }}
     >
-      <section
-        className="modal modal-wide modal-fullscreen device-modal-shell"
-        
+      <motion.section
+        className="modal modal-wide modal-fullscreen device-modal-shell lg-sheet"
+        initial={{ opacity: 0, scale: 0.97, y: 18 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={sheetSpring}
       >
         <button
           className="icon-button"
@@ -1101,7 +1269,11 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
 
         <header className="modal-header" style={{ marginBottom: 8 }}>
           <span className="modal-icon" id="device-modal-icon">
-            {getDomainIcon(activeEntity?.domain || sortedEntities[0]?.domain || device.entities[0]?.domain)}
+            {getDomainIcon(
+              activeEntity?.domain ||
+                sortedEntities[0]?.domain ||
+                device.entities[0]?.domain,
+            )}
           </span>
           <div>
             <p className="eyebrow">DISPOSITIVO IOT · MATTER ALL-IN-ONE</p>
@@ -1147,8 +1319,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                 fontWeight: 600,
                 cursor: "pointer",
                 border: "none",
-                background: selectedProtocol === "matter" ? "#2563eb" : "transparent",
-                color: selectedProtocol === "matter" ? "#ffffff" : "var(--muted)",
+                background:
+                  selectedProtocol === "matter" ? "#2563eb" : "transparent",
+                color:
+                  selectedProtocol === "matter" ? "#ffffff" : "var(--muted)",
                 transition: "all 0.15s ease",
               }}
             >
@@ -1157,28 +1331,42 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
             <button
               type="button"
               onClick={() => setSelectedProtocol("hap")}
-              className={hapRecDetails.isRecommended ? "hap-recommended-pulse" : ""}
+              className={
+                hapRecDetails.isRecommended ? "hap-recommended-pulse" : ""
+              }
               style={{
                 padding: "6px 16px",
                 borderRadius: 8,
                 fontSize: 12.5,
                 fontWeight: 600,
                 cursor: "pointer",
-                border: selectedProtocol === "hap"
-                  ? "1px solid rgba(245,158,11,0.6)"
-                  : hapRecDetails.isRecommended
-                  ? "1px solid rgba(245,158,11,0.5)"
-                  : "none",
-                background: selectedProtocol === "hap"
-                  ? "rgba(245,158,11,0.25)"
-                  : hapRecDetails.isRecommended
-                  ? "rgba(245,158,11,0.12)"
-                  : "transparent",
-                color: selectedProtocol === "hap" ? "#fcd34d" : hapRecDetails.isRecommended ? "#fde68a" : "var(--muted)",
+                border:
+                  selectedProtocol === "hap"
+                    ? "1px solid rgba(245,158,11,0.6)"
+                    : hapRecDetails.isRecommended
+                      ? "1px solid rgba(245,158,11,0.5)"
+                      : "none",
+                background:
+                  selectedProtocol === "hap"
+                    ? "rgba(245,158,11,0.25)"
+                    : hapRecDetails.isRecommended
+                      ? "rgba(245,158,11,0.12)"
+                      : "transparent",
+                color:
+                  selectedProtocol === "hap"
+                    ? "#fcd34d"
+                    : hapRecDetails.isRecommended
+                      ? "#fde68a"
+                      : "var(--muted)",
                 transition: "all 0.15s ease",
               }}
             >
-              🏠 HomeKit HAP {isDeviceHapPublished ? "✓ Activo" : hapRecDetails.isRecommended ? `⭐ Recomendado (${hapRecDetails.categoryName})` : ""}
+              🏠 HomeKit HAP{" "}
+              {isDeviceHapPublished
+                ? "✓ Activo"
+                : hapRecDetails.isRecommended
+                  ? `⭐ Recomendado (${hapRecDetails.categoryName})`
+                  : ""}
             </button>
           </div>
 
@@ -1186,88 +1374,105 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
             {selectedProtocol === "matter"
               ? "Compatible con Apple Home, Google Home, Alexa y SmartThings"
               : hapRecDetails.isRecommended
-              ? `Accesorio HomeKit nativo (reconocido como ${hapRecDetails.categoryName})`
-              : "Accesorio HomeKit nativo (reconocido como Alarma, Difusor, TV, Válvula, etc.)"}
+                ? `Accesorio HomeKit nativo (reconocido como ${hapRecDetails.categoryName})`
+                : "Accesorio HomeKit nativo (reconocido como Alarma, Difusor, TV, Válvula, etc.)"}
           </div>
         </div>
 
         {/* ── Smart Recommendation Banner (Apple Home: HAP or Matter) ── */}
-        {(hapRecDetails.isRecommended || backendRecommendation?.recommendedProtocol === "hap") && selectedProtocol === "matter" && !isExported && (
-          <div
-            style={{
-              background: "linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.05))",
-              border: "1px solid rgba(245, 158, 11, 0.35)",
-              borderRadius: 10,
-              padding: "10px 14px",
-              marginBottom: 10,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              flexShrink: 0,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{ fontSize: 20 }}>⭐</span>
-              <div style={{ fontSize: 12, color: "#fef3c7", lineHeight: 1.4 }}>
-                <strong style={{ color: "#fcd34d" }}>
-                  Recomendación para Apple Home ({hapRecDetails.categoryName || backendRecommendation?.hapProfileId || "HomeKit HAP"}):
-                </strong>{" "}
-                {backendRecommendation?.recommendedProtocol === "hap"
-                  ? backendRecommendation.reason
-                  : hapRecDetails.reason}{" "}
-                {hapRecDetails.appleAdvantage}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedProtocol("hap");
-                const targetHapProfile =
-                  (hapRecDetails.isRecommended ? hapRecDetails.recommendedProfile : undefined) ||
-                  (backendRecommendation?.hapProfileId as HapProfile | undefined);
-                if (targetHapProfile) {
-                  setSelectedHapProfile(targetHapProfile);
-                }
-              }}
+        {(hapRecDetails.isRecommended ||
+          backendRecommendation?.recommendedProtocol === "hap") &&
+          selectedProtocol === "matter" &&
+          !isExported && (
+            <div
               style={{
-                whiteSpace: "nowrap",
-                padding: "6px 14px",
-                background: "rgba(245, 158, 11, 0.25)",
-                border: "1px solid rgba(245, 158, 11, 0.5)",
-                color: "#fde68a",
-                borderRadius: 8,
-                fontSize: 12,
-                fontWeight: 650,
-                cursor: "pointer",
-                boxShadow: "0 2px 8px rgba(245,158,11,0.2)",
+                background:
+                  "linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.05))",
+                border: "1px solid rgba(245, 158, 11, 0.35)",
+                borderRadius: 10,
+                padding: "10px 14px",
+                marginBottom: 10,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                flexShrink: 0,
               }}
             >
-              Cambiar a HomeKit HAP →
-            </button>
-          </div>
-        )}
-        {backendRecommendation?.recommendedProtocol === "matter" && selectedProtocol === "matter" && !hapRecDetails.isRecommended && (
-          <div
-            style={{
-              background: "rgba(16, 185, 129, 0.08)",
-              border: "1px solid rgba(16, 185, 129, 0.25)",
-              borderRadius: 10,
-              padding: "8px 12px",
-              marginBottom: 10,
-              fontSize: 12,
-              color: "#a7f3d0",
-            }}
-          >
-            <strong>Perfil recomendado (Matter):</strong> {backendRecommendation.reason}
-          </div>
-        )}
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 20 }}>⭐</span>
+                <div
+                  style={{ fontSize: 12, color: "#fef3c7", lineHeight: 1.4 }}
+                >
+                  <strong style={{ color: "#fcd34d" }}>
+                    Recomendación para Apple Home (
+                    {hapRecDetails.categoryName ||
+                      backendRecommendation?.hapProfileId ||
+                      "HomeKit HAP"}
+                    ):
+                  </strong>{" "}
+                  {backendRecommendation?.recommendedProtocol === "hap"
+                    ? backendRecommendation.reason
+                    : hapRecDetails.reason}{" "}
+                  {hapRecDetails.appleAdvantage}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedProtocol("hap");
+                  const targetHapProfile =
+                    (hapRecDetails.isRecommended
+                      ? hapRecDetails.recommendedProfile
+                      : undefined) ||
+                    (backendRecommendation?.hapProfileId as
+                      HapProfile | undefined);
+                  if (targetHapProfile) {
+                    setSelectedHapProfile(targetHapProfile);
+                  }
+                }}
+                style={{
+                  whiteSpace: "nowrap",
+                  padding: "6px 14px",
+                  background: "rgba(245, 158, 11, 0.25)",
+                  border: "1px solid rgba(245, 158, 11, 0.5)",
+                  color: "#fde68a",
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 650,
+                  cursor: "pointer",
+                  boxShadow: "0 2px 8px rgba(245,158,11,0.2)",
+                }}
+              >
+                Cambiar a HomeKit HAP →
+              </button>
+            </div>
+          )}
+        {backendRecommendation?.recommendedProtocol === "matter" &&
+          selectedProtocol === "matter" &&
+          !hapRecDetails.isRecommended && (
+            <div
+              style={{
+                background: "rgba(16, 185, 129, 0.08)",
+                border: "1px solid rgba(16, 185, 129, 0.25)",
+                borderRadius: 10,
+                padding: "8px 12px",
+                marginBottom: 10,
+                fontSize: 12,
+                color: "#a7f3d0",
+              }}
+            >
+              <strong>Perfil recomendado (Matter):</strong>{" "}
+              {backendRecommendation.reason}
+            </div>
+          )}
 
         {/* ── Coexistence Banner (HAP Active + Matter Tab) ── */}
         {isDeviceHapPublished && selectedProtocol === "matter" && (
           <div
             style={{
-              background: "linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(16, 185, 129, 0.08))",
+              background:
+                "linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(16, 185, 129, 0.08))",
               border: "1px solid rgba(59, 130, 246, 0.35)",
               borderRadius: 10,
               padding: "10px 14px",
@@ -1283,42 +1488,71 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           >
             <span style={{ fontSize: 18 }}>🌐</span>
             <div>
-              <strong style={{ color: "#60a5fa" }}>Exclusividad de Protocolo (HAP activo):</strong>{" "}
-              Este accesorio está exportado actualmente mediante <strong>HomeKit HAP (Apple Home)</strong>. Para evitar duplicados e interferencias, un accesorio se exporta exclusivamente por <strong>Matter</strong> o por <strong>HomeKit HAP</strong> (nunca ambos simultáneamente).
-              <span style={{ display: "block", fontSize: 11, color: "#94a3b8", marginTop: 2 }}>
-                💡 Si deseas compartirlo con varias plataformas (Apple Home, Google Home, Alexa, SmartThings) mediante Matter Multi-Admin, retira primero la exportación HAP tras confirmar tu respaldo.
+              <strong style={{ color: "#60a5fa" }}>
+                Exclusividad de Protocolo (HAP activo):
+              </strong>{" "}
+              Este accesorio está exportado actualmente mediante{" "}
+              <strong>HomeKit HAP (Apple Home)</strong>. Para evitar duplicados
+              e interferencias, un accesorio se exporta exclusivamente por{" "}
+              <strong>Matter</strong> o por <strong>HomeKit HAP</strong> (nunca
+              ambos simultáneamente).
+              <span
+                style={{
+                  display: "block",
+                  fontSize: 11,
+                  color: "#94a3b8",
+                  marginTop: 2,
+                }}
+              >
+                💡 Si deseas compartirlo con varias plataformas (Apple Home,
+                Google Home, Alexa, SmartThings) mediante Matter Multi-Admin,
+                retira primero la exportación HAP tras confirmar tu respaldo.
               </span>
             </div>
           </div>
         )}
 
-        <div
-          className="modal-layout device-modal-layout"
-          
-        >
+        <div className="modal-layout device-modal-layout">
           {/* Column 1: Entity List / HAP Action */}
-          <div className="entity-list-col" style={{ display: "flex", flexDirection: "column", minHeight: 0, height: "100%" }}>
-            <div className="section-header" style={{ marginBottom: isComposite ? "8px" : "12px" }}>
+          <div
+            className="entity-list-col"
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              minHeight: 0,
+              height: "100%",
+            }}
+          >
+            <div
+              className="section-header"
+              style={{ marginBottom: isComposite ? "8px" : "12px" }}
+            >
               <div>
                 <h3 style={{ margin: 0 }}>
                   {selectedProtocol === "hap"
                     ? "Accesorio HomeKit HAP"
                     : isComposite
-                    ? "Endpoints del Accesorio"
-                    : "Entidades disponibles"}
+                      ? "Endpoints del Accesorio"
+                      : "Entidades disponibles"}
                 </h3>
-                <p style={{ fontSize: "11px", color: "var(--muted)", margin: "2px 0 0" }}>
+                <p
+                  style={{
+                    fontSize: "11px",
+                    color: "var(--muted)",
+                    margin: "2px 0 0",
+                  }}
+                >
                   {selectedProtocol === "hap"
                     ? isDeviceHapPublished
                       ? "1 accesorio activo en HomeKit HAP"
                       : "Publica y gestiona el accesorio desde el panel derecho"
                     : isComposite
-                    ? "1 accesorio Matter unificado (1 solo código QR)"
-                    : isMultiSwitch
-                    ? `${device.entities.filter((e) => e.exported).length}/${device.entities.filter((e) => !e.auxiliary).length} publicadas`
-                    : device.entities.some((e) => e.exported)
-                    ? "✓ 1 accesorio activo en Matter"
-                    : "0 accesorios en Matter"}
+                      ? "1 accesorio Matter unificado (1 solo código QR)"
+                      : isMultiSwitch
+                        ? `${device.entities.filter((e) => e.exported).length}/${device.entities.filter((e) => !e.auxiliary).length} publicadas`
+                        : device.entities.some((e) => e.exported)
+                          ? "✓ 1 accesorio activo en Matter"
+                          : "0 accesorios en Matter"}
                 </p>
               </div>
               <span id="modal-export-count">
@@ -1327,14 +1561,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     ? "✓ 1 HAP"
                     : "0/1 HAP"
                   : isComposite
-                  ? isCompositeExported
-                    ? "✓ 1 accesorio activo en Matter"
-                    : "0 accesorios en Matter"
-                  : activeNodesCount
-                  ? isMultiSwitch
-                    ? `${activeNodesCount} accesorio Matter · ${device.entities.filter((e) => e.exported).length}/${device.entities.filter((e) => !e.auxiliary).length} endpoints`
-                    : `${activeNodesCount} accesorio Matter (1 QR)`
-                  : `0/${device.entities.filter((e) => !e.auxiliary).length} publicadas`}
+                    ? isCompositeExported
+                      ? "✓ 1 accesorio activo en Matter"
+                      : "0 accesorios en Matter"
+                    : activeNodesCount
+                      ? isMultiSwitch
+                        ? `${activeNodesCount} accesorio Matter · ${device.entities.filter((e) => e.exported).length}/${device.entities.filter((e) => !e.auxiliary).length} endpoints`
+                        : `${activeNodesCount} accesorio Matter (1 QR)`
+                      : `0/${device.entities.filter((e) => !e.auxiliary).length} publicadas`}
               </span>
             </div>
 
@@ -1350,7 +1584,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     ? "rgba(245, 158, 11, 0.12)"
                     : "rgba(255, 255, 255, 0.03)",
                   border: `1px solid ${
-                    isDeviceHapPublished ? "rgba(245, 158, 11, 0.4)" : "var(--border)"
+                    isDeviceHapPublished
+                      ? "rgba(245, 158, 11, 0.4)"
+                      : "var(--border)"
                   }`,
                   borderRadius: "10px",
                   marginBottom: "12px",
@@ -1445,8 +1681,8 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     {isExported
                       ? "✓ Accesorio publicado en Matter"
                       : isDeviceHapPublished
-                      ? "HAP activo en Apple Casa (exclusividad Matter/HAP)"
-                      : "Apagado (activa el switch para publicar en Matter)"}
+                        ? "HAP activo en Apple Casa (exclusividad Matter/HAP)"
+                        : "Apagado (activa el switch para publicar en Matter)"}
                   </div>
                 </div>
                 <label className="toggle" style={{ margin: 0 }}>
@@ -1476,11 +1712,26 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                 }}
               >
                 <div>
-                  <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text)" }}>
-                    {isPlugDevice ? "Enchufes / Plugs Independientes" : "Botones / Canales Independientes"}
+                  <div
+                    style={{
+                      fontSize: "12.5px",
+                      fontWeight: 700,
+                      color: "var(--text)",
+                    }}
+                  >
+                    {isPlugDevice
+                      ? "Enchufes / Plugs Independientes"
+                      : "Botones / Canales Independientes"}
                   </div>
-                  <div style={{ fontSize: "11px", color: "var(--muted)", marginTop: "2px" }}>
-                    Exporta y empareja cada {isPlugDevice ? "enchufe" : "botón"} por separado con su propio código QR
+                  <div
+                    style={{
+                      fontSize: "11px",
+                      color: "var(--muted)",
+                      marginTop: "2px",
+                    }}
+                  >
+                    Exporta y empareja cada {isPlugDevice ? "enchufe" : "botón"}{" "}
+                    por separado con su propio código QR
                   </div>
                 </div>
                 <span
@@ -1495,7 +1746,8 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     fontWeight: 600,
                   }}
                 >
-                  {device.entities.filter((e) => e.exported).length} / {device.entities.filter((e) => !e.auxiliary).length} activos
+                  {device.entities.filter((e) => e.exported).length} /{" "}
+                  {device.entities.filter((e) => !e.auxiliary).length} activos
                 </span>
               </div>
             ) : null}
@@ -1521,7 +1773,7 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                   !ent.auxiliary;
                 const isExcludedAuxiliary = isComposite && ent.auxiliary;
                 const buttonBadge = !isComposite
-                  ? buttonBadgesMap.get(ent.entityId) ?? null
+                  ? (buttonBadgesMap.get(ent.entityId) ?? null)
                   : null;
 
                 return (
@@ -1542,7 +1794,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     </span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="entity-row-name">
-                        {ent.name || ent.attributes?.friendly_name || ent.entityId}
+                        {ent.name ||
+                          ent.attributes?.friendly_name ||
+                          ent.entityId}
                       </div>
                       <div className="entity-row-id">{ent.entityId}</div>
                       <div
@@ -1557,8 +1811,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                         <span
                           className={`entity-state${ent.state === "on" || ent.state === "cleaning" ? " on" : ""}`}
                         >
-                          {["unknown", "unavailable", "offline"].includes(ent.state) || !ent.state ? "No disponible" : ent.state}
-                          {ent.attributes?.unit_of_measurement && ent.state?.trim() && Number.isFinite(Number(ent.state))
+                          {["unknown", "unavailable", "offline"].includes(
+                            ent.state,
+                          ) || !ent.state
+                            ? "No disponible"
+                            : ent.state}
+                          {ent.attributes?.unit_of_measurement &&
+                          ent.state?.trim() &&
+                          Number.isFinite(Number(ent.state))
                             ? ` ${ent.attributes.unit_of_measurement}`
                             : ""}
                         </span>
@@ -1571,7 +1831,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                               background: buttonBadge.isMaster
                                 ? "rgba(245, 158, 11, 0.15)"
                                 : "rgba(59, 130, 246, 0.15)",
-                              color: buttonBadge.isMaster ? "#fcd34d" : "#60a5fa",
+                              color: buttonBadge.isMaster
+                                ? "#fcd34d"
+                                : "#60a5fa",
                               border: `1px solid ${
                                 buttonBadge.isMaster
                                   ? "rgba(245, 158, 11, 0.3)"
@@ -1594,23 +1856,39 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                               border: "1px solid rgba(59, 130, 246, 0.3)",
                             }}
                           >
-                            Endpoint 1 · {ent.domain === "humidifier" ? "Difusor / Humidificador" : ent.domain === "fan" ? "Ventilador" : ent.domain === "light" ? "Luz" : ent.deviceTypeLabel || ent.domain}
+                            Endpoint 1 ·{" "}
+                            {ent.domain === "humidifier"
+                              ? "Difusor / Humidificador"
+                              : ent.domain === "fan"
+                                ? "Ventilador"
+                                : ent.domain === "light"
+                                  ? "Luz"
+                                  : ent.deviceTypeLabel || ent.domain}
                           </span>
                         )}
-                        {isComposite && !isPrimaryEndpoint && isIntegratedEndpoint && (
-                          <span
-                            className="tag"
-                            style={{
-                              fontSize: "10px",
-                              padding: "1px 6px",
-                              background: "rgba(16, 185, 129, 0.15)",
-                              color: "#34d399",
-                              border: "1px solid rgba(16, 185, 129, 0.3)",
-                            }}
-                          >
-                            Endpoint 2 · {ent.domain === "light" ? "Luz (Dimmer + Kelvin)" : ent.domain === "switch" ? "Interruptor" : ent.domain === "fan" ? "Ventilador" : ent.deviceTypeLabel || ent.domain}
-                          </span>
-                        )}
+                        {isComposite &&
+                          !isPrimaryEndpoint &&
+                          isIntegratedEndpoint && (
+                            <span
+                              className="tag"
+                              style={{
+                                fontSize: "10px",
+                                padding: "1px 6px",
+                                background: "rgba(16, 185, 129, 0.15)",
+                                color: "#34d399",
+                                border: "1px solid rgba(16, 185, 129, 0.3)",
+                              }}
+                            >
+                              Endpoint 2 ·{" "}
+                              {ent.domain === "light"
+                                ? "Luz (Dimmer + Kelvin)"
+                                : ent.domain === "switch"
+                                  ? "Interruptor"
+                                  : ent.domain === "fan"
+                                    ? "Ventilador"
+                                    : ent.deviceTypeLabel || ent.domain}
+                            </span>
+                          )}
                         {isExcludedAuxiliary && (
                           <span
                             className="tag"
@@ -1625,21 +1903,25 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                             Auxiliar (Omitido)
                           </span>
                         )}
-                        {ent.exported && (["unavailable", "unknown", "offline"].includes((ent.state || "").toLowerCase()) || ent.hasIssue) && (
-                          <span
-                            className="tag"
-                            style={{
-                              fontSize: "10px",
-                              padding: "1px 6px",
-                              background: "rgba(245, 158, 11, 0.2)",
-                              color: "#fbbf24",
-                              border: "1px solid rgba(245, 158, 11, 0.4)",
-                              fontWeight: 600,
-                            }}
-                          >
-                            ⚠️ Requiere atención
-                          </span>
-                        )}
+                        {ent.exported &&
+                          (["unavailable", "unknown", "offline"].includes(
+                            (ent.state || "").toLowerCase(),
+                          ) ||
+                            ent.hasIssue) && (
+                            <span
+                              className="tag"
+                              style={{
+                                fontSize: "10px",
+                                padding: "1px 6px",
+                                background: "rgba(245, 158, 11, 0.2)",
+                                color: "#fbbf24",
+                                border: "1px solid rgba(245, 158, 11, 0.4)",
+                                fontWeight: 600,
+                              }}
+                            >
+                              ⚠️ Requiere atención
+                            </span>
+                          )}
                       </div>
                     </div>
                     <div
@@ -1656,7 +1938,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                             background: isDeviceHapPublished
                               ? "rgba(245, 158, 11, 0.18)"
                               : "rgba(255, 255, 255, 0.05)",
-                            color: isDeviceHapPublished ? "#fcd34d" : "var(--muted)",
+                            color: isDeviceHapPublished
+                              ? "#fcd34d"
+                              : "var(--muted)",
                             border: `1px solid ${isDeviceHapPublished ? "rgba(245, 158, 11, 0.4)" : "rgba(255, 255, 255, 0.1)"}`,
                             fontWeight: 550,
                           }}
@@ -1720,7 +2004,13 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                           </span>
                         )
                       ) : (
-                        <label className="toggle" style={{ opacity: isBusy ? 0.6 : 1, pointerEvents: isBusy ? "none" : "auto" }}>
+                        <label
+                          className="toggle"
+                          style={{
+                            opacity: isBusy ? 0.6 : 1,
+                            pointerEvents: isBusy ? "none" : "auto",
+                          }}
+                        >
                           <input
                             type="checkbox"
                             checked={Boolean(ent.exported)}
@@ -1759,42 +2049,58 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
               <span className="selection-title-text">
                 {selectedProtocol === "hap"
                   ? `${device.name} (Apple Home)`
-                  : (activeEntity?.name && activeEntity.name.trim().length > 1
-                      ? activeEntity.name
-                      : (device.name || activeEntity?.entityId || "Selecciona una entidad"))}
+                  : activeEntity?.name && activeEntity.name.trim().length > 1
+                    ? activeEntity.name
+                    : device.name ||
+                      activeEntity?.entityId ||
+                      "Selecciona una entidad"}
               </span>
-              {selectedProtocol === "hap" ? (
-                isDeviceHapPublished && (
-                  <span
-                    className="home-badge"
-                    style={{
-                      background: activeHapAccessory?.isPaired
-                        ? "rgba(16, 185, 129, 0.15)"
-                        : "rgba(245, 158, 11, 0.15)",
-                      color: activeHapAccessory?.isPaired ? "#34d399" : "#fcd34d",
-                      border: `1px solid ${
-                        activeHapAccessory?.isPaired
-                          ? "rgba(16, 185, 129, 0.3)"
-                          : "rgba(245, 158, 11, 0.3)"
-                      }`,
-                    }}
-                  >
-                    {activeHapAccessory?.isPaired ? "🍏 Vinculado" : "⏳ PIN Activo"}
-                  </span>
-                )
-              ) : (
-                isCommissioned && (
-                  <span className="home-badge commissioned">
-                    🏠 Vinculado
-                  </span>
-                )
-              )}
+              {selectedProtocol === "hap"
+                ? isDeviceHapPublished && (
+                    <span
+                      className="home-badge"
+                      style={{
+                        background: activeHapAccessory?.isPaired
+                          ? "rgba(16, 185, 129, 0.15)"
+                          : "rgba(245, 158, 11, 0.15)",
+                        color: activeHapAccessory?.isPaired
+                          ? "#34d399"
+                          : "#fcd34d",
+                        border: `1px solid ${
+                          activeHapAccessory?.isPaired
+                            ? "rgba(16, 185, 129, 0.3)"
+                            : "rgba(245, 158, 11, 0.3)"
+                        }`,
+                      }}
+                    >
+                      {activeHapAccessory?.isPaired
+                        ? "🍏 Vinculado"
+                        : "⏳ PIN Activo"}
+                    </span>
+                  )
+                : isCommissioned && (
+                    <span className="home-badge commissioned">
+                      🏠 Vinculado
+                    </span>
+                  )}
             </h3>
 
             {selectedProtocol === "hap" ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                <p id="selection-description" style={{ color: "var(--text-secondary)", fontSize: 13, lineHeight: 1.5, margin: 0 }}>
-                  HomeKit HAP expone este dispositivo directamente a Apple Home usando la especificación oficial de accesorios de Apple (HAP 2.2.3).
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: 14 }}
+              >
+                <p
+                  id="selection-description"
+                  style={{
+                    color: "var(--text-secondary)",
+                    fontSize: 13,
+                    lineHeight: 1.5,
+                    margin: 0,
+                  }}
+                >
+                  HomeKit HAP expone este dispositivo directamente a Apple Home
+                  usando la especificación oficial de accesorios de Apple (HAP
+                  2.2.3).
                 </p>
 
                 {/* HAP Profile Selector */}
@@ -1826,7 +2132,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     id="hap-profile-select"
                     aria-label="Perfil HomeKit HAP"
                     value={selectedHapProfile}
-                    onChange={(e) => setSelectedHapProfile(e.target.value as any)}
+                    onChange={(e) =>
+                      setSelectedHapProfile(e.target.value as any)
+                    }
                     disabled={isDeviceHapPublished || isBusy}
                     style={{
                       width: "100%",
@@ -1840,38 +2148,63 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     }}
                   >
                     {hapProfiles.map((p) => (
-                      <option key={p.id} value={p.id} style={{ background: "#1a1a2e" }}>
+                      <option
+                        key={p.id}
+                        value={p.id}
+                        style={{ background: "#1a1a2e" }}
+                      >
                         {p.label}
                       </option>
                     ))}
                   </select>
-                  <small style={{ color: "#fef08a", fontSize: 11, lineHeight: 1.4, marginTop: 4 }}>
+                  <small
+                    style={{
+                      color: "#fef08a",
+                      fontSize: 11,
+                      lineHeight: 1.4,
+                      marginTop: 4,
+                    }}
+                  >
                     {selectedHapProfile === "security_system"
                       ? "Apple Home lo reconocerá como Panel de Alarma / Sistema de Seguridad nativo con modos En Casa, Fuera, Noche y Desarmado."
                       : selectedHapProfile === "heater_cooler"
-                      ? "Apple Home lo reconocerá como Aire Acondicionado nativo con tarjeta dedicada en iOS: selector de temperatura, velocidad del ventilador (0-100%) y botón de oscilación (swing)."
-                      : selectedHapProfile === "thermostat_hap"
-                      ? "Apple Home lo reconocerá como Termostato HAP nativo con dial de temperatura y modos calor/frío/auto."
-                      : selectedHapProfile === "humidifier"
-                      ? "Apple Home lo reconocerá como Difusor / Humidificador nativo con icono de gota, porcentaje de humedad y control de niebla."
-                      : selectedHapProfile === "dehumidifier"
-                      ? "Apple Home lo reconocerá como Deshumidificador nativo con control porcentual de humedad."
-                      : selectedHapProfile === "air_purifier"
-                      ? "Apple Home lo reconocerá como Purificador de Aire nativo con velocidad de ventilador y estado de filtros."
-                      : selectedHapProfile === "television"
-                      ? "Apple Home lo reconocerá como Televisor nativo con selector de entradas HDMI y control remoto integrado en iOS."
-                      : selectedHapProfile.startsWith("valve")
-                      ? "Apple Home lo reconocerá como Válvula / Sistema de Riego con temporizador nativo."
-                      : selectedHapProfile === "garage_door"
-                      ? "Apple Home lo reconocerá como Puerta de Garaje con compatibilidad Siri y CarPlay."
-                      : "Apple Home creará el accesorio con los servicios y características nativas de HomeKit HAP."}
+                        ? "Apple Home lo reconocerá como Aire Acondicionado nativo con tarjeta dedicada en iOS: selector de temperatura, velocidad del ventilador (0-100%) y botón de oscilación (swing)."
+                        : selectedHapProfile === "thermostat_hap"
+                          ? "Apple Home lo reconocerá como Termostato HAP nativo con dial de temperatura y modos calor/frío/auto."
+                          : selectedHapProfile === "humidifier"
+                            ? "Apple Home lo reconocerá como Difusor / Humidificador nativo con icono de gota, porcentaje de humedad y control de niebla."
+                            : selectedHapProfile === "dehumidifier"
+                              ? "Apple Home lo reconocerá como Deshumidificador nativo con control porcentual de humedad."
+                              : selectedHapProfile === "air_purifier"
+                                ? "Apple Home lo reconocerá como Purificador de Aire nativo con velocidad de ventilador y estado de filtros."
+                                : selectedHapProfile === "television"
+                                  ? "Apple Home lo reconocerá como Televisor nativo con selector de entradas HDMI y control remoto integrado en iOS."
+                                  : selectedHapProfile.startsWith("valve")
+                                    ? "Apple Home lo reconocerá como Válvula / Sistema de Riego con temporizador nativo."
+                                    : selectedHapProfile === "garage_door"
+                                      ? "Apple Home lo reconocerá como Puerta de Garaje con compatibilidad Siri y CarPlay."
+                                      : "Apple Home creará el accesorio con los servicios y características nativas de HomeKit HAP."}
                   </small>
                 </div>
 
                 <dl className="selection-meta" id="selection-meta">
                   <div>
                     <dt>Entidad Principal</dt>
-                    <dd>{(selectedHapProfile === "television" ? device.entities.find((e) => e.domain === "media_player")?.entityId : undefined) || ((selectedHapProfile === "heater_cooler" || selectedHapProfile === "thermostat_hap") ? device.entities.find((e) => e.domain === "climate")?.entityId : undefined) || compositePrimary?.entityId || activeEntity?.entityId || device.entities[0]?.entityId}</dd>
+                    <dd>
+                      {(selectedHapProfile === "television"
+                        ? device.entities.find(
+                            (e) => e.domain === "media_player",
+                          )?.entityId
+                        : undefined) ||
+                        (selectedHapProfile === "heater_cooler" ||
+                        selectedHapProfile === "thermostat_hap"
+                          ? device.entities.find((e) => e.domain === "climate")
+                              ?.entityId
+                          : undefined) ||
+                        compositePrimary?.entityId ||
+                        activeEntity?.entityId ||
+                        device.entities[0]?.entityId}
+                    </dd>
                   </div>
                   <div>
                     <dt>Fabricante</dt>
@@ -1883,7 +2216,15 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                   </div>
                   <div>
                     <dt>Estado HAP</dt>
-                    <dd style={{ color: isDeviceHapPublished ? (activeHapAccessory?.isPaired ? "#34d399" : "#fcd34d") : "var(--muted)" }}>
+                    <dd
+                      style={{
+                        color: isDeviceHapPublished
+                          ? activeHapAccessory?.isPaired
+                            ? "#34d399"
+                            : "#fcd34d"
+                          : "var(--muted)",
+                      }}
+                    >
                       {isDeviceHapPublished
                         ? activeHapAccessory?.isPaired
                           ? "✓ Vinculado a Apple Home (Activo)"
@@ -1900,111 +2241,133 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     ? activeEntity?.auxiliary
                       ? "Esta entidad es auxiliar (ej. buzzer/beeper) y se omite en Matter para mantener limpio el accesorio."
                       : isExported
-                      ? "Este canal forma parte del accesorio unificado y está activo en Matter bajo el mismo código QR."
-                      : "Activa el interruptor general arriba para publicar el accesorio (ventilador y luz juntos en 1 QR)."
+                        ? "Este canal forma parte del accesorio unificado y está activo en Matter bajo el mismo código QR."
+                        : "Activa el interruptor general arriba para publicar el accesorio (ventilador y luz juntos en 1 QR)."
                     : activeEntity?.auxiliary
-                    ? activeEntity?.primaryEntityId?.startsWith("vacuum.")
-                      ? "Esta entidad forma parte de la aspiradora robot (RVC Matter 1.4) y sus estados/modos se sincronizan automáticamente con Apple Home (iOS 27)."
-                      : "Esta entidad es auxiliar (ej. segmento RGBIC) y se controla automáticamente a través de la luz principal."
-                    : isMultiSwitch
-                    ? isExported
-                      ? `Este ${isPlugDevice ? "enchufe" : "botón"} está activo y publicado en Matter con su propio código QR independiente.`
-                      : `Activa el interruptor para publicar este ${isPlugDevice ? "enchufe" : "botón"} en Matter con su propio QR.`
-                    : isExported
-                    ? "Esta entidad está activa y expuesta a través de Matter."
-                    : "Activa el interruptor para publicar esta entidad en Matter."}
+                      ? activeEntity?.primaryEntityId?.startsWith("vacuum.")
+                        ? "Esta entidad forma parte de la aspiradora robot (RVC Matter 1.4) y sus estados/modos se sincronizan automáticamente con Apple Home (iOS 27)."
+                        : "Esta entidad es auxiliar (ej. segmento RGBIC) y se controla automáticamente a través de la luz principal."
+                      : isMultiSwitch
+                        ? isExported
+                          ? `Este ${isPlugDevice ? "enchufe" : "botón"} está activo y publicado en Matter con su propio código QR independiente.`
+                          : `Activa el interruptor para publicar este ${isPlugDevice ? "enchufe" : "botón"} en Matter con su propio QR.`
+                        : isExported
+                          ? "Esta entidad está activa y expuesta a través de Matter."
+                          : "Activa el interruptor para publicar esta entidad en Matter."}
                 </p>
 
                 {/* Matter Profile Selector */}
-                {activeEntity && Array.isArray(activeEntity.profiles) && activeEntity.profiles.length > 0 && !activeEntity.auxiliary && (
-                  <div
-                    className="profile-field"
-                    id="profile-field"
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 6,
-                      marginTop: 14,
-                      padding: 12,
-                      background: "rgba(255, 255, 255, 0.03)",
-                      border: "1px solid var(--border)",
-                      borderRadius: 10,
-                    }}
-                  >
-                    <label
-                      htmlFor="profile-select"
+                {activeEntity &&
+                  Array.isArray(activeEntity.profiles) &&
+                  activeEntity.profiles.length > 0 &&
+                  !activeEntity.auxiliary && (
+                    <div
+                      className="profile-field"
+                      id="profile-field"
                       style={{
-                        fontSize: 10,
-                        fontWeight: 750,
-                        letterSpacing: "0.05em",
-                        color: "var(--dim)",
-                        textTransform: "uppercase",
-                      }}
-                    >
-                      Perfil Matter
-                    </label>
-                    <select
-                      id="profile-select"
-                      aria-label="Perfil Matter"
-                      value={activeEntity.profileId || activeEntity.matterType || ""}
-                      onChange={async (e) => {
-                        const newProfile = e.target.value;
-                        try {
-                          setIsBusy(true);
-                          await api.setDeviceProfile(activeEntity.entityId, newProfile);
-                          activeEntity.profileId = newProfile;
-                          activeEntity.matterType = newProfile;
-                          showToast(`✓ Perfil Matter actualizado a ${newProfile}`);
-                          void onRefresh();
-                        } catch (err: any) {
-                          showToast(err.message || "Error al cambiar perfil Matter", true);
-                        } finally {
-                          setIsBusy(false);
-                        }
-                      }}
-                      disabled={isBusy}
-                      style={{
-                        width: "100%",
-                        padding: "8px 10px",
-                        background: "#0b1528",
-                        color: "var(--text)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 6,
+                        marginTop: 14,
+                        padding: 12,
+                        background: "rgba(255, 255, 255, 0.03)",
                         border: "1px solid var(--border)",
-                        borderRadius: 8,
-                        fontSize: 12,
-                        cursor: "pointer",
+                        borderRadius: 10,
                       }}
                     >
-                      {activeEntity.profiles.map((p: any) => (
-                        <option key={p.id} value={p.id}>
-                          {p.label}
-                          {p.id === activeEntity.recommendation?.matterProfileId
-                            ? " ⭐ recomendado"
-                            : ""}
-                          {p.appleHome === "supported"
-                            ? ""
-                            : p.appleHome === "experimental"
-                            ? " · experimental"
-                            : " · no compatible con Apple Home"}
-                        </option>
-                      ))}
-                    </select>
-                    {(() => {
-                      const cur =
-                        activeEntity.profiles.find(
-                          (p: any) =>
-                            p.id === (activeEntity.profileId || activeEntity.matterType)
-                        ) || activeEntity.profiles[0];
-                      return cur ? (
-                        <small
-                          id="profile-note"
-                          style={{ color: "var(--muted)", fontSize: 10, lineHeight: 1.4 }}
-                        >
-                          {cur.description}
-                        </small>
-                      ) : null;
-                    })()}
-                  </div>
-                )}
+                      <label
+                        htmlFor="profile-select"
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 750,
+                          letterSpacing: "0.05em",
+                          color: "var(--dim)",
+                          textTransform: "uppercase",
+                        }}
+                      >
+                        Perfil Matter
+                      </label>
+                      <select
+                        id="profile-select"
+                        aria-label="Perfil Matter"
+                        value={
+                          activeEntity.profileId ||
+                          activeEntity.matterType ||
+                          ""
+                        }
+                        onChange={async (e) => {
+                          const newProfile = e.target.value;
+                          try {
+                            setIsBusy(true);
+                            await api.setDeviceProfile(
+                              activeEntity.entityId,
+                              newProfile,
+                            );
+                            activeEntity.profileId = newProfile;
+                            activeEntity.matterType = newProfile;
+                            showToast(
+                              `✓ Perfil Matter actualizado a ${newProfile}`,
+                            );
+                            void onRefresh();
+                          } catch (err: any) {
+                            showToast(
+                              err.message || "Error al cambiar perfil Matter",
+                              true,
+                            );
+                          } finally {
+                            setIsBusy(false);
+                          }
+                        }}
+                        disabled={isBusy}
+                        style={{
+                          width: "100%",
+                          padding: "8px 10px",
+                          background: "#0b1528",
+                          color: "var(--text)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 8,
+                          fontSize: 12,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {activeEntity.profiles.map((p: any) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                            {p.id ===
+                            activeEntity.recommendation?.matterProfileId
+                              ? " ⭐ recomendado"
+                              : ""}
+                            {p.appleHome === "supported"
+                              ? ""
+                              : p.appleHome === "experimental"
+                                ? " · experimental"
+                                : " · no compatible con Apple Home"}
+                          </option>
+                        ))}
+                      </select>
+                      {(() => {
+                        const cur =
+                          activeEntity.profiles.find(
+                            (p: any) =>
+                              p.id ===
+                              (activeEntity.profileId ||
+                                activeEntity.matterType),
+                          ) || activeEntity.profiles[0];
+                        return cur ? (
+                          <small
+                            id="profile-note"
+                            style={{
+                              color: "var(--muted)",
+                              fontSize: 10,
+                              lineHeight: 1.4,
+                            }}
+                          >
+                            {cur.description}
+                          </small>
+                        ) : null;
+                      })()}
+                    </div>
+                  )}
 
                 <dl className="selection-meta" id="selection-meta">
                   <div>
@@ -2023,31 +2386,49 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                   )}
                   <div>
                     <dt>Estado Matter</dt>
-                    <dd>{isCommissioned ? "Emparejado en red Matter" : isExported ? "Listo para vincular" : "Sin publicar"}</dd>
+                    <dd>
+                      {isCommissioned
+                        ? "Emparejado en red Matter"
+                        : isExported
+                          ? "Listo para vincular"
+                          : "Sin publicar"}
+                    </dd>
                   </div>
                 </dl>
 
                 {/* Fabrics section */}
                 <section className="fabrics-section" id="fabrics-section">
                   <div className="fabrics-heading">
-                    <span className="fabrics-icon" aria-hidden="true">🏠</span>
+                    <span className="fabrics-icon" aria-hidden="true">
+                      🏠
+                    </span>
                     <strong>Casas / Controladores Conectados</strong>
                   </div>
                   <p className="fabrics-subtitle">
-                    Desconectar de ecosistemas Matter existentes si cambias de controlador o si ya eliminaste este accesorio en tu app de Apple Home, Google Home o Alexa.
+                    Desconectar de ecosistemas Matter existentes si cambias de
+                    controlador o si ya eliminaste este accesorio en tu app de
+                    Apple Home, Google Home o Alexa.
                   </p>
 
                   {matterFabrics.length > 0 ? (
                     <div className="fabrics-list">
                       {matterFabrics.map((fabric: any, idx: number) => {
-                        const badge = getControllerBadge(fabric.vendorId, fabric.controller);
-                        const targetIndex = fabric.fabricIndex ?? fabric.fabricId;
+                        const badge = getControllerBadge(
+                          fabric.vendorId,
+                          fabric.controller,
+                        );
+                        const targetIndex =
+                          fabric.fabricIndex ?? fabric.fabricId;
                         return (
                           <div key={targetIndex ?? idx} className="fabric-item">
                             <div className="fabric-info">
                               <div className="fabric-controller-line">
-                                <span style={{ fontSize: 15 }}>{badge.icon}</span>
-                                <span className="fabric-name">{badge.name}</span>
+                                <span style={{ fontSize: 15 }}>
+                                  {badge.icon}
+                                </span>
+                                <span className="fabric-name">
+                                  {badge.name}
+                                </span>
                               </div>
                               {fabric.label && (
                                 <span className="fabric-home-name">
@@ -2056,13 +2437,18 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                               )}
                               <span className="fabric-detail">
                                 {targetIndex != null && `Fabric ${targetIndex}`}
-                                {fabric.vendorId ? ` · VID: 0x${Number(fabric.vendorId).toString(16).toUpperCase()}` : ""}
+                                {fabric.vendorId
+                                  ? ` · VID: 0x${Number(fabric.vendorId).toString(16).toUpperCase()}`
+                                  : ""}
                               </span>
                             </div>
                             <button
                               type="button"
                               className="button button-danger-outline button-xs"
-                              onClick={() => { if (targetIndex != null) void handleRemoveFabric(targetIndex); }}
+                              onClick={() => {
+                                if (targetIndex != null)
+                                  void handleRemoveFabric(targetIndex);
+                              }}
                               disabled={isBusy || targetIndex == null}
                               title="Desconectar únicamente esta casa"
                               style={{
@@ -2082,7 +2468,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                       })}
                     </div>
                   ) : (
-                    <div style={{ fontSize: 11, color: "var(--muted)", fontStyle: "italic", padding: "4px 0" }}>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: "var(--muted)",
+                        fontStyle: "italic",
+                        padding: "4px 0",
+                      }}
+                    >
                       {isCommissioned
                         ? "Sesión registrada en el puente (sin etiquetas de controlador reportadas)."
                         : "No hay casas ni controladores vinculados a este accesorio."}
@@ -2109,22 +2502,55 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                 padding: "14px",
               }}
             >
-              <div className="diagnostics-heading" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span id="diagnostics-icon" aria-hidden="true" style={{ fontSize: "16px" }}>
-                    {isEntityUnavailable || activeEntity?.hasIssue ? "⚠️" : combinedEvents.length > 0 ? "ℹ️" : "✓"}
+              <div
+                className="diagnostics-heading"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginBottom: "8px",
+                }}
+              >
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: "6px" }}
+                >
+                  <span
+                    id="diagnostics-icon"
+                    aria-hidden="true"
+                    style={{ fontSize: "16px" }}
+                  >
+                    {isEntityUnavailable || activeEntity?.hasIssue
+                      ? "⚠️"
+                      : combinedEvents.length > 0
+                        ? "ℹ️"
+                        : "✓"}
                   </span>
-                  <strong id="diagnostics-heading-text" style={{ fontSize: "13px" }}>
-                    {isEntityUnavailable ? "Estado de Conexión y Diagnóstico" : activeEntity?.hasIssue ? "Incidencia activa detectada" : "Diagnóstico y logs"}
+                  <strong
+                    id="diagnostics-heading-text"
+                    style={{ fontSize: "13px" }}
+                  >
+                    {isEntityUnavailable
+                      ? "Estado de Conexión y Diagnóstico"
+                      : activeEntity?.hasIssue
+                        ? "Incidencia activa detectada"
+                        : "Diagnóstico y logs"}
                   </strong>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: "6px" }}
+                >
                   <button
                     type="button"
                     onClick={() => setShowRawLogs(!showRawLogs)}
-                    title={showRawLogs ? "Ocultar texto sin formato" : "Ver texto completo para copiar"}
+                    title={
+                      showRawLogs
+                        ? "Ocultar texto sin formato"
+                        : "Ver texto completo para copiar"
+                    }
                     style={{
-                      background: showRawLogs ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.05)",
+                      background: showRawLogs
+                        ? "rgba(255,255,255,0.12)"
+                        : "rgba(255,255,255,0.05)",
                       border: "1px solid var(--border)",
                       borderRadius: "7px",
                       padding: "5px 9px",
@@ -2158,8 +2584,16 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     📋 Copiar logs
                   </button>
                   {activeEntity && (
-                    <button type="button" className="button button-secondary button-xs"
-                      onClick={() => downloadDiagnosticText(activeEntity.entityId, getDiagnosticText())}>
+                    <button
+                      type="button"
+                      className="button button-secondary button-xs"
+                      onClick={() =>
+                        downloadDiagnosticText(
+                          activeEntity.entityId,
+                          getDiagnosticText(),
+                        )
+                      }
+                    >
                       Descargar TXT
                     </button>
                   )}
@@ -2188,12 +2622,22 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
               {/* Collapsible raw logs text box for foolproof copying on mobile */}
               {showRawLogs && (
                 <div style={{ marginBottom: "12px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
-                    <span style={{ fontSize: "10px", color: "var(--muted)" }}>Texto completo seleccionable:</span>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: "4px",
+                    }}
+                  >
+                    <span style={{ fontSize: "10px", color: "var(--muted)" }}>
+                      Texto completo seleccionable:
+                    </span>
                     <button
                       type="button"
                       onClick={(e) => {
-                        const target = e.currentTarget.parentElement?.nextElementSibling as HTMLTextAreaElement;
+                        const target = e.currentTarget.parentElement
+                          ?.nextElementSibling as HTMLTextAreaElement;
                         if (target) {
                           target.select();
                           target.setSelectionRange(0, 99999);
@@ -2224,7 +2668,9 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                       `Dominio: ${activeEntity?.domain}`,
                       `Estado en Home Assistant: ${activeEntity?.state ? activeEntity.state.toUpperCase() : "N/A"}`,
                       ...(isEntityUnavailable
-                        ? [`Causa detectada: Dispositivo físico no responde en Home Assistant (apagado, sin batería o sin enlace con la integración)`]
+                        ? [
+                            `Causa detectada: Dispositivo físico no responde en Home Assistant (apagado, sin batería o sin enlace con la integración)`,
+                          ]
                         : []),
                       `Publicado en Matter: ${activeEntity?.exported ? "SÍ" : "NO"}`,
                       `Emparejado: ${activeEntity?.commissioned ? "SÍ (Vinculado)" : "NO"}`,
@@ -2232,11 +2678,20 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                       `Incidencias activas: ${activeEntity?.hasIssue || isEntityUnavailable ? "SÍ" : "NO"}`,
                       `\n=== HISTORIAL DE EVENTOS Y DIAGNÓSTICO (${combinedEvents.length}) ===`,
                       combinedEvents
-                        .map((ev: { text: string; level: string; timestamp?: string }) => {
-                          const timeStr = ev.timestamp ? `[${new Date(ev.timestamp).toLocaleTimeString()}] ` : "";
-                          return `${timeStr}[${ev.level.toUpperCase()}] ${ev.text}`;
-                        })
-                        .join("\n") || "(Sin incidencias ni eventos registrados)",
+                        .map(
+                          (ev: {
+                            text: string;
+                            level: string;
+                            timestamp?: string;
+                          }) => {
+                            const timeStr = ev.timestamp
+                              ? `[${new Date(ev.timestamp).toLocaleTimeString()}] `
+                              : "";
+                            return `${timeStr}[${ev.level.toUpperCase()}] ${ev.text}`;
+                          },
+                        )
+                        .join("\n") ||
+                        "(Sin incidencias ni eventos registrados)",
                     ].join("\n")}
                     style={{
                       width: "100%",
@@ -2268,46 +2723,73 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     lineHeight: "1.5",
                   }}
                 >
-                  <strong style={{ display: "block", marginBottom: 3 }}>⚠️ Causa del problema:</strong>
+                  <strong style={{ display: "block", marginBottom: 3 }}>
+                    ⚠️ Causa del problema:
+                  </strong>
                   <span style={{ color: "var(--text)" }}>
-                    Home Assistant informa estado <strong>{entityState.toUpperCase()}</strong>. El dispositivo físico no responde
-                    (posiblemente apagado, sin batería, fuera de rango o la integración origen está caída).
-                    El puente Matter sigue activo pero el aparato no puede recibir comandos.
+                    Home Assistant informa estado{" "}
+                    <strong>{entityState.toUpperCase()}</strong>. El dispositivo
+                    físico no responde (posiblemente apagado, sin batería, fuera
+                    de rango o la integración origen está caída). El puente
+                    Matter sigue activo pero el aparato no puede recibir
+                    comandos.
                   </span>
                 </div>
               )}
 
               {/* Root cause banner for non-unavailable issues */}
-              {!isEntityUnavailable && activeEntity?.hasIssue && combinedEvents.length > 0 && (() => {
-                const topEvent = combinedEvents[0];
-                if (topEvent.level === "info") return null;
-                const isErr = topEvent.level === "error";
-                return (
-                  <div
-                    style={{
-                      background: isErr ? "rgba(239,68,68,0.12)" : "rgba(245,158,11,0.12)",
-                      borderLeft: `3px solid ${isErr ? "#ef4444" : "#f59e0b"}`,
-                      padding: "9px 11px",
-                      borderRadius: "5px",
-                      fontSize: "11.5px",
-                      color: isErr ? "#fca5a5" : "#fbbf24",
-                      marginBottom: "8px",
-                      lineHeight: "1.5",
-                      userSelect: "text",
-                    }}
-                  >
-                    <strong style={{ display: "block", marginBottom: 3 }}>
-                      {isErr ? "🔴 Error detectado:" : "⚠️ Causa del problema:"}
-                    </strong>
-                    <span style={{ color: "var(--text)", wordBreak: "break-word" }}>{topEvent.text}</span>
-                    {topEvent.timestamp && (
-                      <span style={{ display: "block", marginTop: 4, fontSize: "10px", opacity: 0.6 }}>
-                        Registrado: {new Date(topEvent.timestamp).toLocaleString()}
+              {!isEntityUnavailable &&
+                activeEntity?.hasIssue &&
+                combinedEvents.length > 0 &&
+                (() => {
+                  const topEvent = combinedEvents[0];
+                  if (topEvent.level === "info") return null;
+                  const isErr = topEvent.level === "error";
+                  return (
+                    <div
+                      style={{
+                        background: isErr
+                          ? "rgba(239,68,68,0.12)"
+                          : "rgba(245,158,11,0.12)",
+                        borderLeft: `3px solid ${isErr ? "#ef4444" : "#f59e0b"}`,
+                        padding: "9px 11px",
+                        borderRadius: "5px",
+                        fontSize: "11.5px",
+                        color: isErr ? "#fca5a5" : "#fbbf24",
+                        marginBottom: "8px",
+                        lineHeight: "1.5",
+                        userSelect: "text",
+                      }}
+                    >
+                      <strong style={{ display: "block", marginBottom: 3 }}>
+                        {isErr
+                          ? "🔴 Error detectado:"
+                          : "⚠️ Causa del problema:"}
+                      </strong>
+                      <span
+                        style={{
+                          color: "var(--text)",
+                          wordBreak: "break-word",
+                        }}
+                      >
+                        {topEvent.text}
                       </span>
-                    )}
-                  </div>
-                );
-              })()}
+                      {topEvent.timestamp && (
+                        <span
+                          style={{
+                            display: "block",
+                            marginTop: 4,
+                            fontSize: "10px",
+                            opacity: 0.6,
+                          }}
+                        >
+                          Registrado:{" "}
+                          {new Date(topEvent.timestamp).toLocaleString()}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
 
               {/* Positive real-time healthy banner */}
               {!isEntityUnavailable && !activeEntity?.hasIssue && (
@@ -2327,30 +2809,72 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     ✓ Dispositivo activo y comunicado
                   </strong>
                   <span style={{ color: "var(--text)" }}>
-                    Conectado con Home Assistant (estado: <strong>{entityState.toUpperCase()}</strong>). Sin incidencias activas.
+                    Conectado con Home Assistant (estado:{" "}
+                    <strong>{entityState.toUpperCase()}</strong>). Sin
+                    incidencias activas.
                   </span>
                 </div>
               )}
 
-              <p id="diagnostics-summary" style={{ margin: "4px 0", fontSize: "11.5px", color: isEntityUnavailable ? "#fbbf24" : "var(--muted)" }}>
-                {combinedEvents.length === 0 ? (
-                  "Sin errores registrados para este accesorio."
-                ) : (
-                  `${combinedEvents.length} evento${combinedEvents.length === 1 ? "" : "s"} registrado${combinedEvents.length === 1 ? "" : "s"}`
-                )}
+              <p
+                id="diagnostics-summary"
+                style={{
+                  margin: "4px 0",
+                  fontSize: "11.5px",
+                  color: isEntityUnavailable ? "#fbbf24" : "var(--muted)",
+                }}
+              >
+                {combinedEvents.length === 0
+                  ? "Sin errores registrados para este accesorio."
+                  : `${combinedEvents.length} evento${combinedEvents.length === 1 ? "" : "s"} registrado${combinedEvents.length === 1 ? "" : "s"}`}
               </p>
               {combinedEvents.length > 0 && (
                 <ul
                   id="diagnostics-list"
-                  style={{ userSelect: "text", maxHeight: "180px", overflowY: "auto", margin: "6px 0 0", paddingLeft: "16px", fontSize: "11px", display: "flex", flexDirection: "column", gap: "4px" }}
+                  style={{
+                    userSelect: "text",
+                    maxHeight: "180px",
+                    overflowY: "auto",
+                    margin: "6px 0 0",
+                    paddingLeft: "16px",
+                    fontSize: "11px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                  }}
                 >
-                  {combinedEvents.slice(-25).map((e: { text: string; level: string; timestamp?: string }, i: number) => (
-                    <li key={i} style={{ userSelect: "text", wordBreak: "break-word", color: e.level === "warning" ? "#fbbf24" : e.level === "error" ? "#f87171" : "var(--text)" }}>
-                      {e.timestamp ? <span style={{ opacity: 0.6, marginRight: "5px" }}>[{new Date(e.timestamp).toLocaleTimeString()}]</span> : null}
-                      <span style={{ fontWeight: 600, marginRight: "4px" }}>[{e.level.toUpperCase()}]</span>
-                      {e.text}
-                    </li>
-                  ))}
+                  {combinedEvents
+                    .slice(-25)
+                    .map(
+                      (
+                        e: { text: string; level: string; timestamp?: string },
+                        i: number,
+                      ) => (
+                        <li
+                          key={i}
+                          style={{
+                            userSelect: "text",
+                            wordBreak: "break-word",
+                            color:
+                              e.level === "warning"
+                                ? "#fbbf24"
+                                : e.level === "error"
+                                  ? "#f87171"
+                                  : "var(--text)",
+                          }}
+                        >
+                          {e.timestamp ? (
+                            <span style={{ opacity: 0.6, marginRight: "5px" }}>
+                              [{new Date(e.timestamp).toLocaleTimeString()}]
+                            </span>
+                          ) : null}
+                          <span style={{ fontWeight: 600, marginRight: "4px" }}>
+                            [{e.level.toUpperCase()}]
+                          </span>
+                          {e.text}
+                        </li>
+                      ),
+                    )}
                 </ul>
               )}
             </section>
@@ -2371,12 +2895,15 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
               paddingRight: 6,
             }}
           >
-            <p className="card-label" style={{ margin: "0 0 2px 0", flexShrink: 0 }}>
+            <p
+              className="card-label"
+              style={{ margin: "0 0 2px 0", flexShrink: 0 }}
+            >
               {selectedProtocol === "hap"
                 ? "CÓDIGO HOMEKIT HAP"
                 : isMultiSwitch
-                ? `CÓDIGO MATTER · ${activeEntity?.name || activeEntity?.attributes?.friendly_name || "BOTÓN"}`
-                : "CÓDIGO MATTER"}
+                  ? `CÓDIGO MATTER · ${activeEntity?.name || activeEntity?.attributes?.friendly_name || "BOTÓN"}`
+                  : "CÓDIGO MATTER"}
             </p>
             <div
               className={`qr-status-label${
@@ -2387,10 +2914,10 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                       : " active"
                     : ""
                   : isCommissioned
-                  ? " commissioned"
-                  : isExported
-                  ? " active"
-                  : ""
+                    ? " commissioned"
+                    : isExported
+                      ? " active"
+                      : ""
               }`}
               id="qr-status-label"
               style={{ flexShrink: 0 }}
@@ -2402,25 +2929,33 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     : "Listo para emparejar"
                   : "Sin publicar"
                 : isCommissioned
-                ? "Vinculado a Matter"
-                : isExported
-                ? "Listo para emparejar"
-                : "Sin publicar"}
+                  ? "Vinculado a Matter"
+                  : isExported
+                    ? "Listo para emparejar"
+                    : "Sin publicar"}
             </div>
 
             {selectedProtocol === "hap" ? (
               isDeviceHapPublished && activeHapAccessory ? (
                 activeHapAccessory.isPaired ? (
-                  <div className="paired-success-glass-card" id="paired-hap-device-card">
+                  <div
+                    className="paired-success-glass-card"
+                    id="paired-hap-device-card"
+                  >
                     <div className="paired-apple-home-badge">
                       <AppleHomeModernIcon variant="color" size={56} />
                     </div>
-                    <h4 className="paired-card-title">¡Accesorio HAP vinculado en Apple Home!</h4>
+                    <h4 className="paired-card-title">
+                      ¡Accesorio HAP vinculado en Apple Home!
+                    </h4>
                     <p className="paired-card-desc">
-                      Este accesorio ya está vinculado y activo en tu app Casa de Apple como{" "}
+                      Este accesorio ya está vinculado y activo en tu app Casa
+                      de Apple como{" "}
                       <strong style={{ color: "#fcd34d" }}>
-                        {activeHapAccessory.profileLabel || activeHapAccessory.hapProfile}
-                      </strong>.
+                        {activeHapAccessory.profileLabel ||
+                          activeHapAccessory.hapProfile}
+                      </strong>
+                      .
                     </p>
                     <div
                       style={{
@@ -2435,13 +2970,18 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                       }}
                     >
                       <div>
-                        <strong>Código PIN de configuración:</strong> <code>{activeHapAccessory.pincode}</code>
+                        <strong>Código PIN de configuración:</strong>{" "}
+                        <code>{activeHapAccessory.pincode}</code>
                       </div>
                       <div style={{ marginTop: 4 }}>
                         <strong>Puerto HAP:</strong> {activeHapAccessory.port}
                       </div>
                       <div style={{ marginTop: 4 }}>
-                        <strong>Firmware:</strong> <code>{activeHapAccessory.firmwareRevision || "Versión HAP no disponible"}</code>
+                        <strong>Firmware:</strong>{" "}
+                        <code>
+                          {activeHapAccessory.firmwareRevision ||
+                            "Versión HAP no disponible"}
+                        </code>
                       </div>
                     </div>
                   </div>
@@ -2471,10 +3011,27 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                       <strong style={{ color: "#fcd34d" }}>
                         📲 Cómo vincular en Apple Casa:
                       </strong>
-                      <ol style={{ margin: "4px 0 0 16px", padding: 0, color: "#fef3c7", lineHeight: 1.4 }}>
-                        <li>Abre la app <strong>Casa</strong> en tu iPhone, iPad o Mac.</li>
-                        <li>Toca <strong>+</strong> y selecciona <strong>Añadir accesorio</strong>.</li>
-                        <li>Escanea la pegatina interactiva amarilla de arriba o introduce el PIN manual <strong>{activeHapAccessory.pincode}</strong>.</li>
+                      <ol
+                        style={{
+                          margin: "4px 0 0 16px",
+                          padding: 0,
+                          color: "#fef3c7",
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        <li>
+                          Abre la app <strong>Casa</strong> en tu iPhone, iPad o
+                          Mac.
+                        </li>
+                        <li>
+                          Toca <strong>+</strong> y selecciona{" "}
+                          <strong>Añadir accesorio</strong>.
+                        </li>
+                        <li>
+                          Escanea la pegatina interactiva amarilla de arriba o
+                          introduce el PIN manual{" "}
+                          <strong>{activeHapAccessory.pincode}</strong>.
+                        </li>
                       </ol>
                     </div>
                   </>
@@ -2482,15 +3039,40 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
               ) : (
                 <div
                   className="qr-liquid-glass-card"
-                  style={{ padding: 22, textAlign: "center", color: "var(--text-secondary)", flexShrink: 0 }}
+                  style={{
+                    padding: 22,
+                    textAlign: "center",
+                    color: "var(--text-secondary)",
+                    flexShrink: 0,
+                  }}
                 >
-                  <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "center",
+                      marginBottom: 12,
+                    }}
+                  >
                     <AppleHomeModernIcon variant="color" size={54} />
                   </div>
-                  <h4 style={{ margin: "0 0 8px 0", color: "#fcd34d", fontSize: 15, fontWeight: 700 }}>
+                  <h4
+                    style={{
+                      margin: "0 0 8px 0",
+                      color: "#fcd34d",
+                      fontSize: 15,
+                      fontWeight: 700,
+                    }}
+                  >
                     Accesorio HomeKit HAP no publicado
                   </h4>
-                  <p style={{ fontSize: 12.5, lineHeight: 1.5, margin: "0 0 16px 0", color: "#e5e7eb" }}>
+                  <p
+                    style={{
+                      fontSize: 12.5,
+                      lineHeight: 1.5,
+                      margin: "0 0 16px 0",
+                      color: "#e5e7eb",
+                    }}
+                  >
                     {hapRecDetails.isRecommended
                       ? `Recomendado para este dispositivo (${hapRecDetails.categoryName}): se publicará como accesorio HAP nativo con soporte directo en Apple Casa.`
                       : "Publica este accesorio en HomeKit HAP para generar su código QR interactivo con la casita amarilla de Apple Casa y código PIN de 8 dígitos."}
@@ -2512,20 +3094,28 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     onClick={handlePublishHapDirect}
                     disabled={isBusy}
                   >
-                    {isHapBusy ? "Publicando en HomeKit HAP…" : "⚡ Publicar en HomeKit HAP ahora"}
+                    {isHapBusy
+                      ? "Publicando en HomeKit HAP…"
+                      : "⚡ Publicar en HomeKit HAP ahora"}
                   </button>
                 </div>
               )
             ) : isExported ? (
               isCommissioned && !multiAdminOpen ? (
-                <div className="paired-success-glass-card" id="paired-device-card">
+                <div
+                  className="paired-success-glass-card"
+                  id="paired-device-card"
+                >
                   <div className="paired-apple-home-badge">
                     <AppleHomeModernIcon variant="color" size={56} />
                   </div>
-                  <h4 className="paired-card-title">¡Accesorio vinculado en Apple Home!</h4>
+                  <h4 className="paired-card-title">
+                    ¡Accesorio vinculado en Apple Home!
+                  </h4>
                   <p className="paired-card-desc">
-                    Este dispositivo ya está emparejado y activo en tu red Matter.
-                    El código QR inicial se oculta para proteger la sesión activa.
+                    Este dispositivo ya está emparejado y activo en tu red
+                    Matter. El código QR inicial se oculta para proteger la
+                    sesión activa.
                   </p>
                   <div className="paired-multiadmin-box">
                     <p className="paired-multiadmin-subtext">
@@ -2545,10 +3135,17 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
               ) : (
                 <>
                   {multiAdminOpen && (
-                    <div id="multi-admin-hint" className="multi-admin-hint" style={{ display: "block", flexShrink: 0 }}>
-                      <p className="hint-title">🌐 Modo Multi-Admin Abierto (15 min)</p>
+                    <div
+                      id="multi-admin-hint"
+                      className="multi-admin-hint"
+                      style={{ display: "block", flexShrink: 0 }}
+                    >
+                      <p className="hint-title">
+                        🌐 Modo Multi-Admin Abierto (15 min)
+                      </p>
                       <p className="hint-desc">
-                        Ventana de emparejamiento abierta. Escanea este código QR en
+                        Ventana de emparejamiento abierta. Escanea este código
+                        QR en
                         <strong> Google Home</strong>, <strong>Alexa</strong> o{" "}
                         <strong>SmartThings</strong>.
                       </p>
@@ -2560,10 +3157,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     entityName={
                       isComposite
                         ? compositePrimary?.name || device.name
-                        : activeEntity?.name || activeEntity?.attributes?.friendly_name || device.name
+                        : activeEntity?.name ||
+                          activeEntity?.attributes?.friendly_name ||
+                          device.name
                     }
                     elementId="device-qr-code"
-                    variant={multiAdminOpen ? "multi-admin-glass" : "matter-badge"}
+                    variant={
+                      multiAdminOpen ? "multi-admin-glass" : "matter-badge"
+                    }
                     badgeLabel={
                       isDeviceHapPublished
                         ? "Matter (Google / Alexa / SmartThings)"
@@ -2575,19 +3176,31 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
             ) : (
               <div
                 className="qr-liquid-glass-card"
-                style={{ padding: 20, textAlign: "center", color: "var(--text-secondary)", flexShrink: 0 }}
+                style={{
+                  padding: 20,
+                  textAlign: "center",
+                  color: "var(--text-secondary)",
+                  flexShrink: 0,
+                }}
               >
                 {isComposite
                   ? "Activa el interruptor general del accesorio para generar el código QR de Matter."
                   : isMultiSwitch
-                  ? `Activa este ${isPlugDevice ? "enchufe" : "botón"} para generar su código QR independiente de Matter.`
-                  : "Activa la entidad para generar el código QR de Matter."}
+                    ? `Activa este ${isPlugDevice ? "enchufe" : "botón"} para generar su código QR independiente de Matter.`
+                    : "Activa la entidad para generar el código QR de Matter."}
               </div>
             )}
 
-            <div className="accessory-controls" id="accessory-controls" style={{ flexShrink: 0, paddingTop: 6 }}>
+            <div
+              className="accessory-controls"
+              id="accessory-controls"
+              style={{ flexShrink: 0, paddingTop: 6 }}
+            >
               {selectedProtocol === "matter" && isExported && (
-                <div className="matter-actions" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div
+                  className="matter-actions"
+                  style={{ display: "flex", flexDirection: "column", gap: 6 }}
+                >
                   <button
                     className="button button-secondary action-btn"
                     id="reconnect-accessory-button"
@@ -2625,13 +3238,24 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                 </div>
               )}
               {selectedProtocol === "hap" && isDeviceHapPublished && (
-                <div className="hap-actions" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div
+                  className="hap-actions"
+                  style={{ display: "flex", flexDirection: "column", gap: 6 }}
+                >
                   {activeHapAccessory?.hapProfile === "security_system" && (
-                    <div className="qr-liquid-glass-card" style={{ padding: 12, display: "grid", gap: 8 }}>
+                    <div
+                      className="qr-liquid-glass-card"
+                      style={{ padding: 12, display: "grid", gap: 8 }}
+                    >
                       <strong>PIN de la alarma de Home Assistant</strong>
-                      <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                        Es independiente del PIN de emparejamiento HAP. Se envía a Home Assistant sólo si la entidad requiere código.
-                        {activeHapAccessory.alarmCodeConfigured ? " Hay un PIN guardado." : " No hay un PIN guardado."}
+                      <span
+                        style={{ fontSize: 12, color: "var(--text-secondary)" }}
+                      >
+                        Es independiente del PIN de emparejamiento HAP. Se envía
+                        a Home Assistant sólo si la entidad requiere código.
+                        {activeHapAccessory.alarmCodeConfigured
+                          ? " Hay un PIN guardado."
+                          : " No hay un PIN guardado."}
                       </span>
                       <input
                         aria-label="PIN de alarma de Home Assistant"
@@ -2639,8 +3263,14 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                         type="password"
                         inputMode="numeric"
                         value={alarmCodeInput}
-                        onChange={(event) => setAlarmCodeInput(event.target.value)}
-                        placeholder={activeHapAccessory.alarmCodeConfigured ? "Introduce para reemplazar el PIN" : "Introduce el PIN de Home Assistant"}
+                        onChange={(event) =>
+                          setAlarmCodeInput(event.target.value)
+                        }
+                        placeholder={
+                          activeHapAccessory.alarmCodeConfigured
+                            ? "Introduce para reemplazar el PIN"
+                            : "Introduce el PIN de Home Assistant"
+                        }
                       />
                       <div style={{ display: "flex", gap: 8 }}>
                         <button
@@ -2676,14 +3306,16 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
                     title="Retirar accesorio de HomeKit HAP"
                     style={{ padding: "7px 10px", fontSize: 11.5 }}
                   >
-                    {isHapBusy ? "Retirando de HomeKit HAP…" : "Retirar de HomeKit HAP"}
+                    {isHapBusy
+                      ? "Retirando de HomeKit HAP…"
+                      : "Retirar de HomeKit HAP"}
                   </button>
                 </div>
               )}
             </div>
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* HAP Export Modal — rendered outside the scroll container */}
       {hapExportTarget && (
@@ -2708,6 +3340,6 @@ export const DeviceModal: React.FC<DeviceModalProps> = ({
           showToast={showToast}
         />
       )}
-    </div>
+    </motion.div>
   );
 };

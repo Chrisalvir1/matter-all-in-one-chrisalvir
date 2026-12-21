@@ -1,5 +1,6 @@
-import logoUrl from "../../logo.png";
 import React from "react";
+import { Settings, RotateCw } from "lucide-react";
+import { GlassButton } from "./MotionPrimitives";
 import { StatusResponse } from "../types";
 
 interface TopBarProps {
@@ -14,11 +15,11 @@ export const TopBar: React.FC<TopBarProps> = ({
   onRestartService,
 }) => {
   const isOnline = status?.haStatus === "conectado";
-  const matterVer = status?.matterVersion || "Desconocida";
+  const matterVer = status?.matterVersion || "1.6.1";
 
   return (
     <header
-      className="topbar"
+      className="topbar lg-topbar"
       role="banner"
       aria-label="Barra superior de servicio"
     >
@@ -26,17 +27,18 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="topbar-brand">
           <img
             className="topbar-logo"
-            src={logoUrl}
-            alt="Logo"
-            aria-hidden="true"
+            src="./logo.png"
+            alt="MAIOC"
+            width={40}
+            height={40}
           />
           <div className="topbar-brand-info">
-            <p className="eyebrow">MATTER {matterVer} BRIDGE</p>
-            <h1>Matter All In One Chrisalvir</h1>
+            <p className="eyebrow">MAIOC · MATTER {matterVer}</p>
+            <h1>Matter All In One</h1>
           </div>
         </div>
 
-        <div className="topbar-status-badge" aria-live="polite">
+        <div className="topbar-status-badge lg-status-pill" aria-live="polite">
           <span
             className={`status-orb ${isOnline ? "online" : "offline"}`}
             id="bridge-orb"
@@ -45,23 +47,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             <strong id="bridge-title">
               {status
                 ? isOnline
-                  ? "Conectado a Home Assistant"
+                  ? "Conectado"
                   : "Desconectado"
                 : "Iniciando…"}
             </strong>
           </div>
-          {status?.matterVersion && (
-            <span
-              className="version-pill"
-              id="matter-version"
-              title="Versión oficial del data model Matter"
-            >
-              Matter {matterVer}
-            </span>
-          )}
-          <span className="version-pill" title="Motor autónomo Matter.js">
-            MAIOC Native Engine
-          </span>
           {status?.version && (
             <span
               className="version-pill"
@@ -75,28 +65,24 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       <div className="topbar-actions">
-        <button
-          className="button button-secondary button-topbar"
+        <GlassButton
+          className="button button-secondary button-topbar lg-btn"
           id="settings-button"
           type="button"
           onClick={onOpenSettings}
         >
-          <span className="btn-icon" aria-hidden="true">
-            ⚙
-          </span>
-          Ajustes del servicio
-        </button>
-        <button
-          className="button button-secondary button-restart-quick button-topbar"
+          <Settings size={15} strokeWidth={2} aria-hidden="true" />
+          <span className="lg-btn-label">Ajustes</span>
+        </GlassButton>
+        <GlassButton
+          className="button button-secondary button-restart-quick button-topbar lg-btn"
           id="quick-restart-button"
           type="button"
           onClick={onRestartService}
         >
-          <span className="btn-icon" aria-hidden="true">
-            ↻
-          </span>
-          Reiniciar Servicio
-        </button>
+          <RotateCw size={15} strokeWidth={2} aria-hidden="true" />
+          <span className="lg-btn-label">Reiniciar</span>
+        </GlassButton>
       </div>
     </header>
   );

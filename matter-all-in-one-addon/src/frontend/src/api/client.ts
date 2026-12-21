@@ -234,7 +234,7 @@ export const api = {
       { method: "POST", body: JSON.stringify({ alarmCode }) },
     ),
 
-  // ── Matter 1.6.1 & MatterBridge 3.10.11 Dynamic System Info & PTZ ─────────
+  // ── Matter 1.6.1 & MAIOC Native Dynamic System Info & PTZ ─────────────────
   getSystemInfo: () =>
     request<import("../types").SystemInfoResponse>("/system-info"),
 

@@ -1,3 +1,10 @@
+## [2.5.1] — Rediseño Liquid Glass, limpieza integral y mejoras de latencia/color
+
+- **Interfaz Liquid Glass / SwiftUI (`motion/react` + `lucide-react`):** nuevo sistema visual `liquid-glass.css`, primitivas animadas (`MotionPrimitives.tsx`: `GlassButton`, `LiquidSwitch`, `LiquidSegmentedControl`), *bottom sheets* en móvil, cuadrícula cuadrada compacta tipo Apple Casa (`2` columnas en móvil, `auto-fill` en web), filtro por habitación/área de Home Assistant y modales actualizados con `<MotionConfig reducedMotion="user">`.
+- **Limpieza y optimización:** eliminación de archivos temporales/scratch, volcados antiguos de `auditorias/` (`5.1 MB` → `580 KB`), `FilterBar.tsx` y `Header.tsx` sin uso; logo optimizado (`1.04 MB` → `86 KB`); actualización de `vite` `8.4.5` y `ws` `8.23.4`; `lint`/`format` ampliado a `.tsx`, `.css` y `test/**/*.ts`.
+- **Latencia y estabilidad HAP/Matter:** debounce de `consecutiveCommandFailures >= 3` con `MATTER_COMMAND_ACK_BUDGET_MS` en `hap-generic-accessory.ts`; `_serviceTimeout` `25s` → `10s`; `commandCooldown` `15s` → `5s` en vacuum; `shouldIgnoreStateUpdate` `3s` → `1.8s`, `isFanCommandLocked` `4s` → `2.5s`, `isOnOffCommandLocked` `4s` → `2s`.
+- **Precisión de color (Govee):** `pendingUntil` en `createLightColorWriter` reducido de `2000 ms` → `900 ms`.
+
 ## [2.5.0] — Motor nativo y dependencias estables
 
 - Los comandos de brillo que encienden o apagan una luz evitan duplicar el comando de encendido, y el brillo de arranque se ajusta a los límites del dispositivo.

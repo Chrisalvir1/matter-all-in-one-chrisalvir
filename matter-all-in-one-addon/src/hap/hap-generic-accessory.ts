@@ -2,6 +2,7 @@ import { lightColor, createLightColorWriter } from "../utils/light-color.js";
 import { toCelsius, fromCelsius } from "../utils/measurements.js";
 import { sensorConverter } from "../converters/sensor.converter.js";
 import { climateConverter } from "../converters/climate.converter.js";
+import { MATTER_COMMAND_ACK_BUDGET_MS } from "../utils/matter-command-response.js";
 /**
  * HAP Generic Accessory — expone cualquier entidad de Home Assistant como un
  * accesorio HAP nativo de hap-nodejs 2.2.3, igual que las cámaras pero sin
@@ -215,6 +216,7 @@ export class HapGenericAccessory {
   private valveDurationTimer: ReturnType<typeof setInterval> | undefined;
   private valveClosePending = false;
   private valveCloseCallStarted = false;
+  private consecutiveCommandFailures = 0;
 
   constructor(
     public readonly platform: any,
@@ -681,7 +683,10 @@ export class HapGenericAccessory {
     const outcome = await Promise.race([
       operation,
       new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), 750);
+        timer = setTimeout(
+          () => resolve(undefined),
+          MATTER_COMMAND_ACK_BUDGET_MS,
+        );
       }),
     ]);
     if (timer) clearTimeout(timer);
@@ -690,11 +695,23 @@ export class HapGenericAccessory {
         `[HAPCommandTrace][${target}] ${late ? "ha_finished_after_handler" : "handler_returned"} service=${command} elapsed_ms=${Date.now() - startedAt} outcome=${failed ? "failed" : "completed"}`,
       );
       if (failed) {
-        this.setReachability(false);
+        this.consecutiveCommandFailures++;
+        const rawState = String(
+          this.getHomeAssistantState(target)?.state ?? "",
+        ).toLowerCase();
+        if (
+          rawState === "unavailable" ||
+          rawState === "unknown" ||
+          this.consecutiveCommandFailures >= 3
+        ) {
+          this.setReachability(false);
+        }
         this.platform.recordEntityCommandFailure?.(
           target,
           `HAP: Home Assistant failed to execute ${command}.`,
         );
+      } else {
+        this.consecutiveCommandFailures = 0;
       }
     };
     if (outcome === undefined) {

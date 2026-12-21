@@ -1266,7 +1266,7 @@ export class HomeAssistant extends EventEmitter {
   private _responseTimeout: number = 10000; // Default WebSocket timeout for responses in milliseconds
   /** Large HA installations can take longer than the realtime command timeout to build a snapshot. */
   private readonly snapshotTimeout = 60000;
-  private _serviceTimeout: number = 25000; // Dedicated timeout for call_service to accommodate BLE and slow integrations
+  private _serviceTimeout: number = 10000; // Bound per-device BLE/cloud calls so queues don't stall for 25s
   private readonly powerCommands = new Map<string, symbol>();
   private readonly powerChecks = new Map<
     string,

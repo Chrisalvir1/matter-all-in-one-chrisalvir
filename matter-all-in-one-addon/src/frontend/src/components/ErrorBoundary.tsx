@@ -73,9 +73,16 @@ export class ErrorBoundary extends Component<Props, State> {
             <h2 style={{ fontSize: 20, margin: "0 0 8px 0", color: "#fb8496" }}>
               Error al cargar la interfaz
             </h2>
-            <p style={{ fontSize: 13, color: "var(--muted, #9aa9c2)", margin: "0 0 20px 0" }}>
-              Se produjo una excepción inesperada durante la inicialización visual. Puedes
-              intentar recargar o restablecer los datos guardados en caché local.
+            <p
+              style={{
+                fontSize: 13,
+                color: "var(--muted, #9aa9c2)",
+                margin: "0 0 20px 0",
+              }}
+            >
+              Se produjo una excepción inesperada durante la inicialización
+              visual. Puedes intentar recargar o restablecer los datos guardados
+              en caché local.
             </p>
 
             {this.state.error && (
@@ -91,7 +98,9 @@ export class ErrorBoundary extends Component<Props, State> {
                   overflowY: "auto",
                 }}
               >
-                <div style={{ fontSize: 12, fontWeight: 700, color: "#fca5a5" }}>
+                <div
+                  style={{ fontSize: 12, fontWeight: 700, color: "#fca5a5" }}
+                >
                   {this.state.error.name}: {this.state.error.message}
                 </div>
                 {this.state.error.stack && (
@@ -110,7 +119,14 @@ export class ErrorBoundary extends Component<Props, State> {
               </div>
             )}
 
-            <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+            <div
+              style={{
+                display: "flex",
+                gap: 12,
+                justifyContent: "center",
+                flexWrap: "wrap",
+              }}
+            >
               <button
                 onClick={this.handleReload}
                 style={{

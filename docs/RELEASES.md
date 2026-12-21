@@ -1,5 +1,6 @@
 # Historial de versiones
 
+- [v2.5.1](RELEASE_NOTES_2.5.1.md) · Rediseño Liquid Glass, limpieza integral y mejoras de latencia/color.
 - [v2.5.0](RELEASE_NOTES_2.5.0.md) · Control de luces, accesorios compuestos y dependencias estables.
 
 - [v2.3.24](https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir/releases/tag/v2.3.24) · Restauración IoT/Matter, cámaras HA reales sin MQTT de vídeo, Comedero de Michi `TUYA`, Talk unificado H.264/HEVC/`go2rtc` y estabilización Govee HAP. [Notas](RELEASE_NOTES_2.3.24.md).

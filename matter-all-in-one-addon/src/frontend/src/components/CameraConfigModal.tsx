@@ -1,6 +1,8 @@
 import { downloadDiagnosticText } from "../utils/download-diagnostics";
 import { redactDiagnosticLine } from "../../../utils/diagnostic-redaction";
 import React, { useState, useEffect } from "react";
+import { motion } from "motion/react";
+import { sheetSpring } from "./MotionPrimitives";
 import { CameraRecord, CameraRealEntity } from "../types";
 import { api } from "../api/client";
 import { extractCameraBrand } from "./CameraCard";
@@ -762,8 +764,21 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     downloadDiagnosticText(cameraId, diagnosticText);
 
   return (
-    <div className="modal-backdrop open" role="dialog" aria-modal="true">
-      <section className="modal modal-wide" style={{ maxWidth: 940 }}>
+    <motion.div
+      className="modal-backdrop open"
+      role="dialog"
+      aria-modal="true"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18 }}
+    >
+      <motion.section
+        className="modal modal-wide lg-sheet"
+        style={{ maxWidth: 940 }}
+        initial={{ opacity: 0, scale: 0.96, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={sheetSpring}
+      >
         <button
           className="icon-button"
           type="button"
@@ -785,8 +800,8 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
             <h2>{cameraName}</h2>
             <p className="entity-id">
               {isOnline ? "🟢 En línea" : "🔴 Desconectada"} · {brand}{" "}
-              {modelDisplay && `(${modelDisplay})`} · ID: {cameraId}
-              {false} · Firmware HAP:{" "}
+              {modelDisplay && `(${modelDisplay})`} · ID: {cameraId} · Firmware
+              HAP:{" "}
               <code>
                 {camera.firmwareRevision || "Versión HAP no disponible"}
               </code>
@@ -2292,7 +2307,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
             </div>
           </div>
         </div>
-      </section>
-    </div>
+      </motion.section>
+    </motion.div>
   );
 };

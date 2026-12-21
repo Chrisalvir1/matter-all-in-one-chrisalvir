@@ -7,6 +7,9 @@
  */
 
 import React, { useState, useEffect } from "react";
+import { motion } from "motion/react";
+import { Home } from "lucide-react";
+import { sheetSpring } from "./MotionPrimitives";
 import { api } from "../api/client";
 import { EntityRecord, HapProfile } from "../types";
 
@@ -44,8 +47,11 @@ export const HapExportModal: React.FC<HapExportModalProps> = ({
   onSuccess,
   showToast,
 }) => {
-  const [profiles, setProfiles] = useState<Array<{ id: string; label: string }>>([]);
-  const [selectedProfile, setSelectedProfile] = useState<HapProfile>("humidifier");
+  const [profiles, setProfiles] = useState<
+    Array<{ id: string; label: string }>
+  >([]);
+  const [selectedProfile, setSelectedProfile] =
+    useState<HapProfile>("humidifier");
   const [isBusy, setIsBusy] = useState(false);
   const [loadingProfiles, setLoadingProfiles] = useState(true);
 
@@ -100,34 +106,34 @@ export const HapExportModal: React.FC<HapExportModalProps> = ({
     }
   };
 
-  const modalBg: React.CSSProperties = {
-    position: "fixed",
-    inset: 0,
-    background: "rgba(0,0,0,0.75)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 1000,
-  };
-
-  const modalBox: React.CSSProperties = {
-    background: "#1a1a2e",
-    border: "1px solid rgba(245,158,11,0.35)",
-    borderRadius: 16,
-    padding: "28px 32px",
-    maxWidth: 480,
-    width: "90%",
-    boxShadow: "0 8px 40px rgba(0,0,0,0.6)",
-    color: "#e5e7eb",
-  };
-
   return (
-    <div style={modalBg} onClick={onClose}>
-      <div style={modalBox} onClick={(e) => e.stopPropagation()}>
+    <motion.div
+      className="modal-backdrop open lg-hap-backdrop"
+      role="dialog"
+      aria-modal="true"
+      onClick={onClose}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18 }}
+    >
+      <motion.div
+        className="modal lg-hap-modal lg-sheet"
+        onClick={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, scale: 0.94, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={sheetSpring}
+      >
         {/* Header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: 20,
+          }}
+        >
           <div>
-            <span style={{ fontSize: 22 }}>🏠</span>{" "}
+            <Home size={19} strokeWidth={2} aria-hidden="true" />{" "}
             <span style={{ fontWeight: 700, fontSize: 18, color: "#fcd34d" }}>
               Exportar como HomeKit HAP
             </span>
@@ -153,14 +159,27 @@ export const HapExportModal: React.FC<HapExportModalProps> = ({
           <span style={{ color: "#e5e7eb", fontWeight: 600 }}>
             {entity.name || entity.entityId}
           </span>{" "}
-          <code style={{ background: "rgba(255,255,255,0.07)", borderRadius: 4, padding: "1px 6px", fontSize: 11 }}>
+          <code
+            style={{
+              background: "rgba(255,255,255,0.07)",
+              borderRadius: 4,
+              padding: "1px 6px",
+              fontSize: 11,
+            }}
+          >
             {entity.entityId}
           </code>
         </p>
 
         {/* Profile selector */}
         <label
-          style={{ display: "block", marginBottom: 8, fontWeight: 600, fontSize: 13, color: "#d1d5db" }}
+          style={{
+            display: "block",
+            marginBottom: 8,
+            fontWeight: 600,
+            fontSize: 13,
+            color: "#d1d5db",
+          }}
         >
           Tipo de accesorio HomeKit
         </label>
@@ -202,8 +221,9 @@ export const HapExportModal: React.FC<HapExportModalProps> = ({
             color: "#fbbf24",
           }}
         >
-          🏠 Este accesorio aparecerá en Apple Home con el icono del tipo seleccionado.
-          Escanea el código QR en la app <strong>Apple Home</strong> para vincularlo.
+          🏠 Este accesorio aparecerá en Apple Home con el icono del tipo
+          seleccionado. Escanea el código QR en la app{" "}
+          <strong>Apple Home</strong> para vincularlo.
         </div>
 
         {/* Actions */}
@@ -237,10 +257,10 @@ export const HapExportModal: React.FC<HapExportModalProps> = ({
               opacity: isBusy ? 0.6 : 1,
             }}
           >
-            {isBusy ? "Publicando…" : "🏠 Publicar en HomeKit HAP"}
+            {isBusy ? "Publicando…" : "Publicar en HomeKit HAP"}
           </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };

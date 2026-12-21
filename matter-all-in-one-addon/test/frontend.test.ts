@@ -76,10 +76,6 @@ describe("frontend accessibility contract", () => {
       new URL("components/ControlCenter.tsx", frontendSrcPath),
       "utf8",
     );
-    const filterBar = await readFile(
-      new URL("components/FilterBar.tsx", frontendSrcPath),
-      "utf8",
-    );
     const stylesheet = await readFile(
       new URL("style.css", frontendPath),
       "utf8",
@@ -98,10 +94,6 @@ describe("frontend accessibility contract", () => {
     expect(stylesheet).toContain(".liquid-control-center");
     expect(stylesheet).toContain(".glass-card-tab");
     expect(stylesheet).toContain("backdrop-filter: blur(24px)");
-
-    // Verified FilterBar no longer has redundant filter chips
-    expect(filterBar).not.toContain("filter-chip");
-    expect(filterBar).toContain("camera-header-bar");
   });
 
   it("provides an expansive horizontal Liquid Glass service settings modal with full live log console", async () => {

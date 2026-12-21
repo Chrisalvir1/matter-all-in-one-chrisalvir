@@ -467,7 +467,7 @@ export function createLightColorWriter(
     pendingXy = payload.xy_color
       ? ([...payload.xy_color] as [number, number])
       : undefined;
-    pendingUntil = Date.now() + 2000;
+    pendingUntil = Date.now() + 900;
     ++revision;
     nextPayload = { ...payload };
     const result = new Promise<void>((resolve, reject) => {

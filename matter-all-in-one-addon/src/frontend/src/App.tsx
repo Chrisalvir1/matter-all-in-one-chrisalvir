@@ -1,7 +1,9 @@
-import logoUrl from "../logo.png";
 import { deviceNeedsAttention } from "./utils/accessory-issues";
 import { adaptHaDeviceToCameraRecord } from "./utils/ha-camera-record";
 import React, { lazy, Suspense, useState, useEffect, useMemo } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { MapPin, Search, X } from "lucide-react";
+import { iosSpring } from "./components/MotionPrimitives";
 import { useAddonState, FilterType } from "./hooks/useAddonState";
 import { TopBar } from "./components/TopBar";
 import { ControlCenter } from "./components/ControlCenter";
@@ -65,6 +67,16 @@ export const App: React.FC = () => {
   const [pairedProtocolFilter, setPairedProtocolFilter] = useState<
     "all" | "matter" | "hap"
   >("all");
+  const [selectedArea, setSelectedArea] = useState<string>("all");
+
+  const availableAreas = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of allDevices) {
+      const area = d.area?.trim();
+      if (area) set.add(area);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "es"));
+  }, [allDevices]);
 
   const fetchPtzAndSystemInfo = async () => {
     try {
@@ -120,6 +132,10 @@ export const App: React.FC = () => {
   // Filter devices based on search and active tab
   const filteredDevices = useMemo(() => {
     let iotOnlyList = iotDevices;
+
+    if (selectedArea !== "all") {
+      iotOnlyList = iotOnlyList.filter((d) => d.area?.trim() === selectedArea);
+    }
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -183,7 +199,13 @@ export const App: React.FC = () => {
       default:
         return iotOnlyList;
     }
-  }, [iotDevices, searchQuery, activeFilter, pairedProtocolFilter]);
+  }, [
+    iotDevices,
+    searchQuery,
+    activeFilter,
+    pairedProtocolFilter,
+    selectedArea,
+  ]);
 
   // Group cameras by brand when relevant to active tab
   const cameraBrandGroups = useMemo(() => {
@@ -192,9 +214,16 @@ export const App: React.FC = () => {
     const map = new Map<string, { ha: DeviceRecord[] }>();
 
     let haList = realHaCameraDevices;
+    if (selectedArea !== "all") {
+      haList = haList.filter((d) => d.area?.trim() === selectedArea);
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      haList = haList.filter((d) => d.name.toLowerCase().includes(q));
+      haList = haList.filter(
+        (d) =>
+          d.name.toLowerCase().includes(q) ||
+          (d.area && d.area.toLowerCase().includes(q)),
+      );
     }
 
     if (activeFilter === "paired") {
@@ -344,8 +373,8 @@ export const App: React.FC = () => {
                 único código Matter.
               </p>
             </div>
-            <label className="search" htmlFor="device-search">
-              <span aria-hidden="true">⌕</span>
+            <label className="search lg-search" htmlFor="device-search">
+              <Search size={15} strokeWidth={2} aria-hidden="true" />
               <input
                 id="device-search"
                 type="search"
@@ -354,6 +383,16 @@ export const App: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="lg-search-clear"
+                  aria-label="Limpiar búsqueda"
+                  onClick={() => setSearchQuery("")}
+                >
+                  <X size={14} strokeWidth={2.2} />
+                </button>
+              )}
             </label>
           </header>
 
@@ -372,6 +411,47 @@ export const App: React.FC = () => {
             pairedProtocolFilter={pairedProtocolFilter}
             onPairedProtocolFilterChange={setPairedProtocolFilter}
           />
+
+          {availableAreas.length > 0 && (
+            <div
+              className="lg-area-bar"
+              role="tablist"
+              aria-label="Filtrar por habitación de Home Assistant"
+            >
+              <span className="lg-area-label" aria-hidden="true">
+                <MapPin size={13} strokeWidth={2} />
+                Área
+              </span>
+              {["all", ...availableAreas].map((area) => {
+                const isAll = area === "all";
+                const active = selectedArea === area;
+                return (
+                  <motion.button
+                    key={area}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`lg-area-chip ${active ? "is-active" : ""}`}
+                    onClick={() => setSelectedArea(area)}
+                    whileTap={{ scale: 0.95 }}
+                    transition={iosSpring}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="area-active-pill"
+                        className="lg-area-chip-pill"
+                        transition={iosSpring}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="lg-area-chip-text">
+                      {isAll ? "Todas" : area}
+                    </span>
+                  </motion.button>
+                );
+              })}
+            </div>
+          )}
 
           {loadError && (
             <p role="alert" className="error-message">
@@ -500,25 +580,49 @@ export const App: React.FC = () => {
         )}
       </Suspense>
 
-      {restartMessage && (
-        <div className="modal-overlay restart-overlay">
-          <div className="restart-panel" role="status" aria-live="polite">
-            <img src={logoUrl} alt="" />
-            <p>{restartMessage}…</p>
-          </div>
-        </div>
-      )}
+      <AnimatePresence>
+        {restartMessage && (
+          <motion.div
+            key="restart-overlay"
+            className="modal-overlay restart-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <motion.div
+              className="restart-panel"
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, scale: 0.92, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 8 }}
+              transition={iosSpring}
+            >
+              <img src="./logo.png" alt="" />
+              <p>{restartMessage}…</p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Toast Notification */}
-      {toastMessage && (
-        <div
-          className={`toast show${toastMessage.isError ? " error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          {toastMessage.text}
-        </div>
-      )}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            key="toast"
+            className={`toast show${toastMessage.isError ? " error" : ""}`}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 24, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.95 }}
+            transition={iosSpring}
+          >
+            {toastMessage.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 };

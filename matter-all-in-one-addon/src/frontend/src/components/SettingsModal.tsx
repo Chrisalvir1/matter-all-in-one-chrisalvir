@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { motion } from "motion/react";
+import { Settings, Radio, Zap } from "lucide-react";
+import { sheetSpring } from "./MotionPrimitives";
 import { api } from "../api/client";
 import { copyToClipboard } from "../utils/clipboard";
 import { DevelopmentSupport } from "./DevelopmentSupport";
@@ -59,7 +62,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     "miao_troubleshoot",
     "miao_repairs_audit",
   ]);
-  const [revealedToken, setRevealedToken] = useState<{ id: string; token: string } | null>(null);
+  const [revealedToken, setRevealedToken] = useState<{
+    id: string;
+    token: string;
+  } | null>(null);
   const [mcpTestResult, setMcpTestResult] = useState<string | null>(null);
   const [manualRepairAction, setManualRepairAction] = useState("state_refresh");
 
@@ -179,14 +185,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div
+    <motion.div
       className="modal-backdrop open"
       id="settings-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18 }}
     >
-      <section className="modal modal-settings-wide">
+      <motion.section
+        className="modal modal-settings-wide lg-sheet"
+        initial={{ opacity: 0, scale: 0.96, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={sheetSpring}
+      >
         <button
           className="icon-button"
           id="settings-modal-close"
@@ -200,7 +214,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Header with Title & Telemetry Pills */}
         <div className="settings-modal-header">
           <div className="settings-modal-header-left">
-            <span className="settings-sparkle">⚙️</span>
+            <span className="settings-sparkle" aria-hidden="true">
+              <Settings size={18} strokeWidth={2} />
+            </span>
             <div>
               <div className="settings-header-badge-row">
                 <span className="settings-badge-eyebrow">
@@ -267,7 +283,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* Card 2: Inventario MQTT de Home Assistant */}
             <div className="settings-card-glass">
               <div className="settings-card-title">
-                <span>📡</span> Inventario MQTT (Home Assistant)
+                <Radio size={15} strokeWidth={2} aria-hidden="true" />{" "}
+                Inventario MQTT (Home Assistant)
               </div>
               <p className="settings-card-desc">
                 Las entidades MQTT se descubren y configuran en Home Assistant y
@@ -278,7 +295,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* Card 3: Service Operations */}
             <div className="settings-card-glass">
               <div className="settings-card-title">
-                <span>⚡</span> Operaciones del Servicio
+                <Zap size={15} strokeWidth={2} aria-hidden="true" /> Operaciones
+                del Servicio
               </div>
               <div className="operations-row">
                 <div>
@@ -487,13 +505,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               gridColumn: "1 / -1",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 10,
+                flexWrap: "wrap",
+                marginBottom: 8,
+              }}
+            >
               <div>
                 <h3 style={{ margin: 0, fontSize: "14px" }}>
                   🤖 API, MCP e Inteligencia Artificial — Consola Administrativa
                 </h3>
-                <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-                  Gestión persistente de credenciales MCP (generación, rotación, caducidad, permisos y revocación), pruebas de conexión, aprobación independiente de reparaciones y auditoría.
+                <p
+                  style={{
+                    margin: "4px 0 0",
+                    fontSize: "12px",
+                    color: "var(--muted)",
+                  }}
+                >
+                  Gestión persistente de credenciales MCP (generación, rotación,
+                  caducidad, permisos y revocación), pruebas de conexión,
+                  aprobación independiente de reparaciones y auditoría.
                 </p>
               </div>
               <div style={{ display: "flex", gap: 8 }}>
@@ -513,7 +548,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       showToast("✓ Prueba de conexión API/MCP completada");
                       await loadMcpState();
                     } catch (err: any) {
-                      showToast(err.message || "Error al probar conexión MCP", true);
+                      showToast(
+                        err.message || "Error al probar conexión MCP",
+                        true,
+                      );
                     }
                   }}
                 >
@@ -530,22 +568,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
 
-            <div style={{ display: "grid", gap: "6px", fontSize: "12px", marginBottom: 12 }}>
+            <div
+              style={{
+                display: "grid",
+                gap: "6px",
+                fontSize: "12px",
+                marginBottom: 12,
+              }}
+            >
               <div>
                 <strong>API interna (Ingress/Loopback):</strong>{" "}
-                <code>{mcpState?.apiEndpoint || "http://127.0.0.1:8285/api/v1/diagnostics"}</code>
+                <code>
+                  {mcpState?.apiEndpoint ||
+                    "http://127.0.0.1:8285/api/v1/diagnostics"}
+                </code>
               </div>
               <div>
                 <strong>MCP Streamable HTTP:</strong>{" "}
-                <code>{mcpState?.mcpHttpEndpoint || "http://127.0.0.1:8290/mcp"}</code>{" "}
-                · <strong>stdio:</strong> <code>{mcpState?.stdioCommand || "node /app/mcp/server.mjs"}</code>
+                <code>
+                  {mcpState?.mcpHttpEndpoint || "http://127.0.0.1:8290/mcp"}
+                </code>{" "}
+                · <strong>stdio:</strong>{" "}
+                <code>
+                  {mcpState?.stdioCommand || "node /app/mcp/server.mjs"}
+                </code>
               </div>
               <div>
                 <strong>Multi-Admin / Emparejamientos activos:</strong>{" "}
-                {stats ? `${stats.pairedTotal} emparejado(s) de ${stats.exportedNodes} exportado(s)` : "Disponible en estado del motor"}
+                {stats
+                  ? `${stats.pairedTotal} emparejado(s) de ${stats.exportedNodes} exportado(s)`
+                  : "Disponible en estado del motor"}
               </div>
               {mcpTestResult && (
-                <div style={{ padding: "6px 10px", borderRadius: 6, background: "rgba(16,185,129,0.12)", color: "#a7f3d0" }}>
+                <div
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: 6,
+                    background: "rgba(16,185,129,0.12)",
+                    color: "#a7f3d0",
+                  }}
+                >
                   {mcpTestResult}
                 </div>
               )}
@@ -563,11 +625,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   fontSize: 12,
                 }}
               >
-                <div style={{ fontWeight: 700, color: "#fde68a", marginBottom: 4 }}>
-                  Token generado para "{revealedToken.id}" (cópialo ahora, no volverá a mostrarse):
+                <div
+                  style={{ fontWeight: 700, color: "#fde68a", marginBottom: 4 }}
+                >
+                  Token generado para "{revealedToken.id}" (cópialo ahora, no
+                  volverá a mostrarse):
                 </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <code style={{ wordBreak: "break-all" }}>{revealedToken.token}</code>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <code style={{ wordBreak: "break-all" }}>
+                    {revealedToken.token}
+                  </code>
                   <button
                     type="button"
                     className="button button-secondary"
@@ -590,22 +664,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {/* Create credential form */}
-            <div style={{ display: "grid", gap: 8, padding: 10, borderRadius: 8, border: "1px solid var(--border)", marginBottom: 12 }}>
-              <div style={{ fontWeight: 600, fontSize: 12 }}>Generar nueva credencial MCP</div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <div
+              style={{
+                display: "grid",
+                gap: 8,
+                padding: 10,
+                borderRadius: 8,
+                border: "1px solid var(--border)",
+                marginBottom: 12,
+              }}
+            >
+              <div style={{ fontWeight: 600, fontSize: 12 }}>
+                Generar nueva credencial MCP
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                }}
+              >
                 <input
                   type="text"
                   aria-label="ID de credencial MCP"
                   placeholder="ej. claude-casa o grok-diag"
                   value={newCredId}
                   onChange={(e) => setNewCredId(e.target.value)}
-                  style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "rgba(0,0,0,0.2)", color: "var(--text)", fontSize: 12 }}
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: 6,
+                    border: "1px solid var(--border)",
+                    background: "rgba(0,0,0,0.2)",
+                    color: "var(--text)",
+                    fontSize: 12,
+                  }}
                 />
                 <select
                   aria-label="Vigencia MCP"
                   value={newCredDays}
                   onChange={(e) => setNewCredDays(Number(e.target.value))}
-                  style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "#0b1528", color: "var(--text)", fontSize: 12 }}
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: 6,
+                    border: "1px solid var(--border)",
+                    background: "#0b1528",
+                    color: "var(--text)",
+                    fontSize: 12,
+                  }}
                 >
                   <option value={7}>7 días</option>
                   <option value={30}>30 días</option>
@@ -615,7 +721,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <button
                   type="button"
                   className="button button-primary"
-                  disabled={!newCredId.trim() || newCredTools.length === 0 || mcpLoading}
+                  disabled={
+                    !newCredId.trim() || newCredTools.length === 0 || mcpLoading
+                  }
                   onClick={async () => {
                     try {
                       const res = await api.createMcpCredential({
@@ -623,39 +731,64 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         tools: newCredTools,
                         expiresInDays: newCredDays,
                       });
-                      setRevealedToken({ id: res.credential.id, token: res.token });
+                      setRevealedToken({
+                        id: res.credential.id,
+                        token: res.token,
+                      });
                       setNewCredId("");
                       showToast(`✓ Credencial '${res.credential.id}' creada`);
                       await loadMcpState();
                     } catch (err: any) {
-                      showToast(err.message || "No se pudo crear credencial", true);
+                      showToast(
+                        err.message || "No se pudo crear credencial",
+                        true,
+                      );
                     }
                   }}
                 >
                   ➕ Generar credencial
                 </button>
               </div>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 11 }}>
-                {(mcpState?.availableTools ?? [
-                  "miao_runtime_status",
-                  "miao_diagnostics",
-                  "miao_health",
-                  "miao_logs_recent",
-                  "miao_devices_diagnostics",
-                  "miao_multi_admin_status",
-                  "miao_troubleshoot",
-                  "miao_repairs_audit",
-                  "miao_apply_repair",
-                ]).map((tool) => {
+              <div
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  fontSize: 11,
+                }}
+              >
+                {(
+                  mcpState?.availableTools ?? [
+                    "miao_runtime_status",
+                    "miao_diagnostics",
+                    "miao_health",
+                    "miao_logs_recent",
+                    "miao_devices_diagnostics",
+                    "miao_multi_admin_status",
+                    "miao_troubleshoot",
+                    "miao_repairs_audit",
+                    "miao_apply_repair",
+                  ]
+                ).map((tool) => {
                   const checked = newCredTools.includes(tool);
                   return (
-                    <label key={tool} style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+                    <label
+                      key={tool}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        cursor: "pointer",
+                      }}
+                    >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => {
                           setNewCredTools((prev) =>
-                            checked ? prev.filter((t) => t !== tool) : [...prev, tool],
+                            checked
+                              ? prev.filter((t) => t !== tool)
+                              : [...prev, tool],
                           );
                         }}
                       />
@@ -671,9 +804,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
                 Credenciales registradas ({mcpState?.credentials.length ?? 0})
               </div>
-              {(!mcpState?.credentials || mcpState.credentials.length === 0) ? (
+              {!mcpState?.credentials || mcpState.credentials.length === 0 ? (
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                  No hay credenciales emitidas desde la consola administrativa todavía.
+                  No hay credenciales emitidas desde la consola administrativa
+                  todavía.
                 </div>
               ) : (
                 <div style={{ display: "grid", gap: 6 }}>
@@ -695,10 +829,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div>
                         <strong>{cred.id}</strong>{" "}
                         <code>{cred.tokenPreview}</code> ·{" "}
-                        <span style={{ color: cred.status === "active" ? "#4ade80" : "#f87171" }}>
-                          {cred.status === "active" ? "Activa" : cred.status === "revoked" ? "Revocada" : "Caducada"}
+                        <span
+                          style={{
+                            color:
+                              cred.status === "active" ? "#4ade80" : "#f87171",
+                          }}
+                        >
+                          {cred.status === "active"
+                            ? "Activa"
+                            : cred.status === "revoked"
+                              ? "Revocada"
+                              : "Caducada"}
                         </span>{" "}
-                        · Caduca: {new Date(cred.expiresAt).toLocaleDateString()} · {cred.tools.length} herramienta(s)
+                        · Caduca:{" "}
+                        {new Date(cred.expiresAt).toLocaleDateString()} ·{" "}
+                        {cred.tools.length} herramienta(s)
                       </div>
                       <div style={{ display: "flex", gap: 6 }}>
                         <button
@@ -706,12 +851,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           className="button button-secondary"
                           onClick={async () => {
                             try {
-                              const renewed = await api.renewMcpCredential(cred.id, { expiresInDays: 30 });
-                              setRevealedToken({ id: renewed.credential.id, token: renewed.token });
+                              const renewed = await api.renewMcpCredential(
+                                cred.id,
+                                { expiresInDays: 30 },
+                              );
+                              setRevealedToken({
+                                id: renewed.credential.id,
+                                token: renewed.token,
+                              });
                               showToast(`✓ Credencial '${cred.id}' rotada`);
                               await loadMcpState();
                             } catch (err: any) {
-                              showToast(err.message || "Error al renovar credencial", true);
+                              showToast(
+                                err.message || "Error al renovar credencial",
+                                true,
+                              );
                             }
                           }}
                         >
@@ -727,7 +881,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 showToast(`Credencial '${cred.id}' revocada`);
                                 await loadMcpState();
                               } catch (err: any) {
-                                showToast(err.message || "Error al revocar credencial", true);
+                                showToast(
+                                  err.message || "Error al revocar credencial",
+                                  true,
+                                );
                               }
                             }}
                           >
@@ -742,19 +899,53 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {/* Safe Repairs Authorization & Audit */}
-            <div style={{ display: "grid", gap: 8, padding: 10, borderRadius: 8, border: "1px solid var(--border)", marginBottom: 12 }}>
+            <div
+              style={{
+                display: "grid",
+                gap: 8,
+                padding: 10,
+                borderRadius: 8,
+                border: "1px solid var(--border)",
+                marginBottom: 12,
+              }}
+            >
               <div style={{ fontWeight: 600, fontSize: 12 }}>
-                Reparaciones internas autorizadas (aprobación independiente de un solo uso)
+                Reparaciones internas autorizadas (aprobación independiente de
+                un solo uso)
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                }}
+              >
                 <select
                   aria-label="Acción de reparación interna"
                   value={manualRepairAction}
                   onChange={(e) => setManualRepairAction(e.target.value)}
-                  style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "#0b1528", color: "var(--text)", fontSize: 12 }}
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: 6,
+                    border: "1px solid var(--border)",
+                    background: "#0b1528",
+                    color: "var(--text)",
+                    fontSize: 12,
+                  }}
                 >
-                  {(mcpState?.allowedRepairActions ?? ["ha_reconnect", "state_refresh", "device_sync", "accessory_recover", "media_recover"]).map((act) => (
-                    <option key={act} value={act}>{act}</option>
+                  {(
+                    mcpState?.allowedRepairActions ?? [
+                      "ha_reconnect",
+                      "state_refresh",
+                      "device_sync",
+                      "accessory_recover",
+                      "media_recover",
+                    ]
+                  ).map((act) => (
+                    <option key={act} value={act}>
+                      {act}
+                    </option>
                   ))}
                 </select>
                 <button
@@ -762,13 +953,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="button button-secondary"
                   onClick={async () => {
                     try {
-                      const grant = await api.authorizeMcpRepair({ action: manualRepairAction });
-                      await api.applyMcpRepair({ action: grant.action, targetEntityId: grant.targetEntityId, approvalToken: grant.approvalToken });
-                      showToast(`✓ Reparación ${grant.action} autorizada y ejecutada`);
+                      const grant = await api.authorizeMcpRepair({
+                        action: manualRepairAction,
+                      });
+                      await api.applyMcpRepair({
+                        action: grant.action,
+                        targetEntityId: grant.targetEntityId,
+                        approvalToken: grant.approvalToken,
+                      });
+                      showToast(
+                        `✓ Reparación ${grant.action} autorizada y ejecutada`,
+                      );
                       await loadMcpState();
                       onRefresh?.();
                     } catch (err: any) {
-                      showToast(err.message || "Error ejecutando reparación", true);
+                      showToast(
+                        err.message || "Error ejecutando reparación",
+                        true,
+                      );
                     }
                   }}
                 >
@@ -779,23 +981,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="button button-secondary"
                   onClick={async () => {
                     try {
-                      await api.rejectMcpRepair({ action: manualRepairAction, reason: "Rechazada desde UI administrativa" });
+                      await api.rejectMcpRepair({
+                        action: manualRepairAction,
+                        reason: "Rechazada desde UI administrativa",
+                      });
                       showToast(`Reparación ${manualRepairAction} rechazada`);
                       await loadMcpState();
                     } catch (err: any) {
-                      showToast(err.message || "Error registrando rechazo", true);
+                      showToast(
+                        err.message || "Error registrando rechazo",
+                        true,
+                      );
                     }
                   }}
                 >
                   ✖ Rechazar propuesta
                 </button>
               </div>
-              {mcpState?.proposedRepairs && mcpState.proposedRepairs.length > 0 && (
-                <div style={{ fontSize: 11.5, color: "#fde68a" }}>
-                  Sugerencias activas:{" "}
-                  {mcpState.proposedRepairs.map((p) => `${p.action} (${p.reason})`).join(" · ")}
-                </div>
-              )}
+              {mcpState?.proposedRepairs &&
+                mcpState.proposedRepairs.length > 0 && (
+                  <div style={{ fontSize: 11.5, color: "#fde68a" }}>
+                    Sugerencias activas:{" "}
+                    {mcpState.proposedRepairs
+                      .map((p) => `${p.action} (${p.reason})`)
+                      .join(" · ")}
+                  </div>
+                )}
             </div>
 
             {/* Persistent audit trail */}
@@ -804,23 +1015,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 Auditoría persistente ({mcpState?.audit.length ?? 0})
               </div>
               {mcpState?.audit && mcpState.audit.length > 0 ? (
-                <div style={{ maxHeight: 140, overflowY: "auto", fontSize: 11, display: "grid", gap: 4 }}>
+                <div
+                  style={{
+                    maxHeight: 140,
+                    overflowY: "auto",
+                    fontSize: 11,
+                    display: "grid",
+                    gap: 4,
+                  }}
+                >
                   {mcpState.audit.slice(0, 20).map((entry) => (
-                    <div key={entry.id} style={{ padding: "4px 6px", borderRadius: 4, background: "rgba(255,255,255,0.03)" }}>
-                      <span style={{ color: entry.ok ? "#4ade80" : "#f87171" }}>{entry.ok ? "✓" : "✕"}</span>{" "}
+                    <div
+                      key={entry.id}
+                      style={{
+                        padding: "4px 6px",
+                        borderRadius: 4,
+                        background: "rgba(255,255,255,0.03)",
+                      }}
+                    >
+                      <span style={{ color: entry.ok ? "#4ade80" : "#f87171" }}>
+                        {entry.ok ? "✓" : "✕"}
+                      </span>{" "}
                       <code>{entry.type}</code> · {entry.detail}{" "}
-                      <span style={{ color: "var(--muted)" }}>({new Date(entry.ts).toLocaleString()})</span>
+                      <span style={{ color: "var(--muted)" }}>
+                        ({new Date(entry.ts).toLocaleString()})
+                      </span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div style={{ fontSize: 11, color: "var(--muted)" }}>Sin eventos de auditoría todavía.</div>
+                <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                  Sin eventos de auditoría todavía.
+                </div>
               )}
             </div>
           </div>
         </div>
         <DevelopmentSupport />
-      </section>
-    </div>
+      </motion.section>
+    </motion.div>
   );
 };
