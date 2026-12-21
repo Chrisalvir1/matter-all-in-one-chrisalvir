@@ -109,7 +109,7 @@ Ingress 8283; API interna 8285; MCP local `127.0.0.1:8290/mcp` y stdio. No publi
 
 ## Base técnica
 
-Matter.js 0.18.2 · Node.js 26.15.1 · HAP-NodeJS 2.3.1-homekit4k.1 (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift 0.29.4 · WebSocket 8.23.3 · Undici 8.14.1 · MCP SDK 2.6.0 · TypeScript 7.1.2 (compilación). MAIOC utiliza bibliotecas de código abierto con sus licencias y atribuciones correspondientes.
+Matter.js 0.18.2 · Node.js 26.15.1 · HAP-NodeJS 2.3.1-homekit4k.1 (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift 0.29.4 · WebSocket 8.23.4 · Undici 8.14.1 · MCP SDK 2.6.0 · TypeScript 7.1.2 (compilación). MAIOC utiliza bibliotecas de código abierto con sus licencias y atribuciones correspondientes.
 
 ## Documentación técnica
 

@@ -91,7 +91,7 @@ jobs:
           NET="miao-native-wrapper-${GITHUB_RUN_ID}"
           trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
           cp matter-all-in-one-addon/experiments/native/wrapper-migration.mjs "$LAB/"
-          printf '%s\n' '{"name":"miao-wrapper-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.3","werift":"0.29.4"}}' > "$LAB/package.json"
+          printf '%s\n' '{"name":"miao-wrapper-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.4","werift":"0.29.4"}}' > "$LAB/package.json"
           printf '%s\n' 'FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f' 'WORKDIR /lab' 'COPY package.json ./' 'RUN npm install --ignore-scripts --no-fund --no-audit' 'COPY wrapper-migration.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
           docker build -t miao-wrapper-migrate:ci "$LAB"
           docker network create --internal --ipv6 "$NET"
@@ -118,7 +118,7 @@ jobs:
           trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
           cp matter-all-in-one-addon/experiments/native/compat-two-fabric.mjs matter-all-in-one-addon/experiments/native/native-host.mjs matter-all-in-one-addon/experiments/native/runtime-api.mjs matter-all-in-one-addon/experiments/native/runtime-diagnostics.mjs "$LAB/"
           cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
-          printf '%s\n' '{"name":"miao-compat-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.3","werift":"0.29.4"}}' > "$LAB/package.json"
+          printf '%s\n' '{"name":"miao-compat-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.4","werift":"0.29.4"}}' > "$LAB/package.json"
           printf '%s\n' 'FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY compat-two-fabric.mjs native-host.mjs runtime-api.mjs runtime-diagnostics.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
           docker build -t miao-compat-fabric:ci "$LAB"
           docker network create --internal --ipv6 "$NET"

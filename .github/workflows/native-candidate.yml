@@ -79,7 +79,7 @@ jobs:
           for(const n of ['werift','ws']){
             const key='node_modules/'+n;
             assert.deepEqual(Object.keys(lock).filter(k=>k===key||k.endsWith('/'+key)),[key]);
-            assert.equal(lock[key].version,n==='werift'?'0.29.4':'8.23.3');
+            assert.equal(lock[key].version,n==='werift'?'0.29.4':'8.23.4');
           }
           for(const [k,v] of Object.entries(lock)) if(/node_modules\/(matterbridge|@matterbridge\/)/.test(k))assert.equal(v.dev,true,k+' must remain dev-only');
           JS

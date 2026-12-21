@@ -28,7 +28,7 @@ jobs:
           trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
           cp matter-all-in-one-addon/experiments/native/standalone-{host,migration,host.test,storage-audit,storage-audit.test}.mjs "$LAB/"
           cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
-          printf '%s\n' '{"name":"miao-standalone-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.3","werift":"0.29.4"}}' > "$LAB/package.json"
+          printf '%s\n' '{"name":"miao-standalone-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.4","werift":"0.29.4"}}' > "$LAB/package.json"
           printf '%s\n' 'FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
           docker build -t miao-standalone:ci "$LAB"
           docker network create --internal --ipv6 "$NET"
@@ -148,7 +148,7 @@ jobs:
           trap 'docker network rm "$NET" >/dev/null 2>&1 || true; rm -rf "$LAB"' EXIT
           cp matter-all-in-one-addon/experiments/native/standalone-{host,migration}.mjs "$LAB/"
           cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
-          printf '%s\n' '{"name":"miao-isolation-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.3","werift":"0.29.4"}}' > "$LAB/package.json"
+          printf '%s\n' '{"name":"miao-isolation-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.4","werift":"0.29.4"}}' > "$LAB/package.json"
           printf '%s\n' 'FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' 'RUN mkdir -p /tmp/miao-native-ci/storage' > "$LAB/Dockerfile"
           docker build -t miao-rollback-isolation:ci "$LAB"
           docker network create --internal --ipv6 "$NET"
@@ -183,7 +183,7 @@ jobs:
           trap cleanup EXIT
           cp matter-all-in-one-addon/experiments/native/standalone-host.mjs matter-all-in-one-addon/experiments/native/standalone-live-*.mjs "$LAB/"
           cp -R matter-all-in-one-addon/experiments/native/compat "$LAB/compat"
-          printf '%s\n' '{"name":"miao-live-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.3","werift":"0.29.4"}}' > "$LAB/package.json"
+          printf '%s\n' '{"name":"miao-live-lab","private":true,"type":"module","dependencies":{"@matter/main":"0.18.2","matterbridge":"3.11.8","@miao/native-endpoints":"file:./compat"},"overrides":{"@matter/main":"$@matter/main","ws":"8.23.4","werift":"0.29.4"}}' > "$LAB/package.json"
           printf '%s\n' 'FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f' 'WORKDIR /lab' 'COPY package.json ./' 'COPY compat/ ./compat/' 'RUN npm install --ignore-scripts --install-links --no-fund --no-audit' 'COPY standalone-*.mjs ./' > "$LAB/Dockerfile"
           docker build -t miao-live-migration:ci "$LAB"
           mkdir -m 700 "$LAB/shared"

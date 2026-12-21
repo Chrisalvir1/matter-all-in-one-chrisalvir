@@ -18,7 +18,7 @@ assert.ok(!existsSync('node_modules/matterbridge'));
 assert.ok(!existsSync('node_modules/@matterbridge'));
 for(const name of ['@matter/main','@matter/node','@matter/general','@matter/protocol','@matter/types','@matter/model'])assert.equal(JSON.parse(readFileSync('node_modules/'+name+'/package.json')).version,'0.18.2');
 assert.equal(JSON.parse(readFileSync('node_modules/werift/package.json')).version,'0.29.4');
-assert.equal(JSON.parse(readFileSync('node_modules/ws/package.json')).version,'8.23.3');
+assert.equal(JSON.parse(readFileSync('node_modules/ws/package.json')).version,'8.23.4');
 // Verify modules needed on the real launcher path, not only the compiled add-on.
 assert.equal(typeof (await import('./storage-migration-preflight.mjs')).prepareStorageMigrationPreflight,'function');
 assert.equal(typeof (await import('./firmware-metadata.mjs')).getMaiocVersion,'function');
