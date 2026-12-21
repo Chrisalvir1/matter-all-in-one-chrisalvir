@@ -1,5 +1,14 @@
-import { entityIssue } from "../utils/accessory-issues";
 import React from "react";
+import {
+  Video,
+  CheckCircle2,
+  Bell,
+  Activity,
+  AlertTriangle,
+  QrCode,
+  ChevronRight,
+} from "lucide-react";
+import { entityIssue } from "../utils/accessory-issues";
 import { CameraRecord, DeviceRecord } from "../types";
 
 interface CameraCardProps {
@@ -73,180 +82,163 @@ export const CameraCard: React.FC<CameraCardProps> = ({
   haDevice,
   onConfigure,
 }) => {
-  if (haDevice) {
-    const brand = extractCameraBrand(haDevice);
-    const camEntities = haDevice.entities.filter((e) => e.domain === "camera");
-    const realSensors = haDevice.entities.filter(
+  if (!haDevice) return null;
+
+  const brand = extractCameraBrand(haDevice);
+  const camEntities = haDevice.entities.filter((e) => e.domain === "camera");
+  const realSensors = haDevice.entities.filter(
+    (e) =>
+      e.domain === "binary_sensor" &&
+      (e.entityId.includes("motion") ||
+        e.entityId.includes("doorbell") ||
+        e.entityId.includes("movimiento") ||
+        e.entityId.includes("timbre")),
+  );
+  const entitiesCount = camEntities.length + realSensors.length;
+  const isExported = haDevice.entities.some((e) => e.exported);
+  const isCommissioned = haDevice.entities.some(
+    (e) => e.exported && e.commissioned,
+  );
+  const isHapPaired = haDevice.entities.some((e) => e.homekitCamera?.isPaired);
+  const isHapPublished = haDevice.entities.some(
+    (e) => e.homekitCamera?.published,
+  );
+  const isPaired = isCommissioned || isHapPaired;
+
+  const isNestCamera =
+    brand === "GOOGLE" ||
+    brand === "NEST" ||
+    haDevice.entities.some(
       (e) =>
-        e.domain === "binary_sensor" &&
-        (e.entityId.includes("motion") ||
-          e.entityId.includes("doorbell") ||
-          e.entityId.includes("movimiento") ||
-          e.entityId.includes("timbre")),
+        e.domain === "camera" &&
+        (e.entityId.includes("nest") || e.entityId.includes("google")),
     );
-    const entitiesCount = camEntities.length + realSensors.length;
-    const isExported = haDevice.entities.some((e) => e.exported);
-    const isCommissioned = haDevice.entities.some(
-      (e) => e.exported && e.commissioned,
-    );
-    const isHapPaired = haDevice.entities.some(
-      (e) => e.homekitCamera?.isPaired,
-    );
-    const isHapPublished = haDevice.entities.some(
-      (e) => e.homekitCamera?.published,
-    );
-    const isPaired = isCommissioned || isHapPaired;
+  const streamStrategy = (haDevice as any).streamStrategy as string | undefined;
+  const needsGo2rtc = isNestCamera && streamStrategy === "unsupported";
 
-    // Detect Google Nest cameras that need go2rtc configuration
-    const isNestCamera =
-      brand === "GOOGLE" ||
-      brand === "NEST" ||
-      haDevice.entities.some(
-        (e) =>
-          e.domain === "camera" &&
-          (e.entityId.includes("nest") || e.entityId.includes("google")),
-      );
-    const streamStrategy = (haDevice as any).streamStrategy as
-      string | undefined;
-    const needsGo2rtc = isNestCamera && streamStrategy === "unsupported";
+  const brandBadgeLabel =
+    brand &&
+    brand !== "OTRAS CÁMARAS" &&
+    brand !== "OTRAS" &&
+    brand !== "HOME ASSISTANT"
+      ? brand
+      : "HOME ASSISTANT";
 
-    const brandBadgeLabel =
-      brand &&
-      brand !== "OTRAS CÁMARAS" &&
-      brand !== "OTRAS" &&
-      brand !== "HOME ASSISTANT"
-        ? brand
-        : "HOME ASSISTANT";
+  const tileStateClass = needsGo2rtc
+    ? "tile-issue"
+    : isPaired
+      ? "tile-paired"
+      : isExported || isHapPublished
+        ? "tile-active"
+        : "tile-inactive";
 
-    return (
-      <article className="device-card ha-camera-card" onClick={onConfigure}>
-        <div className="card-top">
-          <span className="device-icon" style={{ fontSize: "1.2rem" }}>
-            📹
-          </span>
-          <div
-            className="card-pills-group"
-            style={{ display: "flex", gap: 5, flexWrap: "wrap" }}
-          >
-            <span className="badge-ha-tag">{brandBadgeLabel}</span>
-            {isCommissioned && (
-              <span
-                className="tag"
-                style={{
-                  fontSize: "0.68rem",
-                  background: "rgba(16, 185, 129, 0.15)",
-                  color: "#6ee7b7",
-                  border: "1px solid rgba(52, 211, 153, 0.4)",
-                  fontWeight: 600,
-                }}
-              >
-                🍏 Matter Vinculado
-              </span>
-            )}
-            {!isCommissioned && isHapPaired && (
-              <span
-                className="tag"
-                style={{
-                  fontSize: "0.68rem",
-                  background: "rgba(16, 185, 129, 0.15)",
-                  color: "#6ee7b7",
-                  border: "1px solid rgba(52, 211, 153, 0.4)",
-                  fontWeight: 600,
-                }}
-              >
-                🍏 Enlazada a Casa · Versión HAP no disponible
-              </span>
-            )}
-            {!isPaired && isExported && (
-              <span className="tag tag-mqtt">EN MATTER</span>
-            )}
-            {!isPaired && !isExported && isHapPublished && (
-              <span className="tag tag-mqtt">
-                EN HOMEKIT · Versión HAP no disponible
-              </span>
-            )}
-            {needsGo2rtc && (
-              <span
-                className="tag"
-                title="Esta cámara Nest necesita go2rtc configurado para tener live stream en HomeKit. Haz clic en Configurar para ver los pasos."
-                style={{
-                  fontSize: "0.68rem",
-                  background: "rgba(251, 146, 60, 0.15)",
-                  color: "#fb923c",
-                  border: "1px solid rgba(251, 146, 60, 0.4)",
-                  fontWeight: 600,
-                  cursor: "help",
-                }}
-              >
-                ⚠️ Nest: Configurar go2rtc
-              </span>
-            )}
-          </div>
-        </div>
-        <h3 title={haDevice.name}>{haDevice.name}</h3>
-        {haDevice.entities
-          .map(entityIssue)
-          .filter(Boolean)
-          .slice(0, 1)
-          .map((reason) => (
-            <p key={reason} className="error-message" role="status">
-              {reason}
-            </p>
-          ))}
-        <p className="device-meta">
-          {brand}
-          {haDevice.model ? ` (${haDevice.model})` : ""}
-          {haDevice.area ? ` · 📍 ${haDevice.area}` : ""}
-        </p>
-        <div className="tags">
-          {realSensors.map((s, idx) => (
-            <span className="tag" key={idx}>
-              {s.entityId.includes("doorbell") || s.entityId.includes("timbre")
-                ? "🔔 Timbre"
-                : "🏃 Movimiento"}
-            </span>
-          ))}
-        </div>
-        <div
-          className="card-footer"
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
+  const metaParts: string[] = [];
+  if (haDevice.model) metaParts.push(haDevice.model);
+  if (haDevice.area) metaParts.push(haDevice.area);
+  const metaText =
+    metaParts.length > 0 ? metaParts.join(" · ") : brandBadgeLabel;
+
+  const issueText = haDevice.entities.map(entityIssue).find(Boolean);
+
+  return (
+    <article
+      className={`device-card ha-camera-card lg-tile lg-camera-tile ${tileStateClass}`}
+      onClick={onConfigure}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onConfigure();
+        }
+      }}
+    >
+      <div className="card-top">
+        <span
+          className={`lg-icon-tile lg-icon-${tileStateClass.replace("tile-", "")}`}
         >
-          <span className="entity-summary">
-            {entitiesCount} entidad{entitiesCount === 1 ? "" : "es"}
-          </span>
-          <div style={{ display: "flex", gap: 6 }}>
-            {!isPaired && (isExported || isHapPublished) && (
-              <button
-                className="button button-primary"
-                type="button"
-                style={{ fontSize: "0.75rem", padding: "4px 8px" }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onConfigure();
-                }}
-              >
-                📲 Enlazar QR
-              </button>
-            )}
+          <Video size={18} strokeWidth={2} aria-hidden="true" />
+        </span>
+        <div className="card-pills-group lg-cam-badges">
+          <span className="lg-mini-pill lg-mini-blue">{brandBadgeLabel}</span>
+          {isPaired && (
+            <span className="lg-status-badge lg-badge-paired">
+              <CheckCircle2 size={11} strokeWidth={2.4} aria-hidden="true" />
+              <span>{isCommissioned ? "Matter" : "Casa HAP"}</span>
+            </span>
+          )}
+          {!isPaired && (isExported || isHapPublished) && (
+            <span className="lg-status-badge lg-badge-active">
+              <span>{isExported ? "En Matter" : "HAP listo"}</span>
+            </span>
+          )}
+          {needsGo2rtc && (
+            <span
+              className="lg-mini-pill lg-mini-red"
+              title="Esta cámara Nest necesita go2rtc configurado para live stream en HomeKit."
+            >
+              <AlertTriangle size={10} strokeWidth={2.2} aria-hidden="true" />
+              <span>go2rtc</span>
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="lg-tile-body">
+        <h3 title={haDevice.name}>{haDevice.name}</h3>
+        <p className="device-meta" title={metaText}>
+          {metaText}
+        </p>
+        {issueText && (
+          <p className="error-message lg-cam-issue" role="status">
+            {issueText}
+          </p>
+        )}
+      </div>
+
+      {realSensors.length > 0 && (
+        <div className="tags lg-tile-tags">
+          {realSensors.map((s, idx) => {
+            const isBell =
+              s.entityId.includes("doorbell") || s.entityId.includes("timbre");
+            return (
+              <span className="lg-mini-pill lg-mini-teal" key={idx}>
+                {isBell ? (
+                  <Bell size={10} strokeWidth={2.2} aria-hidden="true" />
+                ) : (
+                  <Activity size={10} strokeWidth={2.2} aria-hidden="true" />
+                )}
+                <span>{isBell ? "Timbre" : "Movimiento"}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="card-footer lg-tile-footer">
+        <span className="entity-summary">
+          {entitiesCount} entidad{entitiesCount === 1 ? "" : "es"}
+        </span>
+        <div className="lg-cam-actions">
+          {!isPaired && (isExported || isHapPublished) && (
             <button
-              className="button button-secondary"
+              className="lg-inline-cta"
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onConfigure();
               }}
             >
-              Configurar
+              <QrCode size={12} strokeWidth={2.2} aria-hidden="true" />
+              <span>Enlazar QR</span>
             </button>
-          </div>
+          )}
+          <span className="lg-tile-action" aria-hidden="true">
+            <span className="lg-tile-action-label">Configurar</span>
+            <ChevronRight size={14} strokeWidth={2.2} />
+          </span>
         </div>
-      </article>
-    );
-  }
-
-  return null;
+      </div>
+    </article>
+  );
 };

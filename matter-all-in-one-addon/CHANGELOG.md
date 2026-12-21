@@ -1,3 +1,8 @@
+## [2.5.3] — Tarjetas Apple Home / Liquid Glass con iconografía vectorial
+
+- **Rediseño visual de `DeviceCard` y `CameraCard`:** iconos vectoriales `lucide-react`, tintes de estado Liquid Glass tipo Apple Casa, sin exceso de pills y pie compacto (`›` en móvil, `Configurar ›` en web).
+- **Accesibilidad:** soporte completo de teclado (`role="button"`, `tabIndex={0}`).
+
 ## [2.5.2] — Correcciones visuales móvil, modales sin parpadeo y batería real de Vacuum
 
 - **Cuadrícula móvil sin desbordes ni recortes (`liquid-glass.css`, `DeviceCard.tsx`):** `min-width: 0` en tarjetas y filas; cámaras sin `aspect-ratio: 1 / 1` vacío; pills sin recorte vertical; botón `Configurar` limpio en móvil; badge compacto (`1/2 vinc.`) y emoji duplicado corregido.

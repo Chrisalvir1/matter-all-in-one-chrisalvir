@@ -1,5 +1,24 @@
 import React from "react";
-import { DeviceRecord, EntityRecord } from "../types";
+import {
+  Lightbulb,
+  Plug,
+  Video,
+  Snowflake,
+  Fan,
+  Blinds,
+  Lock,
+  Thermometer,
+  Bell,
+  Bot,
+  Droplets,
+  Zap,
+  ChevronRight,
+  AlertTriangle,
+  Radio,
+  Layers,
+  CheckCircle2,
+} from "lucide-react";
+import { DeviceRecord } from "../types";
 
 interface DeviceCardProps {
   device: DeviceRecord;
@@ -7,50 +26,43 @@ interface DeviceCardProps {
   onConfigure: () => void;
 }
 
-function getDomainIcon(domain: string): string {
+function getDomainIcon(domain: string): React.ReactNode {
+  const props = { size: 18, strokeWidth: 2, "aria-hidden": true as const };
   switch (domain) {
     case "light":
-      return "💡";
+      return <Lightbulb {...props} />;
     case "switch":
-      return "🔌";
+      return <Plug {...props} />;
     case "camera":
-      return "📹";
+      return <Video {...props} />;
     case "climate":
-      return "❄️";
+      return <Snowflake {...props} />;
     case "fan":
-      return "🌀";
+      return <Fan {...props} />;
     case "cover":
-      return "🪟";
+      return <Blinds {...props} />;
     case "lock":
-      return "🔒";
+      return <Lock {...props} />;
     case "sensor":
-      return "🌡️";
+      return <Thermometer {...props} />;
     case "binary_sensor":
-      return "🔔";
+      return <Bell {...props} />;
     case "vacuum":
-      return "🤖";
+      return <Bot {...props} />;
     case "humidifier":
-      return "💧";
+      return <Droplets {...props} />;
     default:
-      return "⚡";
+      return <Zap {...props} />;
   }
 }
 
 export const DeviceCard: React.FC<DeviceCardProps> = ({
   device,
-  searchQuery,
   onConfigure,
 }) => {
   const isAppliance = device.entities.some((e) =>
     ["camera", "humidifier", "lock", "climate", "vacuum"].includes(e.domain),
   );
-  const isLightingDevice =
-    /\b(light|lamp|tira|neon|foco|bombilla|bulb|rgb|rgbic|led)\b/i.test(
-      device.name || "",
-    ) ||
-    /\b(light|lamp|tira|neon|foco|bulb|rgb|rgbic|led|h61\w*)\b/i.test(
-      device.model || "",
-    );
   const primaryButtons = device.entities.filter(
     (e) => (e.domain === "switch" || e.domain === "light") && !e.auxiliary,
   );
@@ -99,7 +111,7 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
   const hapEntity = device.entities.find((e) => e.hapAccessory?.published);
   const isHapExported = Boolean(hapEntity);
   const isHapPaired = Boolean(hapEntity?.hapAccessory?.isPaired);
-  const isDeviceActive = exported > 0 || isDeviceCommissioned;
+
   const problematicEntities = device.entities.filter(
     (e) =>
       e.exported &&
@@ -122,191 +134,123 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
       : "light"
     : device.entities[0]?.domain || "switch";
 
-  const domains = [...new Set(device.entities.map((e) => e.domain))].slice(
-    0,
-    3,
-  );
   const primaryEntities = device.entities.filter((e) => !e.auxiliary);
   const isMultiGang = isMultiSwitch && primaryEntities.length > 1;
 
-  const deviceIp = device.entities
-    .flatMap((entity) => [
-      entity.attributes?.ip_address,
-      entity.attributes?.ip,
-      entity.registryIp,
-    ])
-    .find(
-      (value): value is string =>
-        typeof value === "string" &&
-        /^(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|[a-f0-9]*:[a-f0-9:]+)$/i.test(value),
-    );
-  const brandInfo = device.manufacturer
-    ? `${device.manufacturer}${device.model ? ` (${device.model})` : ""}`
-    : "";
-  const originText = isMqtt
-    ? brandInfo
-      ? `MQTT · ${brandInfo}${device.area ? ` · 📍 ${device.area}` : ""}`
-      : device.area
-        ? `MQTT · 📍 ${device.area}`
-        : "MQTT"
-    : brandInfo
-      ? `${brandInfo}${device.area ? ` · 📍 ${device.area}` : ""}`
-      : device.area
-        ? `📍 ${device.area} · Home Assistant`
-        : "Home Assistant";
+  const isPaired = isDeviceCommissioned || isHapPaired;
+  const tileStateClass = hasIssue
+    ? "tile-issue"
+    : isPaired
+      ? "tile-paired"
+      : isHapExported
+        ? "tile-hap"
+        : exported > 0 || compositeExported
+          ? "tile-active"
+          : "tile-inactive";
+
+  const statusLabel = hasIssue
+    ? hasUnavailable
+      ? "Sin conexión"
+      : "Revisar"
+    : isDeviceCommissioned
+      ? isMultiGang
+        ? `${commissioned}/${primaryEntities.length} vinc.`
+        : "Vinculado"
+      : isHapPaired
+        ? "Casa HAP"
+        : isHapExported
+          ? "HAP listo"
+          : isComposite
+            ? compositeExported
+              ? "1/1 Matter"
+              : "0/1"
+            : exported > 0
+              ? `${exported}/${primaryEntities.length} Matter`
+              : `${primaryEntities.length} ent.`;
+
+  const subtitleParts: string[] = [];
+  if (device.area) subtitleParts.push(device.area);
+  if (device.manufacturer) subtitleParts.push(device.manufacturer);
+  if (subtitleParts.length === 0)
+    subtitleParts.push(isMqtt ? "MQTT" : "Home Assistant");
+  const subtitleText = subtitleParts.join(" · ");
+
+  const footerText = isComposite
+    ? "Unificado"
+    : isMultiGang
+      ? `${device.entities.length} ${/plug|enchufe|regleta|toma|socket|outlet/i.test(device.name || "") ? "tomas" : "botones"}`
+      : `${device.entities.length} entidad${device.entities.length === 1 ? "" : "es"}`;
 
   return (
     <article
-      className={`device-card ${hasIssue ? "needs-attention" : ""}`}
+      className={`device-card lg-tile ${tileStateClass} ${hasIssue ? "needs-attention" : ""}`}
       onClick={onConfigure}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onConfigure();
+        }
+      }}
     >
       <div className="card-top">
-        <span className="device-icon">{getDomainIcon(primaryDomain)}</span>
         <span
-          className={`export-badge ${
-            isComposite
-              ? compositeExported
-                ? "active"
-                : ""
-              : exported
-                ? "active"
-                : ""
-          }`}
+          className={`lg-icon-tile lg-icon-${tileStateClass.replace("tile-", "")}`}
         >
-          {isComposite
-            ? compositeExported
-              ? "1/1 Matter"
-              : "0/1 Matter"
-            : isMultiGang
-              ? commissioned > 0
-                ? `${commissioned}/${primaryEntities.length} vinc.`
-                : `${exported}/${primaryEntities.length} Matter`
-              : `${exported}/${primaryEntities.length}`}
+          {getDomainIcon(primaryDomain)}
+        </span>
+        <span
+          className={`lg-status-badge lg-badge-${tileStateClass.replace("tile-", "")}`}
+        >
+          {hasIssue ? (
+            <AlertTriangle size={11} strokeWidth={2.4} aria-hidden="true" />
+          ) : isPaired ? (
+            <CheckCircle2 size={11} strokeWidth={2.4} aria-hidden="true" />
+          ) : null}
+          <span>{statusLabel}</span>
         </span>
       </div>
-      <h3 title={device.name}>{device.name}</h3>
-      <p className="device-meta">{originText}</p>
-      {hasUnavailable && (
-        <p
-          style={{
-            margin: "3px 0 0",
-            fontSize: "11px",
-            color: "#f87171",
-            display: "flex",
-            alignItems: "center",
-            gap: "4px",
-            fontWeight: 500,
-          }}
-        >
-          <span>⚠️</span>
-          <span>
-            {problematicEntities.length === 1 && isMultiGang
-              ? `"${problematicEntities[0].name || problematicEntities[0].entityId}" desconectado en HA`
-              : "Desconectado en Home Assistant"}
-          </span>
+
+      <div className="lg-tile-body">
+        <h3 title={device.name}>{device.name}</h3>
+        <p className="device-meta" title={subtitleText}>
+          {subtitleText}
         </p>
-      )}
-      <div className="tags">
-        {isDeviceCommissioned && (
-          <span
-            className="tag"
-            style={{
-              background: "rgba(16, 185, 129, 0.15)",
-              color: "#6ee7b7",
-              border: "1px solid rgba(52, 211, 153, 0.3)",
-              fontWeight: 600,
-            }}
-          >
-            🍏 Matter Vinculado{" "}
-            {isMultiGang
-              ? `(${commissioned}/${primaryEntities.length} botones)`
-              : ""}
-          </span>
-        )}
-        {isComposite && (
-          <span
-            className="tag"
-            style={{
-              background: "rgba(59, 130, 246, 0.15)",
-              color: "#60a5fa",
-              border: "1px solid rgba(59, 130, 246, 0.3)",
-              fontWeight: 600,
-            }}
-          >
-            ⚡ Unificado (1 QR)
-          </span>
-        )}
-        {isMqtt && <span className="tag tag-mqtt">📡 MQTT</span>}
-        {isHapExported && (
-          <span
-            className="tag"
-            style={{
-              background: isHapPaired
-                ? "rgba(16,185,129,0.15)"
-                : "rgba(245,158,11,0.15)",
-              color: isHapPaired ? "#6ee7b7" : "#fcd34d",
-              border: `1px solid ${isHapPaired ? "rgba(52,211,153,0.3)" : "rgba(245,158,11,0.35)"}`,
-              fontWeight: 600,
-            }}
-          >
-            {isHapPaired ? "🍏 Enlazada a Casa" : "🏠 HomeKit HAP"}
-          </span>
-        )}
-        {deviceIp && <span className="tag">{deviceIp}</span>}
-        {device.manufacturer && (
-          <span className="tag tag-brand">{device.manufacturer}</span>
-        )}
-        {hasUnavailable ? (
-          <span
-            className="tag"
-            style={{
-              background: "rgba(239, 68, 68, 0.15)",
-              color: "#fca5a5",
-              border: "1px solid rgba(239, 68, 68, 0.4)",
-              fontWeight: 600,
-            }}
-            title={`Entidad desconectada en HA: ${problematicEntities.map((e) => e.name || e.entityId).join(", ")}`}
-          >
-            ⚠️{" "}
-            {problematicEntities.length === 1 && isMultiGang
-              ? `${problematicEntities[0].name || "Botón"}: Desconectado`
-              : "Desconectado"}
-          </span>
-        ) : hasIssue ? (
-          <span
-            className="tag tag-warning"
-            title={`Incidencia en: ${problematicEntities.map((e) => e.name || e.entityId).join(", ")}`}
-          >
-            ⚠️{" "}
-            {problematicEntities.length === 1 && isMultiGang
-              ? `${problematicEntities[0].name || "Botón"}: Revisar`
-              : "Revisar"}
-          </span>
-        ) : null}
-        {domains.map((dom) => (
-          <span className="tag" key={dom}>
-            {dom}
-          </span>
-        ))}
       </div>
-      <div className="card-footer">
-        <span className="entity-summary">
-          {isComposite
-            ? `1 accesorio · ${device.entities.length} entidad${device.entities.length === 1 ? "" : "es"}`
-            : isMultiGang
-              ? `${device.entities.length} ${/plug|enchufe|regleta|toma|socket|outlet/i.test(device.name || "") ? "enchufes" : "botones"} (${exported} en Matter)`
-              : `${device.entities.length} entidad${device.entities.length === 1 ? "" : "es"}`}
+
+      {(isComposite || isMqtt || hasUnavailable) && (
+        <div className="tags lg-tile-tags">
+          {isComposite && (
+            <span className="lg-mini-pill lg-mini-blue">
+              <Layers size={10} strokeWidth={2.2} aria-hidden="true" />
+              <span>1 QR</span>
+            </span>
+          )}
+          {isMqtt && (
+            <span className="lg-mini-pill lg-mini-teal">
+              <Radio size={10} strokeWidth={2.2} aria-hidden="true" />
+              <span>MQTT</span>
+            </span>
+          )}
+          {hasUnavailable && (
+            <span
+              className="lg-mini-pill lg-mini-red"
+              title={`Entidad desconectada en HA: ${problematicEntities.map((e) => e.name || e.entityId).join(", ")}`}
+            >
+              <AlertTriangle size={10} strokeWidth={2.2} aria-hidden="true" />
+              <span>Offline</span>
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="card-footer lg-tile-footer">
+        <span className="entity-summary">{footerText}</span>
+        <span className="lg-tile-action" aria-hidden="true">
+          <span className="lg-tile-action-label">Configurar</span>
+          <ChevronRight size={14} strokeWidth={2.2} />
         </span>
-        <button
-          className="button button-secondary"
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onConfigure();
-          }}
-        >
-          Configurar
-        </button>
       </div>
     </article>
   );

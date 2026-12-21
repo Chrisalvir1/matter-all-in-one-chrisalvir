@@ -854,3 +854,295 @@ textarea {
   position: relative;
   z-index: 1;
 }
+
+/* ============================================================================
+ * Apple Home / Liquid Glass Tiles (v2.5.3)
+ * Crisp vector icon tiles, status tints, zero pill soup, clean mobile fit.
+ * ============================================================================ */
+.device-card.lg-tile {
+  position: relative;
+  min-height: 146px;
+  padding: 14px;
+  gap: 10px;
+  border-radius: 20px;
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.085),
+    rgba(16, 26, 46, 0.62)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 10px 26px rgba(0, 0, 0, 0.24);
+}
+
+.device-card.lg-tile.tile-paired {
+  background: linear-gradient(
+    165deg,
+    rgba(52, 211, 153, 0.16),
+    rgba(12, 34, 38, 0.68)
+  );
+  border-color: rgba(52, 211, 153, 0.36);
+}
+
+.device-card.lg-tile.tile-active {
+  background: linear-gradient(
+    165deg,
+    rgba(96, 165, 250, 0.16),
+    rgba(14, 28, 52, 0.68)
+  );
+  border-color: rgba(96, 165, 250, 0.34);
+}
+
+.device-card.lg-tile.tile-hap {
+  background: linear-gradient(
+    165deg,
+    rgba(251, 191, 36, 0.15),
+    rgba(38, 30, 18, 0.68)
+  );
+  border-color: rgba(251, 191, 36, 0.34);
+}
+
+.device-card.lg-tile.tile-issue {
+  background: linear-gradient(
+    165deg,
+    rgba(248, 113, 113, 0.16),
+    rgba(42, 18, 28, 0.72)
+  );
+  border-color: rgba(248, 113, 113, 0.42);
+}
+
+.device-card.lg-tile.tile-inactive {
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.055),
+    rgba(14, 22, 38, 0.56)
+  );
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.device-card.lg-tile.lg-camera-tile {
+  min-height: auto;
+}
+
+.lg-icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.lg-icon-paired {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.36);
+}
+
+.lg-icon-active {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.36);
+}
+
+.lg-icon-hap {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.38);
+}
+
+.lg-icon-issue {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.42);
+}
+
+.lg-icon-inactive {
+  background: rgba(255, 255, 255, 0.08);
+  color: #b4c2d8;
+}
+
+.lg-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 42px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.lg-badge-paired {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+.lg-badge-active {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+}
+
+.lg-badge-hap {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, 0.38);
+}
+
+.lg-badge-issue {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.42);
+}
+
+.lg-badge-inactive {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.lg-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.lg-tile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lg-mini-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lg-mini-blue {
+  background: rgba(96, 165, 250, 0.16);
+  color: #93c5fd;
+  border: 1px solid rgba(96, 165, 250, 0.28);
+}
+
+.lg-mini-teal {
+  background: rgba(45, 212, 191, 0.15);
+  color: #5eead4;
+  border: 1px solid rgba(45, 212, 191, 0.28);
+}
+
+.lg-mini-red {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.34);
+}
+
+.lg-cam-badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.lg-cam-issue {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.lg-cam-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.lg-inline-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  background: rgba(59, 130, 246, 0.22);
+  color: #dbeafe;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.device-card.lg-tile .lg-tile-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.lg-tile-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: #b7d0ff;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .device-card.lg-tile {
+    min-height: 132px;
+    padding: 12px;
+    gap: 8px;
+    border-radius: 18px;
+  }
+
+  .device-card.lg-tile.lg-camera-tile {
+    min-height: auto;
+    padding: 13px;
+  }
+
+  .lg-icon-tile {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .device-card.lg-tile:not(.lg-camera-tile) .lg-tile-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .device-card.lg-tile:not(.lg-camera-tile) .lg-tile-action-label {
+    display: none;
+  }
+}

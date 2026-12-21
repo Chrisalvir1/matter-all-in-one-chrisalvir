@@ -1,6 +1,6 @@
-# MAIOC v2.5.2 — Native Engine
+# MAIOC v2.5.3 — Native Engine
 
-> **MAIOC 2.5.2** corrige el diseño móvil de tarjetas de dispositivos y cámaras, elimina el parpadeo al abrir modales en iOS/WebKit, sincroniza el nivel real de batería de Vacuum desde el arranque y migra CI a **Ubuntu 26.04** con publicación multi-arch nativa sin QEMU.
+> **MAIOC 2.5.3** estrena tarjetas **Apple Home / Liquid Glass** con iconografía vectorial `lucide-react`, tintes por estado (Vinculado, Matter, HAP, Incidencia), jerarquía minimalista sin exceso de pills y soporte completo de teclado.
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />
