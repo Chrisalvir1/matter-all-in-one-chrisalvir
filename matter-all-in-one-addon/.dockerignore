@@ -6,3 +6,4 @@ coverage
 *.log
 test
 mock
+experiments/native/compat/*.test.mjs

@@ -1,6 +1,6 @@
-# MAIOC v2.5.3 — Native Engine
+# MAIOC v2.5.4 — Native Engine
 
-> **MAIOC 2.5.3** estrena tarjetas **Apple Home / Liquid Glass** con iconografía vectorial `lucide-react`, tintes por estado (Vinculado, Matter, HAP, Incidencia), jerarquía minimalista sin exceso de pills y soporte completo de teclado.
+> **MAIOC 2.5.4** actualiza MQTT.js, mejora el cierre de Ingress y retira código de conectores antiguos. [Notas de la versión](../docs/RELEASE_NOTES_2.5.4.md).
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />

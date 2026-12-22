@@ -1,6 +1,6 @@
 {
   "name": "matter-all-in-one-addon",
-  "version": "2.5.3",
+  "version": "2.5.4",
   "description": "Matterbridge all-in-one addon with local storage, web UI and Home Assistant Ingress support with complete Scrypted, BLE, Smart Dimmers, Vacuum, AC, Climate, Lock and Multi-Platform ecosystem compatibility",
   "author": "chrisalvir",
   "license": "Apache-2.0",
@@ -30,7 +30,7 @@
     "@matter/types": "0.18.2",
     "@miao/native-endpoints": "file:experiments/native/compat",
     "@modelcontextprotocol/server": "2.6.0",
-    "mqtt": "^5.18.0",
+    "mqtt": "^5.18.1",
     "node-ansi-logger": "3.3.3",
     "undici": "^8.14.1",
     "werift": "0.29.4",
@@ -65,7 +65,7 @@
   ],
   "matterbridge": {
     "name": "matter-all-in-one-chrisalvir",
-    "version": "2.5.3",
+    "version": "2.5.4",
     "author": "chrisalvir",
     "description": "Standards-based Matter 1.6.1 bridge for Home Assistant"
   },

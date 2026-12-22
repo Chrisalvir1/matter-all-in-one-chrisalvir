@@ -2,7 +2,7 @@ name: Build and Test
 
 on:
   push:
-    branches: [codex/miao-v2.4.23-lab, main, codex/stable-dependencies-node26, codex/v2.5.0-dependencies]
+    branches: [codex/miao-v2.4.23-lab, main, codex/stable-dependencies-node26, codex/v2.5.0-dependencies, codex/v2.5.4-dependencies]
     paths-ignore:
       - "**/*.md"
   pull_request:
@@ -56,6 +56,13 @@ jobs:
 
       - name: Run unit tests
         run: npm run test
+
+      - name: Verify native shutdown and pairing data recovery
+        shell: bash
+        run: |
+          storage=$(mktemp -d)
+          export MATTER_STORAGE_PATH="$storage" MATTER_PATH_ROOT="$storage"
+          node --test experiments/native/{native-services,native-lease,ha-identity-reconciliation,storage-migration-preflight,identity-inventory,v2335-migration-e2e}.test.mjs
 
       - name: Verify native Matter and media dependency versions
         run: npm ls --depth=0 @matter/main @matterbridge/test-utils werift ws @homebridge/hap-nodejs

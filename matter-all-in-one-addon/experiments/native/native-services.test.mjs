@@ -36,3 +36,23 @@ test("proxy exit after readiness is observable by the launcher",async()=>{
   assert.equal(result.code,9);
  }finally{await handle?.close();await rm(dir,{recursive:true,force:true});}
 });
+
+test("proxy that ignores SIGTERM is stopped during shutdown", async () => {
+ const dir = await mkdtemp(join(tmpdir(), "miao-proxy-test-"));
+ const script = join(dir, "unresponsive-proxy.mjs");
+ await writeFile(script, `import http from "node:http";
+ process.on("SIGTERM", () => {});
+ http.createServer((request, response) => response.end("{}")).listen(18976, "127.0.0.1");`);
+ let handle;
+ try {
+  handle = await startIngressProxy({script, url: "http://127.0.0.1:18976"});
+  await handle.close();
+  assert.equal((await handle.exited).signal, "SIGKILL");
+ } finally {
+  if (handle?.proxy.exitCode === null && handle.proxy.signalCode === null) {
+   handle.proxy.kill("SIGKILL");
+   await handle.exited;
+  }
+  await rm(dir, {recursive: true, force: true});
+ }
+});

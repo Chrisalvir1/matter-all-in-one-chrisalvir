@@ -1,5 +1,6 @@
 # Historial de versiones
 
+- [v2.5.4](RELEASE_NOTES_2.5.4.md) · Actualización MQTT, cierre de Ingress y limpieza de componentes antiguos.
 - [v2.5.3](RELEASE_NOTES_2.5.3.md) · Tarjetas Apple Home / Liquid Glass con iconografía vectorial y tintes por estado.
 - [v2.5.2](RELEASE_NOTES_2.5.2.md) · Cuadrícula móvil, modales sin parpadeo, batería real de Vacuum y CI Ubuntu 26.04 sin QEMU.
 - [v2.5.1](RELEASE_NOTES_2.5.1.md) · Rediseño Liquid Glass, limpieza integral y mejoras de latencia/color.

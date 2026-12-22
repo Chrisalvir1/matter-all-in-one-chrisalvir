@@ -1,4 +1,4 @@
-# Experimental compilation/import image. Native application host is not production-approved.
+# Home Assistant add-on with the native runtime.
 ARG BUILD_FROM=node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f
 ARG ALPINE_BASE=alpine:3.24
 FROM ${BUILD_FROM} AS builder
@@ -44,7 +44,7 @@ COPY --from=builder /app/vendor ./vendor
 COPY --from=builder /app/experiments/native/compat ./experiments/native/compat
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
-COPY experiments/native/verify-native-image.mjs experiments/native/native-entry-guard.mjs experiments/native/native-launch.mjs experiments/native/native-services.mjs experiments/native/native-mcp-service.mjs experiments/native/native-network.mjs experiments/native/storage-migration-preflight.mjs experiments/native/firmware-metadata.mjs experiments/native/platform-runtime.mjs experiments/native/native-lease.mjs experiments/native/runtime-api.mjs experiments/native/runtime-diagnostics.mjs ./
+COPY experiments/native/verify-native-image.mjs experiments/native/native-launch.mjs experiments/native/native-services.mjs experiments/native/native-mcp-service.mjs experiments/native/native-network.mjs experiments/native/storage-migration-preflight.mjs experiments/native/firmware-metadata.mjs experiments/native/platform-runtime.mjs experiments/native/native-lease.mjs experiments/native/runtime-api.mjs experiments/native/runtime-diagnostics.mjs ./
 COPY experiments/native/mcp/server.mjs experiments/native/mcp/reader.mjs experiments/native/mcp/tools.mjs experiments/native/mcp/http-gateway.mjs experiments/native/mcp/http-server.mjs ./mcp/
 COPY scripts/verify-runtime.mjs ./scripts/verify-runtime.mjs
 RUN node verify-native-image.mjs && node scripts/verify-runtime.mjs

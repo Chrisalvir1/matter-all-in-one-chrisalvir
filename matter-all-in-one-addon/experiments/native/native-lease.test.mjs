@@ -7,7 +7,9 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { acquireNativeLease } from "./native-lease.mjs";
 
-test("kernel lease excludes writers and recovers after SIGKILL without unlinking", async () => {
+test("kernel lease excludes writers and recovers after SIGKILL without unlinking", {
+  skip: process.platform !== "linux" && "Requires Linux flock",
+}, async () => {
   const root = await mkdtemp(join(tmpdir(), "miao-native-lease-"));
   const path = join(root, "writer.lock");
   const child = spawn(process.execPath, ["--input-type=module", "-e", `

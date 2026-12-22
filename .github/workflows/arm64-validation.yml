@@ -7,7 +7,7 @@ on:
       - 'matter-all-in-one-addon/**'
       - '.github/workflows/arm64-validation.yml'
   push:
-    branches: [codex/miao-v2.4.23-lab, 'codex/stable-dependencies-node26', codex/v2.5.0-dependencies]
+    branches: [codex/miao-v2.4.23-lab, 'codex/stable-dependencies-node26', codex/v2.5.0-dependencies, codex/v2.5.4-dependencies]
     paths:
       - 'matter-all-in-one-addon/**'
       - '.github/workflows/arm64-validation.yml'

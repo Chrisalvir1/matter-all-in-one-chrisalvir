@@ -1,3 +1,10 @@
+## [2.5.4] — Actualización de dependencias
+
+- MQTT.js 5.18.1 corrige la validación TLS mediante proxy SOCKS, la resuscripción y el cierre de conexiones pendientes.
+- Actualiza Lucide React a 1.95.0, el plugin React de Vite a 6.4.0, Babel Parser a 8.1.9 y las dependencias transitivas compatibles.
+- El proxy Ingress tiene un límite para el cierre normal y se retiran scripts antiguos de mantenimiento ajenos al flujo actual de publicación.
+- Retira código inactivo de conectores antiguos y evita reintentos de inventario durante el cierre. La imagen omite pruebas de compatibilidad y un script antiguo sin uso en el arranque.
+
 ## [2.5.3] — Tarjetas Apple Home / Liquid Glass con iconografía vectorial
 
 - **Rediseño visual de `DeviceCard` y `CameraCard`:** iconos vectoriales `lucide-react`, tintes de estado Liquid Glass tipo Apple Casa, sin exceso de pills y pie compacto (`›` en móvil, `Configurar ›` en web).

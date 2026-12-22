@@ -64,7 +64,6 @@ import {
   getFfmpegVersion,
 } from "./camera/homekit/ffmpeg-helper.js";
 import { CameraEntity } from "./entities/camera.entity.js";
-import { getHaEntitySearchText } from "./utils/ha-entity-names.js";
 import { buildCameraAiDiagnostics } from "./camera/ai/camera-diagnostics.js";
 import { isCameraDiagnosticsAuthorized } from "./camera/ai/diagnostics-auth.js";
 import { SoilSensorEntity } from "./entities/soil_sensor.entity.js";
@@ -90,7 +89,6 @@ import {
 } from "./device-profiles.js";
 import type { MqttClientManager } from "./mqtt/mqtt-client.js";
 import type { MqttEntity } from "./mqtt/mqtt.entity.js";
-import { sanitizeUrlCredentials } from "./camera/homekit/ffmpeg-helper.js";
 import { CameraAiDetector } from "./camera/ai/camera-ai-detector.js";
 import {
   HapGenericAccessory,
@@ -100,7 +98,6 @@ import {
 } from "./hap/hap-generic-accessory.js";
 import { writeHapAccessoryRecords } from "./hap/hap-record-store.js";
 import { PtzZonesManager } from "./camera/ptz/ptz-zones-manager.js";
-import { isLegacyNumberedPtzDiscovery } from "./camera/ptz/ptz-legacy-discovery.js";
 import { MatterPtzExporter } from "./camera/ptz/matter-ptz-exporter.js";
 import {
   getMatterSerialNumber,
@@ -923,40 +920,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     return { success: true, configured: Boolean(record.alarmCode) };
   }
 
-  private scryptedInitialized = false;
-
-  public async initScrypted(): Promise<void> {
-    if (this.scryptedInitialized) return;
-    this.scryptedInitialized = true;
-    this.log.info(
-      "[Scrypted] Disabled: Scrypted integration has been retired.",
-    );
-    return;
-  }
-
-  private cameraUiInitialized = false;
-  private cameraUiRetryTimer?: NodeJS.Timeout;
-  private cameraUiRetryAttempt = 0;
-  private cameraUiRetryInFlight = false;
-
-  public async ensureGo2rtcStreamsRegistered(): Promise<void> {
-    // This bridge must not seed go2rtc with guessed or historical camera URLs.
-    // Camera.UI is the sole source of truth for camera streams; its live camera
-    // records are loaded below and passed through unchanged (including H.264/H.265).
-    this.log.info(
-      "[Camera.UI] Skipping legacy go2rtc stream registration; using live Camera.UI sources.",
-    );
-  }
-
-  public async initCameraUi(): Promise<void> {
-    if (this.cameraUiInitialized) return;
-    this.cameraUiInitialized = true;
-    this.log.info(
-      "[Camera.UI] Disabled: Camera.UI integration has been retired.",
-    );
-    return;
-  }
-
   public getCameraAliases(cameraName: string, cameraId: string): string[] {
     const raw = `${cameraName || ""} ${cameraId || ""}`.toLowerCase();
     const aliases: string[] = [];
@@ -1382,18 +1345,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       void this.saveHomeKitCameraRecords();
     }
     return record;
-  }
-
-  private get groupingEnabled(): boolean {
-    return (
-      (this.config as HomeAssistantPlatformConfig).groupByDeviceId ??
-      (this.config as HomeAssistantPlatformConfig).group_by_device_id ??
-      // A device registry entry represents the physical product.  Group it by
-      // default so a fan/light cannot accidentally be commissioned as two
-      // unrelated accessories. Users that need the former behavior can opt
-      // out with group_by_device_id: false.
-      true
-    );
   }
 
   private compositeStorageKey(deviceId: string): string {
@@ -2168,16 +2119,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     } catch {
       // The diagnostics file is optional and is created on the first issue.
     }
-  }
-
-  private getCompositeConfig(
-    deviceId: string,
-  ): CompositeDeviceConfig | undefined {
-    return (
-      this.deviceGroupingConfigs.find(
-        (config) => config.device_id === deviceId,
-      ) ?? this.config.devices?.find((config) => config.device_id === deviceId)
-    );
   }
 
   private getCompositeConfigForEntity(
@@ -3072,16 +3013,16 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       fsSync.existsSync("/data") ? "/data" : "./persist",
     );
 
-    // Load the PTZ manager before MQTT. MQTT credentials may be discovered
-    // asynchronously from Supervisor, so its publisher is initialized only
-    // after initMqtt has resolved the broker configuration.
+    // Restore PTZ mappings before connecting to Home Assistant.
     try {
       await this.ptzManager.init();
       await this.reconcileLegacyPtzExports();
     } catch (err) {
       this.log.debug(`[PTZ-Manager] Initialization note: ${err}`);
     }
-    await this.initMqtt();
+    this.log.info(
+      "[MQTT] Using Home Assistant entity registry and service API; direct broker disabled.",
+    );
 
     // ── Resolve Home Assistant URL ─────────────────────────────────────────
     // If the user didn’t set config.host we run the network discovery:
@@ -3146,13 +3087,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     }
   }
 
-  /** MQTT devices are discovered and controlled only through Home Assistant. */
-  public async initMqtt(): Promise<void> {
-    this.log.info(
-      "[MQTT] Using Home Assistant entity registry and service API; direct broker disabled.",
-    );
-  }
-
   public handleMqttBinarySensorState(
     entityId: string,
     _isOn: boolean,
@@ -3175,6 +3109,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     this.shuttingDown = true;
     clearTimeout(this.haReconnectSyncTimer);
     this.haReconnectSyncTimer = undefined;
+    clearTimeout(this.syncRetryTimeout);
+    this.syncRetryTimeout = undefined;
     this.log.warn(`Shutting down platform: ${reason ?? ""}`);
 
     // 1. Log memory usage diagnostics at shutdown
@@ -3239,10 +3175,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     if (this.haDisconnectGraceTimer) clearTimeout(this.haDisconnectGraceTimer);
     this.haDisconnectGraceTimer = undefined;
 
-    if (this.cameraUiRetryTimer) clearTimeout(this.cameraUiRetryTimer);
-
-    this.cameraUiRetryTimer = undefined;
-
     // 5. Persist records and overrides to disk
     try {
       await this.saveHomeKitCameraRecords();
@@ -3260,16 +3192,12 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     // 6. Stop intervals and close connections
     if (this.pendingRestoreTimer) clearTimeout(this.pendingRestoreTimer);
     this.pendingRestoreTimer = undefined;
-    if (this.syncRetryTimeout) clearTimeout(this.syncRetryTimeout);
     if (this.matterConnectionMonitor)
       clearInterval(this.matterConnectionMonitor);
     this.matterConnectionMonitor = undefined;
     this.matterConnectionStates.clear();
     this.haAvailabilityStates.clear();
     if (this.mqttManager) this.mqttManager.disconnect();
-    try {
-    } catch {}
-    this.scryptedInitialized = false;
     await this.ha?.close(
       1000,
       reason ? `Matterbridge shutdown: ${reason}` : "Platform shutdown",
@@ -3386,7 +3314,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   }
 
   private scheduleSyncRetry() {
-    if (this.syncRetryTimeout) return;
+    if (this.shuttingDown || this.syncRetryTimeout) return;
     const delay = Math.min(3_000 * 2 ** this.syncRetryAttempt, 60_000);
     this.syncRetryAttempt++;
     this.log.warn(
@@ -3548,28 +3476,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       this.log.error(`Discovery error: ${err}`);
       return false;
     }
-  }
-
-  private isOmniTuyaHaCameraEntity(state: HassState): boolean {
-    const entityId = state.entity_id;
-    const [domain] = entityId.split(".");
-    if (domain !== "camera") return false;
-    const registryEntry = (this.ha as any)?.hassEntities?.get(entityId);
-    const haPlatform = String(registryEntry?.platform || "").toLowerCase();
-    if (
-      haPlatform === "omni_tuya_local" ||
-      haPlatform === "omni" ||
-      haPlatform === "tuya" ||
-      haPlatform === "localtuya" ||
-      haPlatform === "smartlife"
-    ) {
-      return true;
-    }
-    const fullDesc =
-      `${entityId} ${state.attributes?.friendly_name || ""} ${registryEntry?.name || ""} ${registryEntry?.original_name || ""} ${haPlatform}`.toLowerCase();
-    return /\b(comedero|michi|frienhund|acf100|omni)\b/i.test(
-      fullDesc.replaceAll("_", " "),
-    );
   }
 
   /**
@@ -6808,8 +6714,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             const allErrorLogs = getLogs().filter((line) =>
               errorPattern.test(line),
             );
-            const homeLocation =
-              (this.ha as any)?.hassConfig?.location_name || null;
             const result: any[] = [];
             let processedCount = 0;
             for (const e of this.entities.values()) {

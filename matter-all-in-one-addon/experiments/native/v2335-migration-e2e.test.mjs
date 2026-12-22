@@ -42,7 +42,7 @@ const fabricsOf = (node) =>
     }))
     .sort((a, b) => a.fabricId.localeCompare(b.fabricId));
 
-test("real v2.3.35 -> MAIOC v2.4.0 migration, Multi-Admin reconnection, dynamic v2.4.1 upgrade, HAP/HKSV preservation, and rollback", async () => {
+test("historical Matter storage migration, Multi-Admin reconnection, patch upgrade, HAP/HKSV preservation, and rollback", async () => {
   const lab = await mkdtemp(join(tmpdir(), "maio-v2335-lab-"));
   const prevOverride = process.env.MAIOC_VERSION_OVERRIDE;
 
@@ -280,12 +280,14 @@ test("real v2.3.35 -> MAIOC v2.4.0 migration, Multi-Admin reconnection, dynamic 
     await ctrl2After.close();
     await v240Node.close();
 
-    // 6. Simulate future version upgrade (v2.4.99) and verify dynamic update without identity change
-    process.env.MAIOC_VERSION_OVERRIDE = "2.4.99";
+    // 6. Simulate the next patch release without changing the existing identity.
+    const [major, minor, patch] = v240Version.split(/[-+]/)[0].split(".").map(Number);
+    const nextVersion = `${major}.${minor}.${patch + 1}`;
+    process.env.MAIOC_VERSION_OVERRIDE = nextVersion;
     const v241Version = getMaiocVersion();
     const v241SwStr = formatMatterSoftwareVersionString(v241Version);
     const v241SwNum = computeMonotonicMatterSoftwareVersion(v241Version, v240SwNum);
-    assert.equal(v241SwStr, "Matter 1.6.1 MAIOC v2.4.99");
+    assert.equal(v241SwStr, `Matter 1.6.1 MAIOC v${nextVersion}`);
     assert.ok(v241SwNum > v240SwNum);
 
     const v241Node = await ServerNode.create({

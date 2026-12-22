@@ -60,7 +60,12 @@ export async function startIngressProxy({
     if (spawnError || proxy.exitCode !== null || proxy.signalCode !== null)
       return;
     proxy.kill("SIGTERM");
-    await exited;
+    const forceExit = setTimeout(() => proxy.kill("SIGKILL"), 3000).unref();
+    try {
+      await exited;
+    } finally {
+      clearTimeout(forceExit);
+    }
   };
   try {
     const deadline = performance.now() + 5000;

@@ -201,11 +201,6 @@ describe("HA IoT Restoration, Camera Filtering, Retired Camera.UI/Scrypted, and 
   });
 
   it("retires direct consumers and configuration mutations while preserving HA inventory", async () => {
-    await platform.initScrypted();
-    await platform.initCameraUi();
-    await platform.initMqtt();
-    expect((platform as any).scryptedInitialized).toBe(true);
-    expect((platform as any).cameraUiInitialized).toBe(true);
     expect(platform.mqttManager).toBeUndefined();
     expect(platform.ptzMqttPublisher).toBeNull();
     expect(platform.mqttEntities.size).toBe(0);
