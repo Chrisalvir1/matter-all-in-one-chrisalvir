@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Environment, Logger, LogLevel, ServerNode, Endpoint, VendorId } from "@matter/main";
-import { DeviceCommissioner, PaseServer, SessionManager } from "@matter/protocol";
+import { DeviceCommissioner, PaseServer, SessionManager, PeerTimingParameters } from "@matter/protocol";
 import { OnOffLightDevice } from "@matter/main/devices/on-off-light";
 import { OnOffClient } from "@matter/main/behaviors/on-off";
 import { prepareStorageMigrationPreflight } from "./storage-migration-preflight.mjs";
@@ -297,18 +297,29 @@ test("historical Matter storage migration, Multi-Admin reconnection, patch upgra
       assert.equal(light.number,historicalNumber);
       assert.deepEqual(fabricsOf(server),historicalFabrics);
       await server.start();
+      const controllers=[];
       for (const [id,dir,port,cmd] of [[1,ctrl1Dir,5872,"on"],[2,ctrl2Dir,5873,"off"]]) {
         const controller=await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast,{
           id:"ctrl"+id,environment:makeEnv("reopen-"+id,dir),network:{port}});
         openNodes.push(controller);
         const peer=controller.peers.get("peer-"+id);
         assert.ok(peer);
+        // This additional cold-boot exercise measures recovery including a
+        // native subscription retry. Keep the original 15 s checks above.
+        const start = performance.now();
         await peer.start();
-        await until(()=>peer.lifecycle.isConnected,"reconnect "+id+" "+version);
+        await until(()=>peer.lifecycle.isConnected,"reconnect "+id+" "+version,
+          PeerTimingParameters.defaults.defaultConnectionTimeout);
+        const elapsed = Math.round(performance.now()-start);
+        console.log("CASE_RECOVERY", {version, controller:id, ms:elapsed, over15s:elapsed>15000});
         await peer.parts.get(historicalNumber).commandsOf(OnOffClient)[cmd]();
         await until(()=>light.state.onOff.onOff===(cmd==="on"),"control "+id+" "+version);
-        await controller.close();
+        controllers.push({controller,peer});
       }
+      // Confirm simultaneous CASE connectivity before either controller
+      // withdraws its operational mDNS records from the shared lab interface.
+      assert.ok(controllers.every(({peer})=>peer.lifecycle.isConnected));
+      for(const {controller} of controllers) await controller.close();
       await server.close();
     }
 

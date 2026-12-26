@@ -16,6 +16,8 @@ En el directorio del add-on, usar Node 26.15.1 y npm 12.2.3 con almacenamiento t
 
 La candidata pasó 700 pruebas de Vitest, 16 nativas de cierre y migración y 10 de red, además de 9 de compatibilidad en macOS. La prueba flock requiere Linux. El escenario de migración abre el mismo almacenamiento sintético con metadatos 2.5.4 → candidata → 2.5.4 y reconecta dos controladores originales con órdenes On/Off. Se comprueban archivos HAP/HKSV de prueba. Es una simulación de versiones con el mismo código de laboratorio. CI comprueba además la imagen estable por digest, la candidata y la imagen estable de nuevo en una red interna, con un controlador y almacenamiento temporal. La prueba de anuncio contabiliza un solo registro de servicio en laboratorio. Sin opciones, native-launch devuelve 78. Compilación, tipos, formato y auditoría npm sin errores.
 
+En repeticiones de arranque en frío, el segundo controlador superó los 15 s. El registro mostró CASE conectado y una suscripción sin acuse de recibo seguida de reintento automático a los 18,7 s. Se mantienen los límites originales de restauración. Las tres aperturas adicionales registran los tiempos superiores a 15 s y verifican la recuperación dentro del plazo nativo de conexión de 90 s. No se ha demostrado reconexión inmediata. La primera red Docker interna sin IPv6 no descubrió la imagen estable. El laboratorio entre imágenes usa ahora doble pila y direcciones estables.
+
 El inventario de prueba de 1.804 entidades tardó 20/14/17 ms en el control y 11/19/31 ms en la candidata. No se deduce una mejora general. Para medir el coste de temporizadores, ejecutar tres veces por versión el siguiente ensayo local.
 
 ```sh

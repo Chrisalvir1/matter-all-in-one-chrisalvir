@@ -19,10 +19,10 @@ cleanup() {
   docker volume rm "$volume" >/dev/null
 }
 trap cleanup EXIT
-docker network create --internal "$network" >/dev/null
+docker network create --internal --ipv6 --subnet 172.30.77.0/24 --subnet fd42:77::/64 "$network" >/dev/null
 run_phase() {
   echo "Checking $1 ($2)"
-  docker run --rm --network "$network" --tmpfs /data:rw,nosuid,size=64m \
+  docker run --rm --network "$network" --ip 172.30.77.10 --ip6 fd42:77::10 --tmpfs /data:rw,nosuid,size=64m \
     -v "$volume:/tmp/miao-native-ci" \
     -v "$PWD/experiments/native/ha-mqtt-identity-migration.mjs:/app/roundtrip.mjs:ro" \
     -e MIAO_SYNTHETIC_CI=1 -e MATTER_PATH_ROOT=/tmp/miao-native-ci/storage \
