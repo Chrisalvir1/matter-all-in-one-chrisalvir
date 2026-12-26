@@ -1,6 +1,6 @@
 # MAIOC v2.5.6 — Native Engine
 
-> **MAIOC 2.5.6** corrige el bloqueo de **Talkback** en Comedero Michi / Omni Tuya tras reinicios, acelera la apertura de snapshots y la recuperación HKSV (**4× más rápida**), muestra la resolución real en métricas de prebuffer y elimina el spam de logs de movimiento y errores históricos. [Notas de la versión](../docs/RELEASE_NOTES_2.5.6.md).
+> **MAIOC 2.5.6** corrige el bloqueo de **Talkback** en **cámaras Omni Tuya** tras reinicios, acelera la apertura de snapshots y la recuperación HKSV (**4× más rápida**), muestra la resolución real en métricas de prebuffer y elimina el spam de logs de movimiento y errores históricos. [Notas de la versión](../docs/RELEASE_NOTES_2.5.6.md).
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />
@@ -22,7 +22,7 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 
 ## Historial reciente
 
-- **2.5.6:** Talkback dinámico en Omni Tuya/Comedero Michi, snapshot instantáneo (`< 5 ms`), timeout HTTP `900 ms`, recuperación de prebuffer `500 ms` (**4× más rápido**), probing Omni `512 KB / 1.5 s`, métricas reales de resolución y logs limpios.
+- **2.5.6:** Talkback dinámico en cámaras Omni Tuya, snapshot instantáneo (`< 5 ms`), timeout HTTP `900 ms`, recuperación de prebuffer `500 ms` (**4× más rápido**), probing Omni `512 KB / 1.5 s`, métricas reales de resolución y logs limpios.
 - **2.5.5:** WebRTC/DTLS (recuperación ICE 5 s, negociación 30 s, limpieza FFmpeg/sockets/tracks, error redactado en `remote answer`), perfiles de cámara Matter `16:9`/`4:3` con passthrough H.264, validación JPEG real, privacidad HA, recuperación IPv4 automática, Smoke/CO `Inoperative`/`Unmounted`, deduplicación *in-flight* en `/api/custom/devices`, lookup de sensores Vacuum por `exportedDevices`, timers `.unref()` y `React.memo`.
 - **2.5.4:** MQTT.js `5.18.1`, Lucide React `1.95.0`, plugin React de Vite `6.4.0`, cierre ordenado de Ingress y limpieza de scripts antiguos.
 - **2.5.3:** tarjetas **Apple Home / Liquid Glass** con iconografía vectorial `lucide-react`, tintes por estado y soporte de teclado.

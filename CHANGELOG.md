@@ -1,4 +1,4 @@
-## [2.5.6] — Comedero Michi / Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
+## [2.5.6] — Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
 
 - **Talkback dinámico y diagnóstico real (`homekit-camera-stream.delegate.ts`, `tuya-hap-talkback.ts`):** `twoWayAudioSupported` deja de congelarse en `false` al arrancar; `applyRecoveredStreamSource()` propaga `omniTwoWayAudio: true` y `prepareStream()` lo reevalúa dinámicamente. El fallo de `start()` ahora muestra el motivo real redactado en lugar de ocultar `err.message`.
 - **Menor latencia de apertura y prebuffer HKSV (`homekit-camera-stream.delegate.ts`, `homekit-camera-recording.delegate.ts`):** snapshot instantáneo (`< 5 ms`) desde caché en `isOmniTuyaDirect` (elimina el bloqueo de ~`2.7 s` por timeout HTTP), timeout HTTP reducido (`1500 → 900 ms`), primer reintento de prebuffer `2000 → 500 ms` (**4× más rápido** tras cortes TLS de Tuya), probing de Omni ajustado (`2 MB / 3 s → 512 KB / 1.5 s`, **2× más rápido**) y métricas reales de resolución (sin mostrar `1920x1080` por defecto).

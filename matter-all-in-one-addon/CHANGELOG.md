@@ -1,4 +1,4 @@
-## [2.5.6] — Comedero Michi / Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
+## [2.5.6] — Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
 
 - **Talkback dinámico:** `twoWayAudioSupported` se actualiza tras `applyRecoveredStreamSource()` y se reevalúa en `prepareStream()`; errores reales redactados en `TuyaHapTalkback`.
 - **Latencia de cámaras:** snapshot instantáneo en `isOmniTuyaDirect`, timeout HTTP `900 ms`, recuperación de prebuffer en `500 ms` (4× más rápido), probing Omni `512 KB / 1.5 s` (2× más rápido) y métricas reales de resolución en logs.

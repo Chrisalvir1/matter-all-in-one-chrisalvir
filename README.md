@@ -1,6 +1,6 @@
 # Matter All In One Chrisalvir (MAIOC) — Native Engine v2.5.6
 
-> **MAIOC 2.5.6** corrige el bloqueo de **Talkback** en Comedero Michi / Omni Tuya tras reinicios, acelera la apertura de snapshots y la recuperación HKSV (**4× más rápida**), muestra la resolución real en métricas de prebuffer y elimina el spam de logs de movimiento y errores históricos. [Notas de la versión](docs/RELEASE_NOTES_2.5.6.md).
+> **MAIOC 2.5.6** corrige el bloqueo de **Talkback** en **cámaras Omni Tuya** tras reinicios, acelera la apertura de snapshots y la recuperación HKSV (**4× más rápida**), muestra la resolución real en métricas de prebuffer y elimina el spam de logs de movimiento y errores históricos. [Notas de la versión](docs/RELEASE_NOTES_2.5.6.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -36,7 +36,7 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 
 ## Historial reciente de versiones
 
-### [2.5.6] — Comedero Michi / Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
+### [2.5.6] — Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
 
 - **Talkback dinámico y diagnóstico real:** `twoWayAudioSupported` deja de congelarse en `false` al arrancar; `applyRecoveredStreamSource()` propaga `omniTwoWayAudio: true`, `prepareStream()` reevalúa `hasTwoWayAudio(this.streamSource)` y `TuyaHapTalkback` muestra el motivo real redactado si falla `start()`.
 - **Menor latencia en cámara y HKSV:** snapshot instantáneo (`< 5 ms`) desde caché en `isOmniTuyaDirect` (evita el bloqueo de ~`2.7 s` por timeout HTTP), timeout HTTP `1500 → 900 ms`, primer reintento de prebuffer `2000 → 500 ms` (**4× más rápido**), probing de Omni `2 MB / 3 s → 512 KB / 1.5 s` (**2× más rápido**) y métricas reales de resolución (sin inventar `1920x1080`).
@@ -84,8 +84,8 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 
 - **2.4.23:** HAP `2.3.1-homekit4k.1`, protección de ACK final HKSV, prebúfer de 8 s y audio AAC-LC 48 kHz.
 - **2.4.22 / 2.4.21:** reconciliación limpia de identidades y `previous.endpointId` en Vacuum/RVC sin borrar accesorios emparejados.
-- **2.4.20:** `blackframe=amount=0` y recuperación de Talkback en Comedero Michi; `StatusFault`/`WaterLevel` en difusores HAP; reachability Matter por endpoint.
-- **2.4.19:** audio bidireccional en Michi, conservación de tono en Govee, prioridad LAN en HAP/Matter e inventario dinámico desde HA.
+- **2.4.20:** `blackframe=amount=0` y recuperación de Talkback en cámaras Omni Tuya; `StatusFault`/`WaterLevel` en difusores HAP; reachability Matter por endpoint.
+- **2.4.19:** audio bidireccional en cámaras Omni Tuya, conservación de tono en Govee, prioridad LAN en HAP/Matter e inventario dinámico desde HA.
 - **2.4.18:** resolución automática de `alarm_control_panel.*` hermana por `device_id` para alarma Argus en HomeKit HAP.
 - **2.4.17:** mejoras de color HSV/XY en Govee/HomeKit, Smoke/CO y selección de puertos.
 

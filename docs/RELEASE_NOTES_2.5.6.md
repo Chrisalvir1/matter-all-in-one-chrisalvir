@@ -2,7 +2,7 @@
 
 ## Resumen
 
-**MAIOC v2.5.6** corrige la pérdida de **Talkback** en Comedero Michi / Omni Tuya tras reinicios o recuperaciones del stream, reduce la latencia de miniaturas y de reconexión HKSV (**4× más rápida**), corrige las métricas de resolución en logs de prebuffer y elimina el ruido de heartbeats de reposo y errores históricos ya resueltos.
+**MAIOC v2.5.6** corrige la pérdida de **Talkback** en **cámaras Omni Tuya** tras reinicios o recuperaciones del stream, reduce la latencia de miniaturas y de reconexión HKSV (**4× más rápida**), corrige las métricas de resolución en logs de prebuffer y elimina el ruido de heartbeats de reposo y errores históricos ya resueltos.
 
 ## Mejoras y comparativa (`v2.5.5` → `v2.5.6`)
 
