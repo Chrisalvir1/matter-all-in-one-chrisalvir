@@ -2,7 +2,7 @@
   "source": "https://github.com/Luligu/matterbridge",
   "version": "3.11.8",
   "license": "Apache-2.0",
-  "changes": "Relative import relocation only; no behavioral changes",
+  "changes": "Relocated imports. Per-file versions override base for selective SmokeCOAlarm update.",
   "files": {
     "core/dist/behaviors/activatedCarbonFilterMonitoringServer.d.ts": {
       "sourceSha256": "cd0815d8713e541b9401c241cb60e5d867085427fe1f3760080388cbe2003e42",
@@ -157,12 +157,14 @@
       "rewrittenSha256": "e1e46ee64a58c57ba817066765fe3379e11440f85ebfe66cb680eaac168bd33f"
     },
     "core/dist/behaviors/smokeCoAlarmServer.d.ts": {
-      "sourceSha256": "2c15340b5d2b49b1ceca546905543925ec4695f278f75c8bf7f6baa06af8b4ff",
-      "rewrittenSha256": "b1662ce87f9a83581e9ffb91b04d3a5f854879989a2de95351dc842654d189d4"
+      "sourceSha256": "6560bb270ce9e0fc94da4f1564e70d0eb6c24fccd1dc51a821fdbc45eb4f79a7",
+      "rewrittenSha256": "cb842d7f7c051a9932e66c9578f5bb4075a9ca536c8595e1e4ce7de9c8da19eb",
+      "version": "3.11.9"
     },
     "core/dist/behaviors/smokeCoAlarmServer.js": {
-      "sourceSha256": "d7ab89c41cef7407e84cbaf5a20164228c3d25b671d51ed503f3627a60f7038e",
-      "rewrittenSha256": "4918c8cf07d147ada8edc4c60d89e47040996b8dc7653df61a13bb87ecb3c54f"
+      "sourceSha256": "5cf8c72a80374a291dfecdb2a0be1d9cdddbabb7819f10df5d97d3c51749723f",
+      "rewrittenSha256": "9c1ef4c58e48d16bd32aeb8b71ee148a3e1065b86bc0416aedfc7c7723c4c952",
+      "version": "3.11.9"
     },
     "core/dist/behaviors/switchServer.d.ts": {
       "sourceSha256": "1374b1921333be21cc28f32aaa52f97c4d34f8a04bd6ac2b31dc43251509c443",
@@ -285,12 +287,14 @@
       "rewrittenSha256": "ead23b12b1ba7a2bd7c3ccf3f7ec370d65d1b9dfd5460c21d0b141a9ed35caf5"
     },
     "core/dist/matterbridgeEndpoint.d.ts": {
-      "sourceSha256": "631343ccde0279ae35a2795d622ab7927b4b039225063ec38a672298f194e6f2",
-      "rewrittenSha256": "a3b818c494c836f5167160e6f593d518ce8d95bbfe2ff69f0ffc7129ef475fe0"
+      "sourceSha256": "c017f4863ebcf85ff5b961bf3ac7f8b6aba4f5dbc96cdd04a54f0ef1b2b631c7",
+      "rewrittenSha256": "06714288ef0759c977d3700960151d4db6062ba2a56658582babc95a543ad552",
+      "version": "3.11.9"
     },
     "core/dist/matterbridgeEndpoint.js": {
-      "sourceSha256": "3ecee98ca683dbbd00f616009db3795acddb6bcd0a52908cc1921b27274b82bd",
-      "rewrittenSha256": "9aece51c43157431b6abb6890e657a9933fd3bde40aea6ce9ca1b4ce8169811a"
+      "sourceSha256": "0c41777f8962eba89cf3aabf471c93d94a5d704b2ea38c909123505484d73c83",
+      "rewrittenSha256": "f906d5244c4bd83c4c74186c14a2b74f166ace0c12c20daec187dc0b885150b3",
+      "version": "3.11.9"
     },
     "core/dist/matterbridgeEndpointCommandHandler.d.ts": {
       "sourceSha256": "5536be5b4f2bf95246b4f55ee84638edc35507763146dc77a53878a28d45c31e",

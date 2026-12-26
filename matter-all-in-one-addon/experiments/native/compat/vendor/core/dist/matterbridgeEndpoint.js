@@ -1,4 +1,4 @@
-/** Derived from @matterbridge/core@3.11.8 dist/matterbridgeEndpoint.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.9 dist/matterbridgeEndpoint.js; Apache-2.0. MAIOC local imports and selective SmokeCOAlarm port. See NOTICE.md. */
 import { Lifecycle, UINT16_MAX, UINT32_MAX } from '@matter/general';
 import { DeviceClassification } from '@matter/model';
 import { Endpoint, IndexBehavior, MutableEndpoint, SupportedBehaviors, } from '@matter/node';
@@ -1401,7 +1401,7 @@ export class MatterbridgeEndpoint extends Endpoint {
         });
         return this;
     }
-    createDefaultSmokeCOAlarmClusterServer(smokeState = SmokeCoAlarm.AlarmState.Normal, coState = SmokeCoAlarm.AlarmState.Normal) {
+    createDefaultSmokeCOAlarmClusterServer(smokeState = SmokeCoAlarm.AlarmState.Normal, coState = SmokeCoAlarm.AlarmState.Normal, unmounted) {
         this.behaviors.require(MatterbridgeSmokeCoAlarmServer.with(SmokeCoAlarm.Feature.SmokeAlarm, SmokeCoAlarm.Feature.CoAlarm).enable({
             events: {
                 smokeAlarm: true,
@@ -1417,7 +1417,8 @@ export class MatterbridgeEndpoint extends Endpoint {
         }), {
             smokeState,
             coState,
-            expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ smokeState, coState }),
+            expressedState: MatterbridgeSmokeCoAlarmServer.getExpressedState({ smokeState, coState, unmounted }),
+            ...(unmounted !== undefined && { unmounted }),
             batteryAlert: SmokeCoAlarm.AlarmState.Normal,
             deviceMuted: SmokeCoAlarm.MuteState.NotMuted,
             testInProgress: false,

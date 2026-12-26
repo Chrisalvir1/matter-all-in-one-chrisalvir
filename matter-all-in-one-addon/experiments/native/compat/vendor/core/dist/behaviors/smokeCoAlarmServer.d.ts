@@ -1,8 +1,8 @@
-/** Derived from @matterbridge/core@3.11.7 dist/behaviors/smokeCoAlarmServer.d.ts; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.9 dist/behaviors/smokeCoAlarmServer.d.ts; Apache-2.0. MAIOC local imports and selective SmokeCOAlarm port. See NOTICE.md. */
 import { type MaybePromise, type Timer } from '@matter/general';
 import { SmokeCoAlarmServer } from '@matter/node/behaviors/smoke-co-alarm';
 import { SmokeCoAlarm } from '@matter/types/clusters/smoke-co-alarm';
-import type { MatterbridgeEndpoint } from "../matterbridgeEndpoint.js";
+import type { MatterbridgeEndpoint } from '../matterbridgeEndpoint.js';
 declare const MatterbridgeSmokeCoAlarmServer_base: import("@matter/node").ClusterBehavior.Type<typeof SmokeCoAlarmServer, import("@matter/types").ClusterType.WithSupportedFeatures<import("@matter/types").ClusterType.WithSupportedFeatures<import("@matter/types").ClusterType.WithSupportedFeatures<SmokeCoAlarm, {
     coAlarm: true;
     smokeAlarm: true;
@@ -28,7 +28,7 @@ export declare class MatterbridgeSmokeCoAlarmServer extends MatterbridgeSmokeCoA
         hardwareFaultAlert?: boolean;
         endOfServiceAlert?: SmokeCoAlarm.EndOfService;
         batteryAlert?: SmokeCoAlarm.AlarmState;
-        expressedState?: SmokeCoAlarm.ExpressedState;
+        inoperative?: boolean;
     }): SmokeCoAlarm.ExpressedState;
     initialize(): MaybePromise;
     selfTestRequest(): Promise<void>;
@@ -37,6 +37,8 @@ export declare class MatterbridgeSmokeCoAlarmServer extends MatterbridgeSmokeCoA
 export declare namespace MatterbridgeSmokeCoAlarmServer {
     class Internal {
         selfTestTimer?: Timer;
+        inoperative: boolean;
+        syncedExpressedState?: SmokeCoAlarm.ExpressedState;
     }
 }
 export {};

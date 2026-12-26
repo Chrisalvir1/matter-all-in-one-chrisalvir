@@ -1,10 +1,10 @@
-/** Derived from @matterbridge/core@3.11.7 dist/behaviors/smokeCoAlarmServer.js; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.9 dist/behaviors/smokeCoAlarmServer.js; Apache-2.0. MAIOC local imports and selective SmokeCOAlarm port. See NOTICE.md. */
 import { Seconds, Time } from '@matter/general';
 import { SmokeCoAlarmServer } from '@matter/node/behaviors/smoke-co-alarm';
 import { SmokeCoAlarm } from '@matter/types/clusters/smoke-co-alarm';
 import { StatusResponseError } from '@matter/types/common';
 import { Status } from '@matter/types/globals';
-import { MatterbridgeServer } from "./matterbridgeServer.js";
+import { MatterbridgeServer } from './matterbridgeServer.js';
 export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(SmokeCoAlarm.Feature.SmokeAlarm, SmokeCoAlarm.Feature.CoAlarm) {
     static selfTestDurationSeconds = 5;
     static getExpressedState(state) {
@@ -20,10 +20,8 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
         }
         if (state.testInProgress === true)
             return SmokeCoAlarm.ExpressedState.Testing;
-        if (state.unmounted === true ||
-            (state.expressedState === SmokeCoAlarm.ExpressedState.Inoperative && (state.hardwareFaultAlert === true || state.batteryAlert === SmokeCoAlarm.AlarmState.Critical))) {
+        if (state.unmounted === true || state.inoperative === true)
             return SmokeCoAlarm.ExpressedState.Inoperative;
-        }
         if (state.hardwareFaultAlert === true)
             return SmokeCoAlarm.ExpressedState.HardwareFault;
         if (state.endOfServiceAlert === SmokeCoAlarm.EndOfService.Expired)
@@ -120,6 +118,13 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
     }
     #syncExpressedState(override = {}) {
         const state = this.state;
+        const hardwareFaultAlert = override.hardwareFaultAlert ?? this.state.hardwareFaultAlert;
+        const batteryAlert = override.batteryAlert ?? this.state.batteryAlert;
+        if (this.state.expressedState === SmokeCoAlarm.ExpressedState.Inoperative && this.internal.syncedExpressedState !== SmokeCoAlarm.ExpressedState.Inoperative) {
+            this.internal.inoperative = true;
+        }
+        if (!hardwareFaultAlert && batteryAlert !== SmokeCoAlarm.AlarmState.Critical)
+            this.internal.inoperative = false;
         const nextExpressedState = MatterbridgeSmokeCoAlarmServer.getExpressedState({
             smokeState: override.smokeState ?? state.smokeState,
             coState: override.coState ?? state.coState,
@@ -127,11 +132,12 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
             interconnectCoAlarm: override.interconnectCoAlarm ?? state.interconnectCoAlarm,
             testInProgress: override.testInProgress ?? this.state.testInProgress,
             unmounted: override.unmounted ?? state.unmounted,
-            hardwareFaultAlert: override.hardwareFaultAlert ?? this.state.hardwareFaultAlert,
+            hardwareFaultAlert,
             endOfServiceAlert: override.endOfServiceAlert ?? this.state.endOfServiceAlert,
-            batteryAlert: override.batteryAlert ?? this.state.batteryAlert,
-            expressedState: this.state.expressedState,
+            batteryAlert,
+            inoperative: this.internal.inoperative,
         });
+        this.internal.syncedExpressedState = nextExpressedState;
         if (this.state.expressedState !== nextExpressedState) {
             this.state.expressedState = nextExpressedState;
         }
@@ -158,7 +164,7 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
             throw new StatusResponseError(`MatterbridgeSmokeCoAlarmServer: self-test is busy (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`, Status.Busy);
         }
         this.state.testInProgress = true;
-        this.state.expressedState = SmokeCoAlarm.ExpressedState.Testing;
+        this.#syncExpressedState();
         this.#scheduleSelfTestComplete();
         device.log.debug(`MatterbridgeSmokeCoAlarmServer: selfTestRequest called (endpoint ${this.endpoint.maybeId}.${this.endpoint.maybeNumber})`);
         this.endpoint.emitCommand(SmokeCoAlarm, 'selfTestRequest', {}, this.context);
@@ -183,6 +189,8 @@ export class MatterbridgeSmokeCoAlarmServer extends SmokeCoAlarmServer.with(Smok
 (function (MatterbridgeSmokeCoAlarmServer) {
     class Internal {
         selfTestTimer;
+        inoperative = false;
+        syncedExpressedState;
     }
     MatterbridgeSmokeCoAlarmServer.Internal = Internal;
 })(MatterbridgeSmokeCoAlarmServer || (MatterbridgeSmokeCoAlarmServer = {}));

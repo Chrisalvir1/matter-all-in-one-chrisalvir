@@ -1,4 +1,4 @@
-/** Derived from @matterbridge/core@3.11.6 dist/matterbridgeEndpoint.d.ts; Apache-2.0. Import specifiers relocated by MIAO. See the native compatibility package NOTICE.md. */
+/** Derived from @matterbridge/core@3.11.9 dist/matterbridgeEndpoint.d.ts; Apache-2.0. MAIOC local imports and selective SmokeCOAlarm port. See NOTICE.md. */
 import { type AtLeastOne } from '@matter/general';
 import { type ActionContext, type Behavior, type ClusterBehavior, type ClusterState, Endpoint, type ServerNode } from '@matter/node';
 import { type ClusterType, type ClusterTyping } from '@matter/types/cluster';
@@ -237,7 +237,7 @@ export declare class MatterbridgeEndpoint extends Endpoint {
     createDefaultValveConfigurationAndControlClusterServer(valveState?: ValveConfigurationAndControl.ValveState, valveLevel?: number, movementDuration?: number, autoClose?: boolean): this;
     createOnOffValveConfigurationAndControlClusterServer(valveState?: ValveConfigurationAndControl.ValveState, movementDuration?: number, autoClose?: boolean): this;
     createDefaultPumpConfigurationAndControlClusterServer(pumpMode?: PumpConfigurationAndControl.OperationMode, maxPressure?: number | null, maxSpeed?: number | null, maxFlow?: number | null, minConstSpeed?: number | null, maxConstSpeed?: number | null, speed?: number | null): this;
-    createDefaultSmokeCOAlarmClusterServer(smokeState?: SmokeCoAlarm.AlarmState, coState?: SmokeCoAlarm.AlarmState): this;
+    createDefaultSmokeCOAlarmClusterServer(smokeState?: SmokeCoAlarm.AlarmState, coState?: SmokeCoAlarm.AlarmState, unmounted?: boolean): this;
     createSmokeOnlySmokeCOAlarmClusterServer(smokeState?: SmokeCoAlarm.AlarmState): this;
     createCoOnlySmokeCOAlarmClusterServer(coState?: SmokeCoAlarm.AlarmState): this;
     createDefaultSwitchClusterServer(): this;

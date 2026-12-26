@@ -30,3 +30,5 @@ checks the TCP IPv4 wildcard before accepting a combined TCP/UDP candidate,
 because an unspecified TCP listen may cover only IPv6 on some kernels.
 Candidate probes release their sockets before returning. The caller must still
 handle the final bind failure and preserve existing identities.
+
+Apache-2.0 supplement, @matterbridge/core 3.11.9 (9430cc7f). SmokeCoAlarmServer JS/declarations and the optional Unmounted factory signature and implementation only. Original copyrights and license retained. See vendor/provenance.json for individual versions and digests.
