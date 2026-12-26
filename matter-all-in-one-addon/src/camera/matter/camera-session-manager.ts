@@ -296,7 +296,9 @@ export class CameraSessionManager {
 
   public async cleanupAllSessions(): Promise<void> {
     const activeIds = Array.from(this.sessions.keys());
-    await Promise.all(activeIds.map((id) => this.cleanupSession(id)));
+    await Promise.all(
+      activeIds.map((id) => this.cleanupSession(id, Reason.UserHangup)),
+    );
     await Promise.all(this.cleanups.values());
   }
 

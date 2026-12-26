@@ -382,38 +382,43 @@ export class CameraWebRtcAdapter {
         direction: twoWay ? "sendrecv" : "sendonly",
       });
       if (twoWay)
-        pc.onTrack.subscribe((track) => {
-          if (
-            session.state !== "active" ||
-            session.returnAudioCleanup ||
-            track.kind !== "audio"
-          )
-            return;
-          const backchannel = new TuyaHapTalkback(
-            "127.0.0.1",
-            Buffer.alloc(0),
-            () => this.platform.ha.requestOmniTuyaCameraWebRtc(this.entityId),
-            (message) =>
-              this.platform?.log?.notice?.(`[MatterCamera] ${message}`),
-          );
-          session.returnAudioCleanup = () => backchannel.close();
-          const ready = backchannel.prepare().catch(() => {
-            backchannel.close();
-          });
-          track.onReceiveRtp.subscribe((packet) => {
-            void ready.then(() => {
-              if (session.state !== "active") return;
-              backchannel.configure({
-                codec: AudioStreamingCodecType.OPUS,
-                sample_rate: 48,
-                channel: 2,
-                pt: packet.header.payloadType,
-              } as any);
-              backchannel.pushRtp(packet.serialize());
-              this.sessionManager.touchSession(session.sessionId);
+        session.dispose.push(
+          pc.onTrack.subscribe((track) => {
+            if (
+              session.state !== "active" ||
+              session.returnAudioCleanup ||
+              track.kind !== "audio"
+            )
+              return;
+            const backchannel = new TuyaHapTalkback(
+              "127.0.0.1",
+              Buffer.alloc(0),
+              () => this.platform.ha.requestOmniTuyaCameraWebRtc(this.entityId),
+              (message) =>
+                this.platform?.log?.notice?.(`[MatterCamera] ${message}`),
+            );
+            session.returnAudioCleanup = () => backchannel.close();
+            const ready = backchannel.prepare().catch(() => {
+              backchannel.close();
             });
-          });
-        });
+            session.dispose.push(
+              () => track.stop(),
+              track.onReceiveRtp.subscribe((packet) => {
+                void ready.then(() => {
+                  if (session.state !== "active") return;
+                  backchannel.configure({
+                    codec: AudioStreamingCodecType.OPUS,
+                    sample_rate: 48,
+                    channel: 2,
+                    pt: packet.header.payloadType,
+                  } as any);
+                  backchannel.pushRtp(packet.serialize());
+                  this.sessionManager.touchSession(session.sessionId);
+                });
+              }).unSubscribe,
+            );
+          }).unSubscribe,
+        );
     }
 
     // Forward incoming UDP RTP packets directly to WebRTC tracks
@@ -449,11 +454,13 @@ export class CameraWebRtcAdapter {
         ).unSubscribe,
       );
     // Handle PLI from remote client
-    videoSender.onPictureLossIndication.subscribe(() => {
-      this.platform?.log?.debug?.(
-        `[MatterCameraWebRtc][${this.entityId}] Received PLI for session ${session.sessionId}`,
-      );
-    });
+    session.dispose.push(
+      videoSender.onPictureLossIndication.subscribe(() => {
+        this.platform?.log?.debug?.(
+          `[MatterCameraWebRtc][${this.entityId}] Received PLI for session ${session.sessionId}`,
+        );
+      }).unSubscribe,
+    );
 
     // 3. Negotiate SDP
     if (!isInitiator && remoteSdp) {

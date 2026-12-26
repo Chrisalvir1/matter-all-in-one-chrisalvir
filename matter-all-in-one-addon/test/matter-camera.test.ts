@@ -349,6 +349,66 @@ describe("CameraEndpointBuilder", () => {
         expect(fetchSnapshot).toHaveBeenCalledTimes(2);
         mgr.setPrivacy(false);
         await av.snapshotStreamDeallocate({ snapshotStreamId });
+        const v = await av.videoStreamAllocate({
+          streamUsage: 3,
+          videoCodec: 0,
+          minFrameRate: 5,
+          maxFrameRate: 30,
+          minResolution: { width: 640, height: 360 },
+          maxResolution: { width: 1920, height: 1080 },
+          minBitRate: 100000,
+          maxBitRate: 2000000,
+          keyFrameInterval: 2000,
+        });
+        const provider = agent.webRtcTransportProvider;
+        const peer = vi
+          .spyOn(provider, "peer")
+          .mockReturnValue({ fabricIndex: 1, peerNodeId: 23n });
+        const result = await provider.solicitOffer({
+          originatingEndpointId: 1,
+          streamUsage: 3,
+          videoStreams: [v.videoStreamId],
+        });
+        expect(av.state.allocatedVideoStreams[0].referenceCount).toBe(1);
+        await expect(av.videoStreamDeallocate(v)).rejects.toThrow();
+        await provider.endSession({
+          webRtcSessionId: result.webRtcSessionId,
+          reason: 0,
+        });
+        expect(av.state.allocatedVideoStreams[0].referenceCount).toBe(0);
+        expect(provider.state.currentSessions).toHaveLength(0);
+        const audio = await av.audioStreamAllocate({
+          streamUsage: 3,
+          audioCodec: 0,
+          channelCount: 2,
+          sampleRate: 48000,
+          bitRate: 64000,
+          bitDepth: 16,
+        });
+        const both = await provider.solicitOffer({
+          originatingEndpointId: 1,
+          streamUsage: 3,
+          videoStreams: [v.videoStreamId],
+          audioStreams: [audio.audioStreamId],
+        });
+        expect(av.state.allocatedAudioStreams[0].referenceCount).toBe(1);
+        peer.mockReturnValue({ fabricIndex: 2, peerNodeId: 23n });
+        await expect(
+          provider.endSession({
+            webRtcSessionId: both.webRtcSessionId,
+            reason: 0,
+          }),
+        ).rejects.toThrow();
+        expect(av.state.allocatedAudioStreams[0].referenceCount).toBe(1);
+        peer.mockReturnValue({ fabricIndex: 1, peerNodeId: 23n });
+        await provider.endSession({
+          webRtcSessionId: both.webRtcSessionId,
+          reason: 0,
+        });
+        expect(av.state.allocatedAudioStreams[0].referenceCount).toBe(0);
+        await av.audioStreamDeallocate(audio);
+        await av.videoStreamDeallocate(v);
+        peer.mockRestore();
       });
       await adapter.handleDptzSetViewport({ x1: 100, x2: 1500 });
       await adapter.handleDptzSetViewport({ y1: 100 });

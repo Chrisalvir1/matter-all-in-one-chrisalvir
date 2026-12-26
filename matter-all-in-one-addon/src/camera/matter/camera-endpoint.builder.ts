@@ -250,11 +250,28 @@ export class CameraEndpointBuilder {
         return { data, imageCodec: 0, resolution };
       }
     }
+    // Numeric WebRTC identifiers wrap. A delayed callback must still own the
+    // same session when the endpoint transaction actually executes.
+    const owners = new Map<number, MatterActiveSession>();
     class CustomWebRtcTransportProviderServer extends WebRtcTransportProviderServer {
       override initialize() {
         const result = super.initialize();
         this.state.currentSessions = [];
         return result;
+      }
+      override async [Symbol.asyncDispose]() {
+        // Other behaviors can already be closed. Never reopen the AV cluster
+        // or close a replacement endpoint's peer from this teardown.
+        const peers = [...owners.values()];
+        owners.clear();
+        await Promise.all(
+          peers.map((s) =>
+            sessionManager.getSession(s.sessionId) === s
+              ? sessionManager.cleanupSession(s.sessionId)
+              : undefined,
+          ),
+        );
+        await super[Symbol.asyncDispose]();
       }
       private peer() {
         const s = (this.context as any).session;
@@ -285,13 +302,16 @@ export class CameraEndpointBuilder {
             stream.referenceCount = Math.max(0, stream.referenceCount + by);
         }
       }
-      release(id: number) {
+      release(id: number, expected?: MatterActiveSession) {
+        if (expected && owners.get(id) !== expected) return false;
+        owners.delete(id);
         const row = this.state.currentSessions.find((x) => x.id === id);
         if (!row) return;
         this.adjust(row, -1);
         this.state.currentSessions = this.state.currentSessions.filter(
           (x) => x.id !== id,
         );
+        return true;
       }
       private async start(r: any, offer: boolean) {
         check();
@@ -339,12 +359,19 @@ export class CameraEndpointBuilder {
             session.video = plan;
             session.onEnd = (reason) => {
               const id = session.sessionId;
-              void Promise.resolve(
-                endpoint.act((agent) =>
-                  agent.get(CustomWebRtcTransportProviderServer).release(id),
-                ),
-              )
-                .then(() => send("end", { webRtcSessionId: id, reason }))
+              void Promise.resolve()
+                .then(() =>
+                  endpoint.act((agent) =>
+                    agent
+                      .get(CustomWebRtcTransportProviderServer)
+                      .release(id, session),
+                  ),
+                )
+                .then((released) =>
+                  released
+                    ? send("end", { webRtcSessionId: id, reason })
+                    : undefined,
+                )
                 .catch(() =>
                   platform.log?.warn?.("Matter camera End delivery failed"),
                 );
@@ -366,7 +393,8 @@ export class CameraEndpointBuilder {
           ? await adapter.handleProvideOffer(r, hooks)
           : await adapter.handleSolicitOffer(r, hooks);
         if (owned.state !== "active" || blocked()) {
-          await sessionManager.cleanupSession(owned.sessionId);
+          if (sessionManager.getSession(owned.sessionId) === owned)
+            await sessionManager.cleanupSession(owned.sessionId);
           reject(Status.InvalidInState);
         }
         const row = {
@@ -378,10 +406,17 @@ export class CameraEndpointBuilder {
           videoStreamId: owned.videoStreamId,
           audioStreamId: owned.audioStreamId ?? null,
           videoStreams: [video.videoStreamId],
-          audioStreams: audio ? [audio.audioStreamId] : [],
+          ...(audio ? { audioStreams: [audio.audioStreamId] } : {}),
         };
-        this.adjust(row, 1);
-        this.state.currentSessions = [...this.state.currentSessions, row];
+        try {
+          this.adjust(row, 1);
+          this.state.currentSessions = [...this.state.currentSessions, row];
+          owners.set(owned.sessionId, owned);
+        } catch (error) {
+          if (sessionManager.getSession(owned.sessionId) === owned)
+            await sessionManager.cleanupSession(owned.sessionId);
+          throw error;
+        }
         return response;
       }
       async solicitOffer(r: any): Promise<any> {
