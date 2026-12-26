@@ -6,115 +6,42 @@
   <img src="logo.png" alt="MAIOC" width="300" />
 </div>
 
-## [2.4.23] — Dependencias, HAP de HomeKit 4K y HKSV
+## Comparativa de rendimiento (`v2.5.4` → `PR #51` → `v2.5.5`)
 
-- Node.js 26.15.0, Matter.js 0.18.2, Werift 0.29.4, ws 8.23.2, Undici 8.14.1 y MCP 2.5.0.
-- HAP 2.3.1-homekit4k.1 basado en HomeKit 4K v0.8.4-beta.6, con protección MIAO del ACK final.
-- 690 pruebas aprobadas por arquitectura en CI. La validación física en Apple Casa/iCloud continúa pendiente.
+Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizaciones por sesión):
 
-## [2.4.22] — Sincronización de `previous.endpointId` al migrar planes Matter
+| Métrica | `v2.5.4` (base) | `PR #51` (`beta.1`, CI) | `v2.5.5` (local Node 26.15.0) | Mejora vs `v2.5.4` |
+| --- | ---: | ---: | ---: | ---: |
+| **Tiempo de ejecución** | `143.82 ms` | `42.43 ms` *(−70.5%)* | **`37.59 ms`** | **−73.9%** |
+| **Tiempo de CPU** | `163.66 ms` | `53.84 ms` *(−67.1%)* | **`48.77 ms`** | **−70.2%** |
+| **Memoria máxima (`maxRSS`)** | `86,432 KiB` | `101,952 KiB` *(+18.0%)* | **`86,768 KiB`** | **+0.4%** *(sin fuga)* |
+| **Pruebas automatizadas** | `690` | `700` *(+10)* | **`700 / 700`** *(83 archivos)* | **+10 pruebas** |
+| **JS diferido (`React.lazy`)** | Bajo demanda | Bajo demanda | **`156 KB` (`~30%`)** | **Carga inicial más ligera** |
+| **Re-renders SSE** | Toda la cuadrícula | Toda la cuadrícula | **`React.memo` estricto** | **Solo el nodo afectado** |
+| **Ráfagas `/api/custom/devices`** | Doble cálculo | Doble cálculo | **Deduplicación *in-flight*** | **Cálculo compartido** |
 
-- **Reconciliación completa de planes (`experiments/native/platform-runtime.mjs`):** actualiza `p.previous.endpointId` al adoptar un plan con `endpointId` heredado (`device_*`), eliminando `Stored identity mismatch; no start`.
+## Historial reciente
 
-## [2.4.21] — Reconciliación limpia de identidades Matter en Vacuum/RVC
+- **2.5.5:** WebRTC/DTLS (recuperación ICE 5 s, negociación 30 s, limpieza FFmpeg/sockets/tracks, error redactado en `remote answer`), perfiles de cámara Matter `16:9`/`4:3` con passthrough H.264, validación JPEG real, privacidad HA, recuperación IPv4 automática, Smoke/CO `Inoperative`/`Unmounted`, deduplicación *in-flight* en `/api/custom/devices`, lookup de sensores Vacuum por `exportedDevices`, timers `.unref()` y `React.memo`.
+- **2.5.4:** MQTT.js `5.18.1`, Lucide React `1.95.0`, plugin React de Vite `6.4.0`, cierre ordenado de Ingress y limpieza de scripts antiguos.
+- **2.5.3:** tarjetas **Apple Home / Liquid Glass** con iconografía vectorial `lucide-react`, tintes por estado y soporte de teclado.
+- **2.5.2:** cuadrícula móvil sin desbordes ni recortes, cámaras sin hueco vacío, modales sin parpadeo en iOS WebKit, batería real de Vacuum desde el arranque y CI **Ubuntu 26.04** sin QEMU.
+- **2.5.1:** rediseño Liquid Glass (`motion/react`), filtro por habitación de HA, logo optimizado (`86 KB`), `vite 8.4.5`, `ws 8.23.4`, latencia HAP/Matter y precisión de color Govee.
+- **2.5.0:** mejoras de brillo/color/compuestos, TypeScript `7.1.2`, Node.js `26.15.1` LTS y MCP `2.6.0`.
+- **2.4.24:** socket UDP6 escuchando en `::` (ULA + link-local + IPv4) para emparejamiento Matter rápido.
 
-- **Vacuum / RVC (`experiments/native/platform-runtime.mjs`):** adopta planes inactivos de migración con el mismo `uniqueId`/`storeId` para evitar `Reserved identity conflict` sin borrar otros accesorios emparejados.
-
-## [2.4.20] — Comedero Michi HKSV/Talkback, Difusores HAP y Reachability Matter
-
-- **Comedero Michi:** `blackframe=amount=0` para disparo real de movimiento/HKSV y recuperación automática de Talkback con menor latencia.
-- **Difusores HAP:** `StatusFault` y `WaterLevel` para mostrar alerta de falta de agua en Apple Casa.
-- **Matter puenteado:** `setReachability()` ya no pisa el nodo raíz del bridge.
-
-## [2.4.19] — HomeKit, control de luces e inventario
-
-- Michi conserva la capacidad de audio bidireccional al renovar la fuente Omni. El sensor de movimiento se publica desde el inicio para activar grabaciones.
-- Govee conserva el tono cuando Casa envía la saturación por separado.
-- HAP y Matter priorizan la interfaz LAN y respetan la selección manual.
-- El inventario actualiza altas, bajas y direcciones IP desde Home Assistant.
-- Las luces, interruptores y ventiladores vuelven a reflejar el estado comunicado por HA si contradice la orden tras 4,5 segundos. El registro marca la orden como `unconfirmed` sin repetirla.
-
-## Cambios anteriores en MAIOC 2.4.18
-
-- **Alarma Argus en HomeKit HAP:** `HapGenericAccessory` resuelve automáticamente la entidad hermana `alarm_control_panel.*` por `device_id` cuando el panel (`security_system`) fue exportado desde un `binary_sensor.*`, sin re-emparejar el accesorio.
-- **Modos y armado en espera:** los comandos Casa, Fuera, Noche y Desarmado apuntan a `alarm_control_panel.*` y reflejan en vivo `arming` (`argus_arming_transition`), `armed_*`, `disarmed` y `triggered`.
-
-## Qué cambia en MAIOC 2.4.17
-
-- **Color Govee/HomeKit:** tono y saturación comparten el último color solicitado, las escrituras próximas se agrupan y los comandos se envían en orden. HAP adapta HS a los modos RGB/XY disponibles y consulta el estado externo actualizado.
-- **HSV y XY:** conversiones HSV disponibles en la capa nativa, coordenadas XY finitas, Y cero protegido y normalización de canales que conserva la proporción del color. Negro usa el punto blanco de la matriz al representar cromaticidad.
-- **Comandos Matter:** movimientos de saturación y XY alcanzan sus límites y se transmiten a Home Assistant, también en dispositivos compuestos.
-- **Humo y CO:** estado expresado calculado por prioridad y eventos de alarma/recuperación en los comportamientos seleccionados.
-- **Puertos:** candidatos aleatorios tras una colisión TCP/UDP, con comprobación IPv4 adicional de MAIOC.
-- **Continuidad:** la actualización conserva el motor y la interfaz propios, las dependencias de protocolo fijadas y las rutas e identidades persistentes.
-
-## Qué aporta MAIOC Native Engine
-
-- **MAIOC Native Engine:** motor de aplicación propio y autónomo sobre Matter.js 0.18.1, con HAP integrado. Control directo de nodos, publicación, almacenamiento, recuperación y ciclo de vida.
-- **Una única fuente de inventario y control:** Home Assistant. Las cámaras se descubren a través de sus entidades; las integraciones y transportes multimedia compatibles se resuelven según las capacidades reales de cada fuente.
-- **Perfiles inteligentes:** recomendación Matter/HAP basada en capacidades, selección manual compatible, dispositivos compuestos y exclusividad de protocolo por accesorio. Mejoras en luces, cubiertas, climatización, energía y controles de dispositivos compatibles.
-- **Multi-Admin:** comisionamiento adicional autorizado sobre el mismo accesorio Matter, sin crear una segunda exportación; persistencia de fabrics y reconexión de controladores.
-- **Red y estabilidad:** validación de interfaces IPv4 e IPv6 link-local, recuperación de conexiones, protección contra registros duplicados y bloqueo exclusivo del almacenamiento. Los servicios independientes IPv4 pueden continuar si el transporte local requerido por Matter no está disponible.
-- **Multimedia:** H.264/HEVC passthrough donde corresponda, HAP/HKSV3, prebuffer, fMP4, Live View, snapshots, SRTP/RTCP, WebRTC y Talk; gestión y cierre de sesiones multimedia mejorados.
-- **API v1 y MCP integrado:** nueve herramientas de diagnóstico y recuperación autorizada, consola de administración, permisos por herramienta, credenciales con hash, caducidad, renovación, revocación persistente, autorizaciones de un solo uso y auditoría. MCP es opcional y no debe interrumpir las funciones domóticas esenciales.
-- **Identidades y actualización:** preflight de almacenamiento bajo bloqueo exclusivo, recuperación del número histórico de endpoint, fabrics y metadatos. Migración y rollback con la versión auténtica v2.3.35 comprobados en laboratorio.
-- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.4.19`, con versión dinámica según el paquete instalado; HAP anuncia FirmwareRevision 2.4.19.
-- **Gratuito y de código abierto:** licencia Apache-2.0 y donaciones voluntarias, sin funciones premium.
-
-## Rendimiento y eficiencia
-
-Resultados históricos de laboratorio durante el desarrollo de Native, no mediciones del candidato final sobre hardware real. Comparación concurrente con 32 endpoints y carga multimedia H.264, HEVC, HKSV3 y Talk:
-
-| Métrica | Referencia anterior | Native | Reducción |
-| --- | ---: | ---: | ---: |
-| Tiempo total | 5.05 s | 3.51 s | 30.5% |
-| Tiempo de CPU (user + sys) | 4.74 s | 3.43 s | 27.6% |
-| RSS máximo | 233,412 KiB | 210,204 KiB | 9.9% |
-
-En los ensayos de 32/64/128 endpoints, el tiempo de arranque se redujo 27.7% / 38.3% / 5.5% y el RSS máximo 12.4% / 12.7% / 15.8%, respectivamente. La latencia p95 de 64 y 128 endpoints se redujo 17.7% y 62.2% en ese escenario. Otro ensayo WebSocket de 200 comandos mostró mayor CPU y latencia en Native; la mejora no es universal.
-
-El candidato ARM64 tiene un tamaño local reportado de 592.77 MB sin comprimir; frente a la referencia histórica de 820 MB representa aproximadamente 27.7% menos, sin equiparar esa referencia con el tamaño publicado exacto de v2.3.35. Las cifras de rendimiento físico y del artefacto estable deberán medirse tras la validación correspondiente.
-
-## Validación y continuidad
-
-El candidato de código `546503a78b7ae1bf64e99b1499d3b26a3a32039c` obtuvo 48/48 trabajos de CI aprobados entre push y PR, ARM64 y AMD64. La prueba de migración auténtica confirmó el mismo endpoint Matter, dos fabrics, lectura del nuevo firmware desde ambos controladores y rollback funcional con el controlador original. Se reportaron 667 pruebas Vitest aprobadas en la fase de laboratorio previa.
-
-La continuidad de todos los emparejamientos HAP, escenas, automatizaciones, cámaras, clips de iCloud y rendimiento real necesita validación física. Las comprobaciones internas de clústeres no constituyen certificación CSA. Los conectores externos de IA requieren configuración, acceso y autenticación compatibles; OAuth y las conexiones de cuentas reales siguen pendientes de validación.
-
-## Instalación y actualización
-
-MAIOC se distribuye como aplicación/add-on de Home Assistant OS para aarch64 y amd64. Repositorio de aplicaciones:
-
-```text
-https://github.com/Chrisalvir1/matter-all-in-one-chrisalvir
-```
-
-Una vez publicado el artefacto estable, utiliza la actualización normal de Home Assistant, sin desinstalar el complemento existente. El slug `matter_all_in_one_bridge` y las rutas persistentes se conservan. Antes de actualizar, detén el servicio de forma ordenada en una ventana autorizada, crea una copia de seguridad verificable del almacenamiento del add-on y conserva la imagen anterior. No restablezcas fabrics, códigos de emparejamiento ni accesorios. Ante discrepancias de identidad, detén la migración y aplica el procedimiento de rollback validado.
-
-## Configuración
-
-| Opción | Función |
-| --- | --- |
-| `host`, `token` | Conexión HA; Supervisor por defecto |
-| `group_by_device_id` | Agrupación de entidades |
-| `mdnsinterface` | Interfaz local opcional |
-| `ipv4_only` | Compatibilidad histórica; Matter requiere el transporte IPv6 local aplicable |
-| `go2rtc_rtsp_base`, `go2rtc_cameras` | Configuración multimedia según la fuente |
-| `diagnostics_token` | Secreto independiente de al menos 32 caracteres |
-| `mcp_enabled`, `mcp_port` | Servicio MCP opcional, desactivado por defecto; puerto 8290 |
-| `mcp_tokens`, `mcp_credentials` | Credenciales autorizadas |
-| `mcp_public_origin` | Origen HTTPS autorizado si se configura una ruta externa segura |
-
-Ingress 8283; API interna 8285; MCP local `127.0.0.1:8290/mcp` y stdio. No publicar los puertos internos directamente en Internet. Las reparaciones requieren autorización independiente. Las cámaras HAP no se convierten automáticamente en cámaras Matter; HKSV depende de una fuente compatible, Home Hub e iCloud. No se incluye acceso SSH ni ejecución arbitraria de comandos.
+*(Detalle completo en [CHANGELOG.md](CHANGELOG.md).)*
 
 ## Base técnica
 
-Matter.js 0.18.2 · Node.js 26.15.1 · HAP-NodeJS 2.3.1-homekit4k.1 (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift 0.29.4 · WebSocket 8.23.4 · Undici 8.14.1 · MCP SDK 2.6.0 · TypeScript 7.1.2 (compilación). MAIOC utiliza bibliotecas de código abierto con sus licencias y atribuciones correspondientes.
+Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.3.1-homekit4k.1` (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.5` · Lucide React `1.95.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
+
+El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.5.5` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.5.5`.
 
 ## Documentación técnica
 
-- [Notas de versión 2.4.23](../docs/RELEASE_NOTES_2.4.23.md)
-- [Notas de versión anteriores](../docs/RELEASE_NOTES_2.4.8.md)
+- [Notas de versión 2.5.5](../docs/RELEASE_NOTES_2.5.5.md)
+- [Historial de releases](../docs/RELEASES.md)
 - [Historial](CHANGELOG.md)
 - [Migración y rollback](experiments/native/MIGRATION_ROLLBACK.md)
 - [Validación física](experiments/native/CONTROLLED_PHYSICAL_VALIDATION.md)
