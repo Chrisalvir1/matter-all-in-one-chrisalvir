@@ -32,6 +32,7 @@ jobs:
             --build-arg BUILD_ARCH=aarch64 --build-arg BUILD_VERSION=ci \
             --tag matter-arm64:ci .
           test "$(docker image inspect matter-arm64:ci --format '{{.Architecture}}')" = arm64
+          sh scripts/compare-native-image.sh matter-arm64:ci
       - name: Verify pinned runtime and native imports
         run: |
           docker run --rm --network none --entrypoint node matter-arm64:ci scripts/verify-runtime.mjs

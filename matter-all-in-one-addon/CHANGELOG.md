@@ -1,3 +1,11 @@
+## [2.5.5-beta.1] — Candidata de laboratorio
+
+- WebRTC espera hasta cinco segundos ante pérdida de ICE en sesiones establecidas y limita la negociación a treinta segundos.
+- Las cámaras Matter validan los límites solicitados, la proporción y las dimensiones JPEG. Los modos de privacidad reconocidos bloquean la entrega.
+- El modo de red automático conserva la escucha al cambiar la dirección IPv4. Se respeta la interfaz fijada explícitamente.
+- Los sensores de humo y CO recuperan el estado inoperativo tras una alarma o autoprueba si persiste la avería.
+- Sin cambios en la exportación HAP. Falta validar con cámaras, controladores y red físicos.
+
 ## [2.5.4] — Actualización de dependencias
 
 - MQTT.js 5.18.1 corrige la validación TLS mediante proxy SOCKS, la resuscripción y el cierre de conexiones pendientes.

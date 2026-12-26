@@ -62,7 +62,7 @@ jobs:
         run: |
           storage=$(mktemp -d)
           export MATTER_STORAGE_PATH="$storage" MATTER_PATH_ROOT="$storage"
-          node --test experiments/native/{native-services,native-lease,ha-identity-reconciliation,storage-migration-preflight,identity-inventory,v2335-migration-e2e}.test.mjs
+          node --test experiments/native/{native-services,native-network,native-lease,ha-identity-reconciliation,storage-migration-preflight,identity-inventory,v2335-migration-e2e}.test.mjs
 
       - name: Verify native Matter and media dependency versions
         run: npm ls --depth=0 @matter/main @matterbridge/test-utils werift ws @homebridge/hap-nodejs
@@ -72,6 +72,7 @@ jobs:
         if: matrix.os == 'ubuntu-26.04'
         run: |
           docker build --tag matter-all-in-one:test .
+          sh scripts/compare-native-image.sh matter-all-in-one:test
           docker run --rm --network none --entrypoint node matter-all-in-one:test scripts/verify-runtime.mjs
           docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg matter-all-in-one:test -version
           docker run --rm --network none --entrypoint ffprobe matter-all-in-one:test -version

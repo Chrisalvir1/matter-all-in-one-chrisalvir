@@ -292,3 +292,7 @@ PayPal oficial en ajustes y README. QR local generado con el qrcode de desarroll
    - **Auditoría de `.github/workflows/publish-addon-image.yml`:**
      - Confirmado uso del motor autónomo (`matter-all-in-one-addon/Dockerfile` + `/run.sh` → `native-launch.mjs`, con validación `exit 78` en `native-container-smoke`).
      - Eliminado el paso `Dispatch npm publication for the verified release` para evitar intentar publicar en npm `matter-all-in-one-addon` (dependencia local `file:experiments/native/compat`).
+
+## 2026-12-26 · v2.5.5-beta.1
+
+Candidata aislada sobre 2a510dd. Comparación de fuentes e64a241 → 9430cc7. Portado selectivo de alarmas y adaptación nativa de WebRTC, red y JPEG. El motor de laboratorio engine/native-engine.mjs permanece aislado. port-transports.js ya comprueba TCP y UDP. No se replica la apertura manual de ventana del host externo. Las licencias son idénticas byte a byte. Véanse [resultados, límites y pruebas pendientes](../../../docs/RELEASE_NOTES_2.5.5-beta.1.md). Sin permisos para promover ni desplegar esta candidata.

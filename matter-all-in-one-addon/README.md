@@ -1,6 +1,6 @@
-# MAIOC v2.5.4 — Native Engine
+# MAIOC v2.5.5-beta.1 — Native Engine
 
-> **MAIOC 2.5.4** actualiza MQTT.js, mejora el cierre de Ingress y retira código de conectores antiguos. [Notas de la versión](../docs/RELEASE_NOTES_2.5.4.md).
+> **MAIOC 2.5.5-beta.1** es una candidata de laboratorio con recuperación WebRTC, perfiles de cámara Matter y correcciones de red y alarmas. Pendiente de validación física. [Notas de la versión](../docs/RELEASE_NOTES_2.5.5-beta.1.md).
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />
