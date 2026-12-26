@@ -1,3 +1,9 @@
+## [2.5.6] — Comedero Michi / Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
+
+- **Talkback dinámico:** `twoWayAudioSupported` se actualiza tras `applyRecoveredStreamSource()` y se reevalúa en `prepareStream()`; errores reales redactados en `TuyaHapTalkback`.
+- **Latencia de cámaras:** snapshot instantáneo en `isOmniTuyaDirect`, timeout HTTP `900 ms`, recuperación de prebuffer en `500 ms` (4× más rápido), probing Omni `512 KB / 1.5 s` (2× más rápido) y métricas reales de resolución en logs.
+- **Logs limpios:** heartbeat de `MotionDetector` a `debug` cada `5 min`, limpieza de errores históricos al publicar HAP y sin mensajes duplicados de exportación.
+
 ## [2.5.5] — Estabilidad WebRTC, red, alarmas y optimización de rendimiento
 
 - **Comparativa (`v2.5.4` → `v2.5.5`):** ejecución **`−73.9%`** (`143.82 → 37.59 ms`), CPU **`−70.2%`** (`163.66 → 48.77 ms`), `maxRSS` **`+0.4%`** (`86,432 → 86,768 KiB`), **`700/700` pruebas (+10)** y `156 KB` de JS diferido (`React.lazy`).

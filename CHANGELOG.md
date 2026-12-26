@@ -1,3 +1,9 @@
+## [2.5.6] — Comedero Michi / Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
+
+- **Talkback dinámico y diagnóstico real (`homekit-camera-stream.delegate.ts`, `tuya-hap-talkback.ts`):** `twoWayAudioSupported` deja de congelarse en `false` al arrancar; `applyRecoveredStreamSource()` propaga `omniTwoWayAudio: true` y `prepareStream()` lo reevalúa dinámicamente. El fallo de `start()` ahora muestra el motivo real redactado en lugar de ocultar `err.message`.
+- **Menor latencia de apertura y prebuffer HKSV (`homekit-camera-stream.delegate.ts`, `homekit-camera-recording.delegate.ts`):** snapshot instantáneo (`< 5 ms`) desde caché en `isOmniTuyaDirect` (elimina el bloqueo de ~`2.7 s` por timeout HTTP), timeout HTTP reducido (`1500 → 900 ms`), primer reintento de prebuffer `2000 → 500 ms` (**4× más rápido** tras cortes TLS de Tuya), probing de Omni ajustado (`2 MB / 3 s → 512 KB / 1.5 s`, **2× más rápido**) y métricas reales de resolución (sin mostrar `1920x1080` por defecto).
+- **Logs limpios (`ffmpeg-motion-detector.ts`, `platform.ts`):** heartbeat de reposo pasado a `debug` cada `5 min` (antes ocupaba ~85% del ring buffer cada `30 s`), limpieza de errores históricos de restauración (`entityDiagnostics`/`entityProblems`) al publicar la cámara HAP y supresión de avisos duplicados si ya estaba publicada.
+
 ## [2.5.5] — Estabilidad WebRTC, red, alarmas y optimización de rendimiento
 
 - **Comparativa sintética (`session-benchmark.mjs`, 5.000 sesiones × 100 updates):** ejecución **`143.82 ms` → `37.59 ms` (−73.9%)**, CPU **`163.66 ms` → `48.77 ms` (−70.2%)**, `maxRSS` **`86,432` → `86,768 KiB` (+0.4%, sin fuga)**; **`700/700` pruebas (+10 vs `v2.5.4`)** y `156 KB` (~30%) de JS diferido en modales con `React.lazy`.

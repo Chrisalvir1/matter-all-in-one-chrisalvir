@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.5.5
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.5.6
 
-> **MAIOC 2.5.5** promueve las mejoras de estabilidad WebRTC/DTLS, cámaras Matter, recuperación IPv4 y alarmas Smoke/CO, logrando **−73.9% en tiempo de ejecución** y **−70.2% en CPU** en el gestor de sesiones frente a `v2.5.4`, junto con deduplicación *in-flight* en backend, timers `.unref()` y `React.memo` + `React.lazy` (`156 KB` diferidos) en frontend. [Notas de la versión](docs/RELEASE_NOTES_2.5.5.md).
+> **MAIOC 2.5.6** corrige el bloqueo de **Talkback** en Comedero Michi / Omni Tuya tras reinicios, acelera la apertura de snapshots y la recuperación HKSV (**4× más rápida**), muestra la resolución real en métricas de prebuffer y elimina el spam de logs de movimiento y errores históricos. [Notas de la versión](docs/RELEASE_NOTES_2.5.6.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -35,6 +35,12 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 | **Lookup sensores de Vacuum** | `O(todas las entidades)` | `O(todas las entidades)` | **`O(exportedDevices)`** | **Menor recorrido en cambios de sensor** |
 
 ## Historial reciente de versiones
+
+### [2.5.6] — Comedero Michi / Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
+
+- **Talkback dinámico y diagnóstico real:** `twoWayAudioSupported` deja de congelarse en `false` al arrancar; `applyRecoveredStreamSource()` propaga `omniTwoWayAudio: true`, `prepareStream()` reevalúa `hasTwoWayAudio(this.streamSource)` y `TuyaHapTalkback` muestra el motivo real redactado si falla `start()`.
+- **Menor latencia en cámara y HKSV:** snapshot instantáneo (`< 5 ms`) desde caché en `isOmniTuyaDirect` (evita el bloqueo de ~`2.7 s` por timeout HTTP), timeout HTTP `1500 → 900 ms`, primer reintento de prebuffer `2000 → 500 ms` (**4× más rápido**), probing de Omni `2 MB / 3 s → 512 KB / 1.5 s` (**2× más rápido**) y métricas reales de resolución (sin inventar `1920x1080`).
+- **Logs limpios:** heartbeat de `MotionDetector` a `debug` cada `5 min`, limpieza de errores históricos (`entityDiagnostics`/`entityProblems`) al publicar la cámara HAP y sin avisos duplicados si ya estaba publicada.
 
 ### [2.5.5] — Estabilidad WebRTC, red, alarmas y optimización de rendimiento
 
@@ -94,7 +100,7 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 - **Red y estabilidad:** recuperación automática de IPv4 DHCP, validación IPv6 link-local/ULA, bloqueo exclusivo del almacenamiento y protección contra registros duplicados.
 - **Multimedia:** H.264/HEVC passthrough donde corresponda, HAP/HKSV3, prebuffer, fMP4, Live View, snapshots JPEG validados, SRTP/RTCP, WebRTC con recuperación ICE y Talk.
 - **API v1 y MCP integrado:** herramientas de diagnóstico y recuperación autorizada, consola de administración, credenciales con hash, caducidad, renovación, revocación persistente y auditoría.
-- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.5.5` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.5.5`.
+- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.5.6` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.5.6`.
 - **Gratuito y de código abierto:** licencia Apache-2.0 y donaciones voluntarias, sin funciones premium.
 
 ## Instalación y actualización
@@ -129,6 +135,7 @@ Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.3
 
 ## Documentación
 
+- [Notas v2.5.6](docs/RELEASE_NOTES_2.5.6.md)
 - [Notas v2.5.5](docs/RELEASE_NOTES_2.5.5.md)
 - [Historial de releases](docs/RELEASES.md)
 - [Historial completo de cambios](CHANGELOG.md)

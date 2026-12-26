@@ -769,19 +769,23 @@ export class HomeKitCameraRecordingDelegate
         "-timeout",
         "5000000",
         "-probesize",
-        isTapoC402 || isWyzeMatch || isOmniTuyaDirect
+        isTapoC402 || isWyzeMatch
           ? "2097152"
-          : needsAudioTimestampRepair
+          : isOmniTuyaDirect
             ? "524288"
-            : "65536",
-        "-analyzeduration",
-        isTapoC402 || isOmniTuyaDirect
-          ? "3000000"
-          : isWyzeMatch
-            ? "1500000"
             : needsAudioTimestampRepair
-              ? "500000"
-              : "100000",
+              ? "524288"
+              : "65536",
+        "-analyzeduration",
+        isTapoC402
+          ? "3000000"
+          : isOmniTuyaDirect
+            ? "1500000"
+            : isWyzeMatch
+              ? "1500000"
+              : needsAudioTimestampRepair
+                ? "500000"
+                : "100000",
         "-fflags",
         // Camera.UI/go2rtc can restart an RTSP publisher with DTS values that
         // move backwards. Generate a fresh monotonic timeline for fMP4/HKSV
@@ -1232,9 +1236,15 @@ export class HomeKitCameraRecordingDelegate
       const isC120 = /(?:\bc120\b|tapo[-_ ]?c120)/i.test(
         `${this.entityId} ${this.record.name || ""} ${this.record.model || ""} ${sourceUrl}`,
       );
-      const inWidth = this.capabilities.resolution?.width ?? 1920;
-      const inHeight = this.capabilities.resolution?.height ?? 1080;
-      const inFps = resolveCameraSourceFps(this.capabilities, this.record) ?? 0;
+      const measuredRes = this.capabilities.measuredVideo;
+      const inWidth =
+        measuredRes?.width || this.capabilities.resolution?.width || 0;
+      const inHeight =
+        measuredRes?.height || this.capabilities.resolution?.height || 0;
+      const inFps =
+        measuredRes?.fps ||
+        resolveCameraSourceFps(this.capabilities, this.record) ||
+        0;
       const isC402 =
         /(?:\bc402\b|tapo[-_ ]?c402|frente[-_ ]?de[-_ ]?calle)/i.test(
           `${this.entityId} ${this.record.name || ""} ${this.record.model || ""} ${sourceUrl}`,
@@ -1331,8 +1341,11 @@ export class HomeKitCameraRecordingDelegate
         if (this.ffmpegProcess !== process) return;
         const durationSec = Math.round((Date.now() - pipelineStartTime) / 1000);
         const load1m = os.loadavg()[0]?.toFixed(2) ?? "n/a";
+        const inLabel = inWidth && inHeight ? `${inWidth}x${inHeight}` : "auto";
+        const outLabel =
+          outWidth && outHeight ? `${outWidth}x${outHeight}` : "auto";
         this.platform?.log?.notice?.(
-          `[HKSV][${this.entityId}] Prebuffer métricas: duración=${durationSec}s, in=${inWidth}x${inHeight}@${inFps}fps, out=${outWidth}x${outHeight}@${outFps}fps, framesPerdidos=${droppedFrames}, errores=${encodingErrors}, cargaSistema1m=${load1m}, exitCode=${code}`,
+          `[HKSV][${this.entityId}] Prebuffer métricas: duración=${durationSec}s, in=${inLabel}@${inFps}fps, out=${outLabel}@${outFps}fps, framesPerdidos=${droppedFrames}, errores=${encodingErrors}, cargaSistema1m=${load1m}, exitCode=${code}`,
         );
         this.ffmpegProcess = undefined;
         this.schedulePrebufferRecovery();
@@ -1397,12 +1410,15 @@ export class HomeKitCameraRecordingDelegate
       this.consecutivePrebufferFailures + 1,
       6,
     );
-    const delayMs = Math.min(
-      2_000 * 2 ** (this.consecutivePrebufferFailures - 1),
-      60_000,
-    );
+    const delayMs =
+      this.consecutivePrebufferFailures === 1
+        ? 500
+        : Math.min(
+            2_000 * 2 ** (this.consecutivePrebufferFailures - 1),
+            60_000,
+          );
     this.platform?.log?.warn?.(
-      `[HKSV][${this.entityId}] El prebuffer se recuperará en ${Math.round(delayMs / 1000)}s (intento ${this.consecutivePrebufferFailures})`,
+      `[HKSV][${this.entityId}] El prebuffer se recuperará en ${delayMs < 1000 ? `${delayMs}ms` : `${Math.round(delayMs / 1000)}s`} (intento ${this.consecutivePrebufferFailures})`,
     );
     this.prebufferRestartTimer = setTimeout(() => {
       this.prebufferRestartTimer = undefined;

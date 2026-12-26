@@ -124,8 +124,8 @@ describe("HomeKitCameraRecordingDelegate", () => {
     );
     delegate.updateRecordingConfiguration(createMockConfiguration());
     const args = delegate.buildPrebufferArgs("rtsp://camera.local/stream");
-    expect(args).toContain("2097152");
-    expect(args).toContain("3000000");
+    expect(args).toContain("524288");
+    expect(args).toContain("1500000");
     expect(args).toContain("-frag_duration");
     expect(args[args.indexOf("-frag_duration") + 1]).toBe("4000000");
     delegate.destroy();

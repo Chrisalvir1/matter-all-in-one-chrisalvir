@@ -361,9 +361,9 @@ export class FfmpegMotionDetector extends EventEmitter {
     const changedPct = 100 - pblack;
 
     const now = Date.now();
-    if (now - this.lastHeartbeatAt > 30000) {
+    if (now - this.lastHeartbeatAt > 300_000) {
       this.lastHeartbeatAt = now;
-      log?.notice?.(
+      log?.debug?.(
         `[MotionDetector][${this.opts.cameraName}] 👁️ Analizando flujo activo a ${Math.max(1, Math.min(this.opts.fps ?? 1, 5))} FPS (cambio=${changedPct}%, pblack=${pblack}%, reposo)`,
       );
     }

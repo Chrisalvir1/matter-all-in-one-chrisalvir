@@ -4163,6 +4163,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         const cameraEntity = entity as CameraEntity;
         const record = this.getOrCreateHomeKitCameraRecord(entityId);
         const homekitAcc = await cameraEntity.setupHomeKitAccessory(record);
+        const wasPublished = homekitAcc.isPublished;
         await homekitAcc.publish();
         record.published = true;
         record.strategy =
@@ -4170,9 +4171,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
         record.state = cameraEntity.state?.state || "idle";
         await this.saveHomeKitCameraRecords();
         this.exportedDevices.add(entityId);
-        this.log.notice(
-          `Exported HomeKit standalone camera accessory for ${idn}${entityId}${rs} (port ${record.port})`,
-        );
+        this.entityDiagnostics.delete(entityId);
+        this.entityProblems.delete(entityId);
+        if (!wasPublished) {
+          this.log.notice(
+            `Exported HomeKit standalone camera accessory for ${idn}${entityId}${rs} (port ${record.port})`,
+          );
+        }
         return;
       }
 

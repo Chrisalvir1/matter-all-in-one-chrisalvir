@@ -275,7 +275,7 @@ export class HomeKitCameraStreamingDelegate
     return this.activeSessions.size;
   }
 
-  private readonly twoWayAudioSupported: boolean;
+  private twoWayAudioSupported: boolean;
   private snapshotWaiters: SnapshotRequestCallback[] | undefined;
   private lastSnapshotTime = 0;
 
@@ -294,7 +294,19 @@ export class HomeKitCameraStreamingDelegate
   }
 
   public applyRecoveredStreamSource(source: ResolvedStreamSource): void {
-    if (this.streamSource.sourceType === "unknown") this.streamSource = source;
+    if (this.streamSource.sourceType === "unknown") {
+      this.streamSource = source;
+    } else if (source.metadata?.omniTwoWayAudio === true) {
+      this.streamSource = {
+        ...this.streamSource,
+        metadata: {
+          ...this.streamSource.metadata,
+          omniTwoWayAudio: true,
+        },
+      };
+    }
+    this.twoWayAudioSupported =
+      this.twoWayAudioSupported || hasTwoWayAudio(this.streamSource);
   }
 
   public isTapoC120(): boolean {
@@ -628,6 +640,14 @@ export class HomeKitCameraStreamingDelegate
       }
 
       if (
+        this.streamSource.metadata?.isOmniTuyaDirect &&
+        this.lastSnapshotBuffer
+      ) {
+        finish("shared-reader-cache", this.lastSnapshotBuffer);
+        return;
+      }
+
+      if (
         haEntityToQuery &&
         this.platform?.ha?.fetchSnapshot &&
         typeof this.platform.ha.fetchSnapshot === "function"
@@ -666,7 +686,7 @@ export class HomeKitCameraStreamingDelegate
           }
           const response = await fetch(snapshotUrl, {
             headers,
-            signal: AbortSignal.timeout(1500),
+            signal: AbortSignal.timeout(900),
           });
           if (response.ok) {
             const buffer = Buffer.from(await response.arrayBuffer());
@@ -852,7 +872,9 @@ export class HomeKitCameraStreamingDelegate
           request.audio.srtp_salt,
         ]);
       }
-      if (request.audio && this.twoWayAudioSupported && session.audioKeySalt) {
+      const canUseTwoWayAudio =
+        this.twoWayAudioSupported || hasTwoWayAudio(this.streamSource);
+      if (request.audio && canUseTwoWayAudio && session.audioKeySalt) {
         session.talkback = createTalkbackSession(
           this.platform,
           this.entityId,

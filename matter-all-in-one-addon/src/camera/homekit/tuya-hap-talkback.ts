@@ -119,13 +119,15 @@ export class TuyaHapTalkback {
   private ensureStarted(): void {
     if (this.stopped || this.starting) return;
     this.starting = true;
-    void this.start().catch(() => {
+    void this.start().catch((err: unknown) => {
       if (this.stopped) return;
-      this.notice(
-        this.peer
-          ? "Talk startup failed: local-media"
-          : "Talk startup failed: allocation",
-      );
+      const reason =
+        err instanceof Error && err.message
+          ? err.message.replace(/\s+/g, " ").slice(0, 120)
+          : this.peer
+            ? "local-media"
+            : "allocation";
+      this.notice(`Talk startup failed: ${reason}`);
       this.resetSession(2000);
     });
   }

@@ -1,6 +1,6 @@
-# MAIOC v2.5.5 — Native Engine
+# MAIOC v2.5.6 — Native Engine
 
-> **MAIOC 2.5.5** promueve las mejoras de estabilidad WebRTC/DTLS, cámaras Matter, recuperación IPv4 y alarmas Smoke/CO, logrando **−73.9% en tiempo de ejecución** y **−70.2% en CPU** en el gestor de sesiones frente a `v2.5.4`, junto con deduplicación *in-flight* en backend, timers `.unref()` y `React.memo` + `React.lazy` (`156 KB` diferidos) en frontend. [Notas de la versión](../docs/RELEASE_NOTES_2.5.5.md).
+> **MAIOC 2.5.6** corrige el bloqueo de **Talkback** en Comedero Michi / Omni Tuya tras reinicios, acelera la apertura de snapshots y la recuperación HKSV (**4× más rápida**), muestra la resolución real en métricas de prebuffer y elimina el spam de logs de movimiento y errores históricos. [Notas de la versión](../docs/RELEASE_NOTES_2.5.6.md).
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />
@@ -22,6 +22,7 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 
 ## Historial reciente
 
+- **2.5.6:** Talkback dinámico en Omni Tuya/Comedero Michi, snapshot instantáneo (`< 5 ms`), timeout HTTP `900 ms`, recuperación de prebuffer `500 ms` (**4× más rápido**), probing Omni `512 KB / 1.5 s`, métricas reales de resolución y logs limpios.
 - **2.5.5:** WebRTC/DTLS (recuperación ICE 5 s, negociación 30 s, limpieza FFmpeg/sockets/tracks, error redactado en `remote answer`), perfiles de cámara Matter `16:9`/`4:3` con passthrough H.264, validación JPEG real, privacidad HA, recuperación IPv4 automática, Smoke/CO `Inoperative`/`Unmounted`, deduplicación *in-flight* en `/api/custom/devices`, lookup de sensores Vacuum por `exportedDevices`, timers `.unref()` y `React.memo`.
 - **2.5.4:** MQTT.js `5.18.1`, Lucide React `1.95.0`, plugin React de Vite `6.4.0`, cierre ordenado de Ingress y limpieza de scripts antiguos.
 - **2.5.3:** tarjetas **Apple Home / Liquid Glass** con iconografía vectorial `lucide-react`, tintes por estado y soporte de teclado.
@@ -36,10 +37,11 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 
 Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.3.1-homekit4k.1` (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.5` · Lucide React `1.95.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
 
-El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.5.5` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.5.5`.
+El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.5.6` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.5.6`.
 
 ## Documentación técnica
 
+- [Notas de versión 2.5.6](../docs/RELEASE_NOTES_2.5.6.md)
 - [Notas de versión 2.5.5](../docs/RELEASE_NOTES_2.5.5.md)
 - [Historial de releases](../docs/RELEASES.md)
 - [Historial](CHANGELOG.md)
