@@ -72,7 +72,7 @@ jobs:
         if: matrix.os == 'ubuntu-26.04'
         run: |
           docker build --tag matter-all-in-one:test .
-          sh scripts/compare-native-image.sh matter-all-in-one:test
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then sh scripts/compare-native-image.sh matter-all-in-one:test; fi
           docker run --rm --network none --entrypoint node matter-all-in-one:test scripts/verify-runtime.mjs
           docker run --rm --network none --entrypoint /usr/local/bin/ffmpeg matter-all-in-one:test -version
           docker run --rm --network none --entrypoint ffprobe matter-all-in-one:test -version

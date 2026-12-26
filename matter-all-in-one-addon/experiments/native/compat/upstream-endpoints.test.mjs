@@ -31,6 +31,9 @@ test('selected upstream HSV functions expose the expected native conversion cont
 test('every selected vendor file matches the audited provenance manifest', async () => {
   const manifest = JSON.parse(await readFile(new URL('./vendor/provenance.json', import.meta.url)));
   assert.equal(manifest.version, '3.11.8');
+  const selected = Object.keys(manifest.files).filter(path => manifest.files[path].version === '3.11.9');
+  assert.deepEqual(selected.sort(), ['behaviors/smokeCoAlarmServer','matterbridgeEndpoint']
+    .flatMap(name => ['.js','.d.ts'].map(ext => 'core/dist/'+name+ext)).sort());
   for (const [path, hashes] of Object.entries(manifest.files)) {
     const content = await readFile(new URL('./vendor/' + path, import.meta.url));
     assert.equal(createHash('sha256').update(content).digest('hex'), hashes.rewrittenSha256, path);

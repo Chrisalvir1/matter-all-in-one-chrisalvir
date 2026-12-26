@@ -9,3 +9,36 @@ for image in "$baseline" "$1"; do
   docker run --rm --network none --tmpfs /data --entrypoint node "$image" native-launch.mjs || code=$?
   test "$code" = 78
 done
+
+# Same controller storage across three separate containers. The test driver
+# refuses to pair outside the seed phase. Never attach a host HA directory.
+network="maioc-rollback-$$"
+volume=$(docker volume create)
+cleanup() {
+  docker network rm "$network" >/dev/null || true
+  docker volume rm "$volume" >/dev/null
+}
+trap cleanup EXIT
+docker network create --internal "$network" >/dev/null
+run_phase() {
+  echo "Checking $1 ($2)"
+  docker run --rm --network "$network" --tmpfs /data:rw,nosuid,size=64m \
+    -v "$volume:/tmp/miao-native-ci" \
+    -v "$PWD/experiments/native/ha-mqtt-identity-migration.mjs:/app/roundtrip.mjs:ro" \
+    -e MIAO_SYNTHETIC_CI=1 -e MATTER_PATH_ROOT=/tmp/miao-native-ci/storage \
+    -e MATTER_STORAGE_PATH=/tmp/miao-native-ci/storage -e MATTER_STORAGE_CLEAR=false \
+    --entrypoint sh "$1" -ec '
+      mkdir -p "$MATTER_STORAGE_PATH" /tmp/miao-native-ci/seed
+      cp -a /tmp/miao-native-ci/seed/. /data/
+      if [ "$1" = seed ]; then
+        node roundtrip.mjs legacy
+        node roundtrip.mjs migrate
+      else
+        node roundtrip.mjs restart
+      fi
+      cp -a /data/. /tmp/miao-native-ci/seed/
+    ' sh "$2"
+}
+run_phase "$baseline" seed
+run_phase "$1" candidate
+run_phase "$baseline" rollback

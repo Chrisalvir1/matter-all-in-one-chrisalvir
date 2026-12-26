@@ -125,3 +125,18 @@ test("occupied IPv4 UDP port cannot be used for combined transport",async()=>{
  await new Promise(resolve=>socket.bind(0,"0.0.0.0",resolve));
  try{assert.equal(await isPortFree(socket.address().port,"tcp+udp"),false)}finally{socket.close()}
 });
+
+test("one commissionable service registration, independent of mDNS repeats",async t=>{
+ const {ServerNode,Endpoint,Logger,LogLevel}=await import("@matter/main");
+ const {OnOffLightDevice}=await import("@matter/main/devices/on-off-light");
+ const {MdnsServer}=await import("@matter/protocol");
+ Logger.level=LogLevel.ERROR;const register=t.mock.method(MdnsServer.prototype,"register");
+ const node=await ServerNode.create({id:"lab-mdns-"+process.pid,network:{port:0},commissioning:{discriminator:3719}});
+ try {
+   await node.add(new Endpoint(OnOffLightDevice,{id:"light"}));
+   await node.start();
+   await new Promise(resolve=>setTimeout(resolve,1700));
+   const services=register.mock.calls.filter(call=>call.arguments[0].includes("_matterc._udp"));
+   assert.equal(services.length,1);
+ } finally {await node.close()}
+});
