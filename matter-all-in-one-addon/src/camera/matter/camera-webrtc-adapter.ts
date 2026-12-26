@@ -197,8 +197,14 @@ export class CameraWebRtcAdapter {
         `[MatterCameraWebRtc][${this.entityId}] Remote answer SDP applied for session ${session.sessionId}`,
       );
     } catch (err: any) {
+      const detail =
+        typeof err?.code === "string" || typeof err?.code === "number"
+          ? `code=${err.code}`
+          : String(err?.message || err || "unknown")
+              .replace(/\s+/g, " ")
+              .slice(0, 160);
       this.platform?.log?.error?.(
-        `[MatterCameraWebRtc][${this.entityId}] Failed applying remote answer`,
+        `[MatterCameraWebRtc][${this.entityId}] Failed applying remote answer (${detail})`,
       );
       await this.sessionManager.finish(session, W.WebRtcEndReason.IceFailed);
       throw err;

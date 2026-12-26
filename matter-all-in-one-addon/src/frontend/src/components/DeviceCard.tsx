@@ -56,7 +56,7 @@ function getDomainIcon(domain: string): React.ReactNode {
   }
 }
 
-export const DeviceCard: React.FC<DeviceCardProps> = ({
+const DeviceCardInner: React.FC<DeviceCardProps> = ({
   device,
   onConfigure,
 }) => {
@@ -255,3 +255,9 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
     </article>
   );
 };
+
+export const DeviceCard = React.memo(
+  DeviceCardInner,
+  (prev, next) =>
+    prev.device === next.device && prev.searchQuery === next.searchQuery,
+);

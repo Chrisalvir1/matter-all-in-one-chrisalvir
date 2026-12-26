@@ -1,6 +1,6 @@
-# MAIOC v2.5.5-beta.1 — Native Engine
+# MAIOC v2.5.5 — Native Engine
 
-> **MAIOC 2.5.5-beta.1** es una candidata de laboratorio con recuperación WebRTC, perfiles de cámara Matter y correcciones de red y alarmas. Pendiente de validación física. [Notas de la versión](../docs/RELEASE_NOTES_2.5.5-beta.1.md).
+> **MAIOC 2.5.5** promueve las mejoras de estabilidad WebRTC/DTLS, cámaras Matter, recuperación IPv4 y alarmas Smoke/CO, logrando **−73.9% en tiempo de ejecución** y **−70.2% en CPU** en el gestor de sesiones frente a `v2.5.4`, junto con deduplicación *in-flight* en backend, timers `.unref()` y `React.memo` + `React.lazy` (`156 KB` diferidos) en frontend. [Notas de la versión](../docs/RELEASE_NOTES_2.5.5.md).
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />

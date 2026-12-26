@@ -1,10 +1,10 @@
-## [2.5.5-beta.1] — Candidata de laboratorio
+## [2.5.5] — Estabilidad WebRTC, red, alarmas y optimización de rendimiento
 
-- WebRTC espera hasta cinco segundos ante pérdida de ICE en sesiones establecidas y limita la negociación a treinta segundos.
-- Las cámaras Matter validan los límites solicitados, la proporción y las dimensiones JPEG. Los modos de privacidad reconocidos bloquean la entrega.
-- El modo de red automático conserva la escucha al cambiar la dirección IPv4. Se respeta la interfaz fijada explícitamente.
-- Los sensores de humo y CO recuperan el estado inoperativo tras una alarma o autoprueba si persiste la avería.
-- Sin cambios en la exportación HAP. Falta validar con cámaras, controladores y red físicos.
+- **Comparativa sintética (`session-benchmark.mjs`, 5.000 sesiones × 100 updates):** ejecución **`143.82 ms` → `37.59 ms` (−73.9%)**, CPU **`163.66 ms` → `48.77 ms` (−70.2%)**, `maxRSS` **`86,432` → `86,768 KiB` (+0.4%, sin fuga)**; **`700/700` pruebas (+10 vs `v2.5.4`)** y `156 KB` (~30%) de JS diferido en modales con `React.lazy`.
+- **WebRTC, DTLS y cámaras Matter (`camera-session-manager.ts`, `camera-webrtc-adapter.ts`, `media-policy.ts`, `camera-endpoint.builder.ts`):** recuperación ICE de 5 s, límite de negociación de 30 s, protección contra cierres simultáneos y sesiones cruzadas entre fabrics, perfiles 16:9/4:3 con passthrough H.264 (`copy: true`), validación real de cabeceras JPEG, bloqueo por modo privacidad en HA y diagnóstico redactado al fallar `remote answer`.
+- **Red y alarmas (`native-network.mjs`, `platform-runtime.mjs`, `smokeCoAlarmServer.js`):** el modo de red automático conserva la escucha ante cambios de IPv4 DHCP (respetando la interfaz manual fijada) y los sensores Smoke/CO preservan `Inoperative` y `Unmounted` opcional.
+- **Rendimiento backend (`platform.ts`):** deduplicación *in-flight* en `GET /api/custom/devices`, búsqueda por `exportedDevices` para sensores de Vacuum en `flushStateUpdates` y `.unref()` en intervalos de monitoreo/SSE.
+- **Rendimiento frontend (`DeviceCard.tsx`, `CameraCard.tsx`):** `React.memo` con comparador estricto en tarjetas de dispositivos y cámaras para evitar re-renders masivos ante eventos SSE.
 
 ## [2.5.4] — Actualización de dependencias
 

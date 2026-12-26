@@ -283,6 +283,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   private readonly unregisterTimedOut = new Set<string>();
   private stateUpdateFlushScheduled = false;
   private stateUpdateFlushInFlight?: Promise<void>;
+  /** In-flight deduplication for concurrent GET /api/custom/devices requests. */
+  private devicesApiInFlight?: Promise<Buffer>;
   private syncInFlight?: Promise<boolean>;
   /** A connection event received during discovery requires a fresh snapshot. */
   private syncRequested = false;
@@ -1966,7 +1968,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       if (this.matterConnectionMonitorTicks % 8 === 1) {
         void this.monitorMatterConnections();
       }
-    }, 4_000);
+    }, 4_000).unref();
   }
 
   /**
@@ -5691,15 +5693,20 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                 const deviceId =
                   this.ha?.hassEntities?.get(entityId)?.device_id;
                 if (deviceId) {
-                  for (const [vacuumId, vacuum] of this.entities) {
+                  const candidateIds =
+                    this.exportedDevices.size > 0
+                      ? this.exportedDevices.keys()
+                      : this.entities.keys();
+                  for (const vacuumId of candidateIds) {
                     if (
                       vacuumId.startsWith("vacuum.") &&
                       this.isEntityExported(vacuumId) &&
                       this.ha?.hassEntities?.get(vacuumId)?.device_id ===
                         deviceId
                     ) {
+                      const vacuum = this.entities.get(vacuumId);
                       const current =
-                        this.ha?.hassStates?.get(vacuumId) ?? vacuum.state;
+                        this.ha?.hassStates?.get(vacuumId) ?? vacuum?.state;
                       if (current) this.queueStateUpdate(vacuumId, current);
                     }
                   }
@@ -6707,359 +6714,401 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
 
         if (req.method === "GET" && pathname === "/api/custom/devices") {
           try {
-            await this.refreshDiscoveryCatalog();
-            this.buildInventoryIndex();
-            const errorPattern =
-              /\b(error|warn|warning|failed|failure|exception|unable|timeout)\b/i;
-            const allErrorLogs = getLogs().filter((line) =>
-              errorPattern.test(line),
-            );
-            const result: any[] = [];
-            let processedCount = 0;
-            for (const e of this.entities.values()) {
-              processedCount++;
-              if (processedCount % 40 === 0) {
-                await new Promise<void>((resolve) => setImmediate(resolve));
-              }
-              // Exclude generic DPS datapoints — they have no meaningful Matter mapping
-              // and cluttering the panel with unnamed sensor rows harms usability.
-              if (this.isDpsGenericEntity(e.entityId)) continue;
-              const [domain] = e.entityId.split(".");
-              // Include grouping metadata before activation. The frontend must
-              // never offer a second toggle for a future child endpoint.
-              const compositeCandidate = this.getCompositeCandidate(e.entityId);
-              const compositeDeviceId =
-                this.compositeMembership.get(e.entityId) ??
-                compositeCandidate?.deviceId;
-              const composite = compositeDeviceId
-                ? this.compositeDevices.get(compositeDeviceId)
-                : undefined;
-              const compositePrimaryEntityId =
-                composite?.primaryEntityId ??
-                compositeCandidate?.config?.primary_entity ??
-                compositeCandidate?.members.find((member) =>
-                  member.entityId.startsWith("camera."),
-                )?.entityId ??
-                compositeCandidate?.members.find((member) =>
-                  member.entityId.startsWith("humidifier."),
-                )?.entityId ??
-                compositeCandidate?.members.find((member) =>
-                  member.entityId.startsWith("lock."),
-                )?.entityId ??
-                compositeCandidate?.members.find((member) =>
-                  member.entityId.startsWith("fan."),
-                )?.entityId ??
-                compositeCandidate?.members[0]?.entityId ??
-                null;
-              const endpoint = this.getMatterEndpointForEntity(
-                e.entityId,
-                compositeDeviceId,
-                compositePrimaryEntityId,
-              );
+            if (!this.devicesApiInFlight) {
+              this.devicesApiInFlight = (async (): Promise<Buffer> => {
+                try {
+                  await this.refreshDiscoveryCatalog();
+                  this.buildInventoryIndex();
+                  const errorPattern =
+                    /\b(error|warn|warning|failed|failure|exception|unable|timeout)\b/i;
+                  const allErrorLogs = getLogs().filter((line) =>
+                    errorPattern.test(line),
+                  );
+                  const result: any[] = [];
+                  let processedCount = 0;
+                  for (const e of this.entities.values()) {
+                    processedCount++;
+                    if (processedCount % 40 === 0) {
+                      await new Promise<void>((resolve) =>
+                        setImmediate(resolve),
+                      );
+                    }
+                    // Exclude generic DPS datapoints — they have no meaningful Matter mapping
+                    // and cluttering the panel with unnamed sensor rows harms usability.
+                    if (this.isDpsGenericEntity(e.entityId)) continue;
+                    const [domain] = e.entityId.split(".");
+                    // Include grouping metadata before activation. The frontend must
+                    // never offer a second toggle for a future child endpoint.
+                    const compositeCandidate = this.getCompositeCandidate(
+                      e.entityId,
+                    );
+                    const compositeDeviceId =
+                      this.compositeMembership.get(e.entityId) ??
+                      compositeCandidate?.deviceId;
+                    const composite = compositeDeviceId
+                      ? this.compositeDevices.get(compositeDeviceId)
+                      : undefined;
+                    const compositePrimaryEntityId =
+                      composite?.primaryEntityId ??
+                      compositeCandidate?.config?.primary_entity ??
+                      compositeCandidate?.members.find((member) =>
+                        member.entityId.startsWith("camera."),
+                      )?.entityId ??
+                      compositeCandidate?.members.find((member) =>
+                        member.entityId.startsWith("humidifier."),
+                      )?.entityId ??
+                      compositeCandidate?.members.find((member) =>
+                        member.entityId.startsWith("lock."),
+                      )?.entityId ??
+                      compositeCandidate?.members.find((member) =>
+                        member.entityId.startsWith("fan."),
+                      )?.entityId ??
+                      compositeCandidate?.members[0]?.entityId ??
+                      null;
+                    const endpoint = this.getMatterEndpointForEntity(
+                      e.entityId,
+                      compositeDeviceId,
+                      compositePrimaryEntityId,
+                    );
 
-              const connection = this.getMatterConnectionInfo(endpoint);
+                    const connection = this.getMatterConnectionInfo(endpoint);
 
-              const domainLabels: Record<string, string> = {
-                camera: "Camera",
-                fan: "Fan",
-                humidifier: "Humidifier",
-                light: "Light",
-                switch: "Switch",
-                climate: "Thermostat",
-                lock: "DoorLock",
-                cover: "WindowCovering",
-                vacuum: "RoboticVacuumCleaner",
-                media_player: "Speaker",
-                sensor: "Sensor",
-                binary_sensor: "BinarySensor",
-                select: "Selector",
-                button: "Button",
-                alarm_control_panel: "SecuritySystem",
-              };
-              const typeLabel =
-                (e.constructor as any).matterTypeLabel ||
-                domainLabels[domain] ||
-                e.deviceType.name ||
-                "Generic";
+                    const domainLabels: Record<string, string> = {
+                      camera: "Camera",
+                      fan: "Fan",
+                      humidifier: "Humidifier",
+                      light: "Light",
+                      switch: "Switch",
+                      climate: "Thermostat",
+                      lock: "DoorLock",
+                      cover: "WindowCovering",
+                      vacuum: "RoboticVacuumCleaner",
+                      media_player: "Speaker",
+                      sensor: "Sensor",
+                      binary_sensor: "BinarySensor",
+                      select: "Selector",
+                      button: "Button",
+                      alarm_control_panel: "SecuritySystem",
+                    };
+                    const typeLabel =
+                      (e.constructor as any).matterTypeLabel ||
+                      domainLabels[domain] ||
+                      e.deviceType.name ||
+                      "Generic";
 
-              const friendlyName =
-                e.state.attributes?.friendly_name ||
-                (this.ha as any).hassEntities?.get(e.entityId)?.name ||
-                (this.ha as any).hassEntities?.get(e.entityId)?.original_name ||
-                e.entityId;
+                    const friendlyName =
+                      e.state.attributes?.friendly_name ||
+                      (this.ha as any).hassEntities?.get(e.entityId)?.name ||
+                      (this.ha as any).hassEntities?.get(e.entityId)
+                        ?.original_name ||
+                      e.entityId;
 
-              result.push({
-                entityId: e.entityId,
-                name: friendlyName,
-                domain: domain,
-                state: e.state.state,
-                attributes: {
-                  friendly_name: friendlyName,
-                  ...e.state.attributes,
-                },
-                deviceTypeLabel: typeLabel,
-                matterType:
-                  domain === "fan"
-                    ? "fan"
-                    : domain === "humidifier"
-                      ? "humidifier"
-                      : e.deviceType.name,
-                // Registry info
-                ...this.getHaRegistryInfo(e.entityId),
-                // Accessory status
-                exported: this.isEntityExported(e.entityId),
-                composite: compositeDeviceId !== undefined,
-                compositeActive: composite !== undefined,
-                compositeDeviceId: compositeDeviceId ?? null,
-                compositePrimaryEntityId,
-                auxiliary: this.isAuxiliaryEntity(e.entityId),
-                primaryEntityId: this.getPrimaryEntityId(e.entityId) ?? null,
-                profileId:
-                  this.deviceOverrides[e.entityId] ??
-                  this.getAutomaticProfile(e.entityId, e.state) ??
-                  getDefaultExportProfileId(domain) ??
-                  null,
-                profiles: getExportProfiles(domain),
-                recommendation: recommendProtocolAndProfile({
-                  domain,
-                  attributes: e.state?.attributes,
-                }),
-                pairingCode: connection.pairingCode,
-                manualPairingCode: connection.manualPairingCode,
-                commissioned:
-                  this.isEntityExported(e.entityId) && connection.commissioned,
-                homeName: connection.homeName,
-                controllerNames: connection.controllerNames,
-                fabricCount: connection.fabricCount,
-                matterFabrics: connection.fabrics,
-                // Detect issues strictly on exported accessories (connection drops, unavailable state, active problems)
-                hasIssue:
-                  this.isEntityExported(e.entityId) &&
-                  (this.entityProblems.has(e.entityId) ||
-                    isUnavailable(e.state)),
-                diagnostics: this.entityDiagnostics.get(e.entityId) ?? [],
-                nodeDiagnostics: {
-                  pinnedName:
-                    this.nodeIdentities.get(
-                      compositeDeviceId
-                        ? this.compositeStorageKey(compositeDeviceId)
-                        : e.entityId,
-                    ) ?? null,
-                  announcedName: (endpoint as any)?.deviceName ?? null,
-                  storeId:
-                    String((endpoint as any)?.deviceName ?? "").replace(
-                      /[ .]/g,
-                      "",
-                    ) || null,
-                  pendingRestore:
-                    this.pendingRestore.has(e.entityId) ||
-                    (compositeDeviceId
-                      ? this.pendingRestore.has(
-                          this.compositeStorageKey(compositeDeviceId),
-                        )
-                      : false),
-                  nodeOnline:
-                    (endpoint as any)?.serverNode?.lifecycle?.isOnline ?? false,
-                  fabricCount: connection.fabricCount,
-                  mdnsInterface: process.env.MATTER_AIO_MDNS_IFACE ?? "auto",
-                },
-                logs: this.isEntityExported(e.entityId)
-                  ? this.getEntityErrorLogs(e.entityId, endpoint, allErrorLogs)
-                  : [],
-                homekitCamera:
-                  domain === "camera"
-                    ? (() => {
-                        const rec = this.homekitCameraRecords.get(e.entityId);
-                        const cap = (e as CameraEntity).capabilities;
-                        const hksvCapable =
-                          rec?.hksvCapable ?? cap?.hksvCapable ?? false;
-                        const hksvEnabled = rec?.hksvEnabled ?? true;
-                        const hksvVerified = rec?.hksvVerified ?? false;
-                        const hksvState =
-                          rec?.hksvState ??
-                          (hksvCapable
-                            ? hksvEnabled
-                              ? "waiting_hub"
-                              : "configurable"
-                            : "not_capable");
-
-                        const linkedMotion = (e as CameraEntity)
-                          .homekitAccessory?.linkedMotionEntityId;
-
-                        let recordingStatus =
-                          "🔴 HKSV bloqueado (Sin fuente STREAM)";
-                        if (!cap?.hasLiveStream) {
-                          recordingStatus =
-                            "🔴 HKSV bloqueado (Live View / Fuente no disponible)";
-                        } else if (hksvVerified) {
-                          recordingStatus =
-                            "✅ HKSV verificado (Grabando en iCloud)";
-                        } else if (hksvState === "ready") {
-                          recordingStatus =
-                            "🟡 HKSV habilitado, esperando evento";
-                        } else if (hksvState === "waiting_hub") {
-                          recordingStatus = "⏳ Esperando Home Hub / iCloud+";
-                        } else if (hksvState === "configurable") {
-                          recordingStatus = "⚙️ HKSV configurable";
-                        } else if (hksvState === "error") {
-                          recordingStatus =
-                            "⚠️ HKSV con error (Live View activo)";
-                        }
-
-                        return {
-                          published:
-                            (e as CameraEntity).homekitAccessory?.isPublished ??
-                            false,
-                          setupId: rec?.setupId,
-                          liveViewCapabilities: (
-                            e as CameraEntity
-                          ).homekitAccessory?.getLiveViewCapabilitiesDiagnostic(),
-                          liveViewTelemetry: (
-                            e as CameraEntity
-                          ).homekitAccessory?.delegate?.getLiveViewTelemetry(),
-                          isPaired:
-                            (e as CameraEntity).homekitAccessory?.isPaired() ??
-                            rec?.isPaired ??
-                            false,
-                          hksvCapable,
-                          hksvEnabled,
-                          hksvVerified,
-                          hksvState,
-                          port: rec?.port ?? 51830,
-                          pincode: rec?.pincode,
-                          username: rec?.username,
-                          setupUri:
-                            (e as CameraEntity).homekitAccessory?.setupUri ||
+                    result.push({
+                      entityId: e.entityId,
+                      name: friendlyName,
+                      domain: domain,
+                      state: e.state.state,
+                      attributes: {
+                        friendly_name: friendlyName,
+                        ...e.state.attributes,
+                      },
+                      deviceTypeLabel: typeLabel,
+                      matterType:
+                        domain === "fan"
+                          ? "fan"
+                          : domain === "humidifier"
+                            ? "humidifier"
+                            : e.deviceType.name,
+                      // Registry info
+                      ...this.getHaRegistryInfo(e.entityId),
+                      // Accessory status
+                      exported: this.isEntityExported(e.entityId),
+                      composite: compositeDeviceId !== undefined,
+                      compositeActive: composite !== undefined,
+                      compositeDeviceId: compositeDeviceId ?? null,
+                      compositePrimaryEntityId,
+                      auxiliary: this.isAuxiliaryEntity(e.entityId),
+                      primaryEntityId:
+                        this.getPrimaryEntityId(e.entityId) ?? null,
+                      profileId:
+                        this.deviceOverrides[e.entityId] ??
+                        this.getAutomaticProfile(e.entityId, e.state) ??
+                        getDefaultExportProfileId(domain) ??
+                        null,
+                      profiles: getExportProfiles(domain),
+                      recommendation: recommendProtocolAndProfile({
+                        domain,
+                        attributes: e.state?.attributes,
+                      }),
+                      pairingCode: connection.pairingCode,
+                      manualPairingCode: connection.manualPairingCode,
+                      commissioned:
+                        this.isEntityExported(e.entityId) &&
+                        connection.commissioned,
+                      homeName: connection.homeName,
+                      controllerNames: connection.controllerNames,
+                      fabricCount: connection.fabricCount,
+                      matterFabrics: connection.fabrics,
+                      // Detect issues strictly on exported accessories (connection drops, unavailable state, active problems)
+                      hasIssue:
+                        this.isEntityExported(e.entityId) &&
+                        (this.entityProblems.has(e.entityId) ||
+                          isUnavailable(e.state)),
+                      diagnostics: this.entityDiagnostics.get(e.entityId) ?? [],
+                      nodeDiagnostics: {
+                        pinnedName:
+                          this.nodeIdentities.get(
+                            compositeDeviceId
+                              ? this.compositeStorageKey(compositeDeviceId)
+                              : e.entityId,
+                          ) ?? null,
+                        announcedName: (endpoint as any)?.deviceName ?? null,
+                        storeId:
+                          String((endpoint as any)?.deviceName ?? "").replace(
+                            /[ .]/g,
                             "",
-                          strategy:
-                            rec?.strategy || cap?.strategy || "unsupported",
-                          hasAudio: cap?.hasAudio ?? false,
-                          audioCodec: cap?.audioCodec ?? "none",
-                          videoCodec: cap?.videoCodec ?? "h264",
-                          liveViewStatus: cap?.hasLiveStream
-                            ? cap?.strategy === "passthrough_h264"
-                              ? "Passthrough H.264 (Sin transcodificación)"
-                              : cap?.strategy === "passthrough_video_only"
-                                ? "Passthrough H.264 (Video-only)"
-                                : "Transcodificación H.264 activa"
-                            : "Live View no disponible: Home Assistant no expone una fuente reproducible.",
-                          snapshotStatus: "Disponible (Home Assistant Proxy)",
-                          audioStatus: cap?.hasAudio
-                            ? `Audio activo (${cap?.audioCodec})`
-                            : "Sin audio (Video-only)",
-                          recordingStatus,
+                          ) || null,
+                        pendingRestore:
+                          this.pendingRestore.has(e.entityId) ||
+                          (compositeDeviceId
+                            ? this.pendingRestore.has(
+                                this.compositeStorageKey(compositeDeviceId),
+                              )
+                            : false),
+                        nodeOnline:
+                          (endpoint as any)?.serverNode?.lifecycle?.isOnline ??
+                          false,
+                        fabricCount: connection.fabricCount,
+                        mdnsInterface:
+                          process.env.MATTER_AIO_MDNS_IFACE ?? "auto",
+                      },
+                      logs: this.isEntityExported(e.entityId)
+                        ? this.getEntityErrorLogs(
+                            e.entityId,
+                            endpoint,
+                            allErrorLogs,
+                          )
+                        : [],
+                      homekitCamera:
+                        domain === "camera"
+                          ? (() => {
+                              const rec = this.homekitCameraRecords.get(
+                                e.entityId,
+                              );
+                              const cap = (e as CameraEntity).capabilities;
+                              const hksvCapable =
+                                rec?.hksvCapable ?? cap?.hksvCapable ?? false;
+                              const hksvEnabled = rec?.hksvEnabled ?? true;
+                              const hksvVerified = rec?.hksvVerified ?? false;
+                              const hksvState =
+                                rec?.hksvState ??
+                                (hksvCapable
+                                  ? hksvEnabled
+                                    ? "waiting_hub"
+                                    : "configurable"
+                                  : "not_capable");
+
+                              const linkedMotion = (e as CameraEntity)
+                                .homekitAccessory?.linkedMotionEntityId;
+
+                              let recordingStatus =
+                                "🔴 HKSV bloqueado (Sin fuente STREAM)";
+                              if (!cap?.hasLiveStream) {
+                                recordingStatus =
+                                  "🔴 HKSV bloqueado (Live View / Fuente no disponible)";
+                              } else if (hksvVerified) {
+                                recordingStatus =
+                                  "✅ HKSV verificado (Grabando en iCloud)";
+                              } else if (hksvState === "ready") {
+                                recordingStatus =
+                                  "🟡 HKSV habilitado, esperando evento";
+                              } else if (hksvState === "waiting_hub") {
+                                recordingStatus =
+                                  "⏳ Esperando Home Hub / iCloud+";
+                              } else if (hksvState === "configurable") {
+                                recordingStatus = "⚙️ HKSV configurable";
+                              } else if (hksvState === "error") {
+                                recordingStatus =
+                                  "⚠️ HKSV con error (Live View activo)";
+                              }
+
+                              return {
+                                published:
+                                  (e as CameraEntity).homekitAccessory
+                                    ?.isPublished ?? false,
+                                setupId: rec?.setupId,
+                                liveViewCapabilities: (
+                                  e as CameraEntity
+                                ).homekitAccessory?.getLiveViewCapabilitiesDiagnostic(),
+                                liveViewTelemetry: (
+                                  e as CameraEntity
+                                ).homekitAccessory?.delegate?.getLiveViewTelemetry(),
+                                isPaired:
+                                  (
+                                    e as CameraEntity
+                                  ).homekitAccessory?.isPaired() ??
+                                  rec?.isPaired ??
+                                  false,
+                                hksvCapable,
+                                hksvEnabled,
+                                hksvVerified,
+                                hksvState,
+                                port: rec?.port ?? 51830,
+                                pincode: rec?.pincode,
+                                username: rec?.username,
+                                setupUri:
+                                  (e as CameraEntity).homekitAccessory
+                                    ?.setupUri || "",
+                                strategy:
+                                  rec?.strategy ||
+                                  cap?.strategy ||
+                                  "unsupported",
+                                hasAudio: cap?.hasAudio ?? false,
+                                audioCodec: cap?.audioCodec ?? "none",
+                                videoCodec: cap?.videoCodec ?? "h264",
+                                liveViewStatus: cap?.hasLiveStream
+                                  ? cap?.strategy === "passthrough_h264"
+                                    ? "Passthrough H.264 (Sin transcodificación)"
+                                    : cap?.strategy === "passthrough_video_only"
+                                      ? "Passthrough H.264 (Video-only)"
+                                      : "Transcodificación H.264 activa"
+                                  : "Live View no disponible: Home Assistant no expone una fuente reproducible.",
+                                snapshotStatus:
+                                  "Disponible (Home Assistant Proxy)",
+                                audioStatus: cap?.hasAudio
+                                  ? `Audio activo (${cap?.audioCodec})`
+                                  : "Sin audio (Video-only)",
+                                recordingStatus,
+                                pairingState:
+                                  (
+                                    e as CameraEntity
+                                  ).homekitAccessory?.isPaired() ||
+                                  rec?.isPaired
+                                    ? "✅ Vinculado a Apple Home (Activo)"
+                                    : "⏳ Listo para vincular (Escanea el código QR en Apple Home)",
+                                motionSensorSupported: Boolean(linkedMotion),
+                                motionSensorEntityId: linkedMotion || null,
+                                motionSensorStatus: linkedMotion
+                                  ? `Integrado (Vinculado a ${linkedMotion})`
+                                  : "MotionSensor no disponible desde Home Assistant",
+                                ffmpegAvailable: Boolean(resolveFfmpegPath()),
+                                ffmpegPath:
+                                  resolveFfmpegPath() ||
+                                  "No instalado en el sistema",
+                                ffmpegVersion: getFfmpegVersion() || "N/A",
+                                firmwareRevision: HAP_FIRMWARE_DISPLAY,
+                              };
+                            })()
+                          : null,
+                      hapAccessory: (() => {
+                        const hapRec = this.hapAccessoryRecords.get(e.entityId);
+                        if (!hapRec) return null;
+                        const hapAcc = this.hapAccessories.get(e.entityId);
+                        return {
+                          published: hapRec.published ?? false,
+                          isPaired:
+                            hapAcc?.isPaired() ?? hapRec.isPaired ?? false,
+                          hapProfile: hapRec.hapProfile,
+                          alarmCodeConfigured: Boolean(hapRec.alarmCode),
+                          profileLabel:
+                            HAP_PROFILE_LABELS[hapRec.hapProfile] ||
+                            hapRec.hapProfile,
+                          pincode: hapRec.pincode,
+                          port: hapRec.port,
+                          username: hapRec.username,
+                          setupId: hapRec.setupId,
+                          setupUri: hapAcc?.setupUri || "",
+                          firmwareRevision: HAP_FIRMWARE_DISPLAY,
                           pairingState:
-                            (e as CameraEntity).homekitAccessory?.isPaired() ||
-                            rec?.isPaired
+                            hapAcc?.isPaired() || hapRec.isPaired
                               ? "✅ Vinculado a Apple Home (Activo)"
                               : "⏳ Listo para vincular (Escanea el código QR en Apple Home)",
-                          motionSensorSupported: Boolean(linkedMotion),
-                          motionSensorEntityId: linkedMotion || null,
-                          motionSensorStatus: linkedMotion
-                            ? `Integrado (Vinculado a ${linkedMotion})`
-                            : "MotionSensor no disponible desde Home Assistant",
-                          ffmpegAvailable: Boolean(resolveFfmpegPath()),
-                          ffmpegPath:
-                            resolveFfmpegPath() || "No instalado en el sistema",
-                          ffmpegVersion: getFfmpegVersion() || "N/A",
-                          firmwareRevision: HAP_FIRMWARE_DISPLAY,
                         };
-                      })()
-                    : null,
-                hapAccessory: (() => {
-                  const hapRec = this.hapAccessoryRecords.get(e.entityId);
-                  if (!hapRec) return null;
-                  const hapAcc = this.hapAccessories.get(e.entityId);
-                  return {
-                    published: hapRec.published ?? false,
-                    isPaired: hapAcc?.isPaired() ?? hapRec.isPaired ?? false,
-                    hapProfile: hapRec.hapProfile,
-                    alarmCodeConfigured: Boolean(hapRec.alarmCode),
-                    profileLabel:
-                      HAP_PROFILE_LABELS[hapRec.hapProfile] ||
-                      hapRec.hapProfile,
-                    pincode: hapRec.pincode,
-                    port: hapRec.port,
-                    username: hapRec.username,
-                    setupId: hapRec.setupId,
-                    setupUri: hapAcc?.setupUri || "",
-                    firmwareRevision: HAP_FIRMWARE_DISPLAY,
-                    pairingState:
-                      hapAcc?.isPaired() || hapRec.isPaired
-                        ? "✅ Vinculado a Apple Home (Activo)"
-                        : "⏳ Listo para vincular (Escanea el código QR en Apple Home)",
-                  };
-                })(),
+                      })(),
+                    });
+                  }
+                  const mqttResults = Array.from(
+                    this.mqttEntities.values(),
+                  ).map((m) => {
+                    const endpoint = this.matterbridgeDevices.get(m.entityId);
+                    const connection = this.getMatterConnectionInfo(endpoint);
+                    return {
+                      entityId: m.entityId,
+                      name: m.friendlyName,
+                      domain: m.domain,
+                      state: m.getStateString(),
+                      origin: "mqtt",
+                      attributes: {
+                        friendly_name: m.friendlyName,
+                        ...m.attributes,
+                      },
+                      deviceTypeLabel:
+                        "MQTT " +
+                        (m.domain.charAt(0).toUpperCase() + m.domain.slice(1)),
+                      matterType: m.deviceType.name,
+                      device_id: m.deviceId,
+                      device_name: m.deviceName,
+                      area_id: null,
+                      area_name: m.areaName,
+                      manufacturer: m.manufacturer,
+                      model: m.model,
+                      entity_registry_id: null,
+                      platform: "mqtt",
+                      exported: this.isEntityExported(m.entityId),
+                      composite: false,
+                      compositeActive: false,
+                      compositeDeviceId: null,
+                      compositePrimaryEntityId: null,
+                      auxiliary: false,
+                      primaryEntityId: null,
+                      profileId: null,
+                      profiles: [],
+                      pairingCode: connection.pairingCode,
+                      manualPairingCode: connection.manualPairingCode,
+                      commissioned:
+                        this.isEntityExported(m.entityId) &&
+                        connection.commissioned,
+                      homeName: connection.homeName,
+                      controllerNames: connection.controllerNames,
+                      fabricCount: connection.fabricCount,
+                      matterFabrics: connection.fabrics,
+                      hasIssue: (() => {
+                        const stateStr = String(
+                          m.getStateString() ?? "",
+                        ).toLowerCase();
+                        const isMqttDown =
+                          stateStr === "offline" ||
+                          stateStr === "unavailable" ||
+                          stateStr === "unknown";
+                        return this.isEntityExported(m.entityId) && isMqttDown;
+                      })(),
+                      diagnostics: this.entityDiagnostics.get(m.entityId) ?? [],
+                      logs: this.getEntityErrorLogs(
+                        m.entityId,
+                        endpoint,
+                        allErrorLogs,
+                      ),
+                    };
+                  });
+
+                  return Buffer.from(
+                    JSON.stringify([...result, ...mqttResults]),
+                    "utf8",
+                  );
+                } finally {
+                  this.inventoryMembers = undefined;
+                  this.inventoryRegistry = undefined;
+                }
+              })().finally(() => {
+                this.devicesApiInFlight = undefined;
               });
             }
-            const mqttResults = Array.from(this.mqttEntities.values()).map(
-              (m) => {
-                const endpoint = this.matterbridgeDevices.get(m.entityId);
-                const connection = this.getMatterConnectionInfo(endpoint);
-                return {
-                  entityId: m.entityId,
-                  name: m.friendlyName,
-                  domain: m.domain,
-                  state: m.getStateString(),
-                  origin: "mqtt",
-                  attributes: {
-                    friendly_name: m.friendlyName,
-                    ...m.attributes,
-                  },
-                  deviceTypeLabel:
-                    "MQTT " +
-                    (m.domain.charAt(0).toUpperCase() + m.domain.slice(1)),
-                  matterType: m.deviceType.name,
-                  device_id: m.deviceId,
-                  device_name: m.deviceName,
-                  area_id: null,
-                  area_name: m.areaName,
-                  manufacturer: m.manufacturer,
-                  model: m.model,
-                  entity_registry_id: null,
-                  platform: "mqtt",
-                  exported: this.isEntityExported(m.entityId),
-                  composite: false,
-                  compositeActive: false,
-                  compositeDeviceId: null,
-                  compositePrimaryEntityId: null,
-                  auxiliary: false,
-                  primaryEntityId: null,
-                  profileId: null,
-                  profiles: [],
-                  pairingCode: connection.pairingCode,
-                  manualPairingCode: connection.manualPairingCode,
-                  commissioned:
-                    this.isEntityExported(m.entityId) &&
-                    connection.commissioned,
-                  homeName: connection.homeName,
-                  controllerNames: connection.controllerNames,
-                  fabricCount: connection.fabricCount,
-                  matterFabrics: connection.fabrics,
-                  hasIssue: (() => {
-                    const stateStr = String(
-                      m.getStateString() ?? "",
-                    ).toLowerCase();
-                    const isMqttDown =
-                      stateStr === "offline" ||
-                      stateStr === "unavailable" ||
-                      stateStr === "unknown";
-                    return this.isEntityExported(m.entityId) && isMqttDown;
-                  })(),
-                  diagnostics: this.entityDiagnostics.get(m.entityId) ?? [],
-                  logs: this.getEntityErrorLogs(
-                    m.entityId,
-                    endpoint,
-                    allErrorLogs,
-                  ),
-                };
-              },
-            );
-
+            const payload = await this.devicesApiInFlight;
             res.writeHead(200, {
               "Content-Type": "application/json; charset=utf-8",
+              "Content-Length": String(payload.length),
             });
-            res.end(JSON.stringify([...result, ...mqttResults]));
+            res.end(payload);
           } catch (err: any) {
             this.log.error(
               `Error in /api/custom/devices: ${err?.message || err}`,
@@ -7070,9 +7119,6 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             res.end(
               JSON.stringify({ error: "No se pudo cargar el inventario" }),
             );
-          } finally {
-            this.inventoryMembers = undefined;
-            this.inventoryRegistry = undefined;
           }
           return;
         }
@@ -7977,7 +8023,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             } catch {
               cleanup();
             }
-          }, 15000);
+          }, 15000).unref();
 
           req.on("close", cleanup);
           req.on("error", cleanup);

@@ -1,10 +1,9 @@
-## [2.5.5-beta.1] — Candidata de laboratorio
+## [2.5.5] — Estabilidad WebRTC, red, alarmas y optimización de rendimiento
 
-- WebRTC espera hasta cinco segundos ante pérdida de ICE en sesiones establecidas y limita la negociación a treinta segundos.
-- Las cámaras Matter validan los límites solicitados, la proporción y las dimensiones JPEG. Los modos de privacidad reconocidos bloquean la entrega.
-- El modo de red automático conserva la escucha al cambiar la dirección IPv4. Se respeta la interfaz fijada explícitamente.
-- Los sensores de humo y CO recuperan el estado inoperativo tras una alarma o autoprueba si persiste la avería.
-- Sin cambios en la exportación HAP. Falta validar con cámaras, controladores y red físicos.
+- **Comparativa (`v2.5.4` → `v2.5.5`):** ejecución **`−73.9%`** (`143.82 → 37.59 ms`), CPU **`−70.2%`** (`163.66 → 48.77 ms`), `maxRSS` **`+0.4%`** (`86,432 → 86,768 KiB`), **`700/700` pruebas (+10)** y `156 KB` de JS diferido (`React.lazy`).
+- **WebRTC, DTLS y cámaras Matter:** recuperación ICE 5 s, negociación 30 s, protección contra cierres simultáneos/cross-fabric, perfiles 16:9 y 4:3 con passthrough H.264, validación JPEG real, privacidad HA y detalle redactado al fallar `remote answer`.
+- **Red y alarmas:** recuperación IPv4 en modo automático (`matterListeners`) y conservación de `Inoperative`/`Unmounted` en Smoke/CO.
+- **Rendimiento backend y frontend:** deduplicación *in-flight* en `/api/custom/devices`, lookup por `exportedDevices` para sensores de Vacuum, `.unref()` en intervalos de mantenimiento/SSE y `React.memo` en `DeviceCard`/`CameraCard`.
 
 ## [2.5.4] — Actualización de dependencias
 

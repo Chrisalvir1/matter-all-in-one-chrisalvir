@@ -78,7 +78,7 @@ export function extractCameraBrand(item: CameraRecord | DeviceRecord): string {
   return "Marca no identificada";
 }
 
-export const CameraCard: React.FC<CameraCardProps> = ({
+const CameraCardInner: React.FC<CameraCardProps> = ({
   haDevice,
   onConfigure,
 }) => {
@@ -242,3 +242,8 @@ export const CameraCard: React.FC<CameraCardProps> = ({
     </article>
   );
 };
+
+export const CameraCard = React.memo(
+  CameraCardInner,
+  (prev, next) => prev.haDevice === next.haDevice,
+);
