@@ -14,7 +14,9 @@ export function selectLanInterface(interfaces = networkInterfaces()) {
     const hasIpv4 = addresses.some((a) => a.family === "IPv4" && !a.internal && !a.address?.startsWith("169.254."));
     if (hasIpv4) return name;
   }
-  return undefined;
+  return Object.entries(interfaces || {}).find(([name, entries]) =>
+    !isVirtualInterface(name) && entries?.some(a=>!a.internal && a.family==="IPv6" && /^fe[89ab]/i.test(a.address))
+  )?.[0];
 }
 
 export async function canBindIpv4(address) {
@@ -112,4 +114,13 @@ export function nativeNetworkOptions(interfaceName = process.env.MATTER_AIO_MDNS
     listeningAddressIpv6: `${unscoped}%${resolvedIface}`,
     ipv6LinkLocalAvailable: true,
   };
+}
+
+
+// Matter.js 0.18.2 already refreshes multicast memberships and mDNS records
+// on Network.interfacesChanged. A unicast socket pinned to yesterday's DHCP
+// lease cannot receive CASE after that refresh. Keep explicit LAN pins.
+export function matterListeners(options, requested=process.env.MATTER_AIO_MDNS_IFACE) {
+  const fixed = requested && requested !== "auto" && options.listeningAddressIpv4;
+  return { ipv4:options.ipv4, ...(fixed ? { listeningAddressIpv4:fixed } : {}) };
 }

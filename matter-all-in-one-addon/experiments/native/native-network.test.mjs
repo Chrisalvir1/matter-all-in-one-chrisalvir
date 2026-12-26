@@ -92,3 +92,36 @@ test("automatic pairing uses LAN even when Supervisor interfaces appear first", 
   assert.equal(nativeNetworkOptions("auto", interfaces).interfaceName, "eth0");
   assert.equal(nativeNetworkOptions("hassio", interfaces).interfaceName, "hassio");
 });
+
+import {Network} from "@matter/general";
+import {matterListeners} from "./native-network.mjs";
+import {isPortFree} from "./compat/port-transports.js";
+import dgram from "node:dgram";
+
+test("Matter.js observer detects DHCP, IPv6 replacement, interface move, outage and recovery",async()=>{
+ let name="eth0",ipV4=["192.0.2.2"],ipV6=["fe80::1"];
+ class Lab extends Network{
+   getNetInterfaces(){return name?[{name}]:[]}
+   getIpMac(){return {mac:"02:00:00:00:00:01",ipV4,ipV6}}
+ }
+ const network=new Lab(),seen=[];
+ try{
+ network.interfacesChanged.on(names=>{seen.push(names)});
+ await network.checkInterfaces();
+ ipV4=["192.0.2.3"];await network.checkInterfaces();
+ ipV6=["fe80::2"];await network.checkInterfaces();
+ name="eth1";await network.checkInterfaces();
+ name="";await network.checkInterfaces();
+ name="eth1";await network.checkInterfaces();await network.checkInterfaces();
+ assert.deepEqual(seen,[["eth0"],["eth0"],["eth0","eth1"],["eth1"],["eth1"]]);
+ const opts={ipv4:true,listeningAddressIpv4:ipV4[0]};
+ assert.deepEqual(matterListeners(opts,"auto"),{ipv4:true});
+ assert.deepEqual(matterListeners(opts,"eth1"),opts);
+ assert.equal(selectLanInterface({eth1:[{family:"IPv6",address:"fe80::2"}]}),"eth1");
+ }finally{await network.close()}
+});
+test("occupied IPv4 UDP port cannot be used for combined transport",async()=>{
+ const socket=dgram.createSocket("udp4");
+ await new Promise(resolve=>socket.bind(0,"0.0.0.0",resolve));
+ try{assert.equal(await isPortFree(socket.address().port,"tcp+udp"),false)}finally{socket.close()}
+});

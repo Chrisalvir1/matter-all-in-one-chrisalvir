@@ -1,3 +1,4 @@
+import { privateCamera } from "../camera/matter/media-policy.js";
 /**
  * CameraEntity — Home Assistant Camera entity with Dual-Track Export:
  *
@@ -364,6 +365,7 @@ export class CameraEntity extends BaseEntity {
     _isInitialSync = false,
   ): Promise<void> {
     this.state = state;
+    this.sessionManager.setPrivacy(privateCamera(state));
     this.updateHomeKitState(state);
 
     const accessory = this.homekitAccessory;

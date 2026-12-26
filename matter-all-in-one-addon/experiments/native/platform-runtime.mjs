@@ -8,7 +8,7 @@ import {join} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
 import {isPortFree} from "@miao/native-endpoints/utils";
 import {ServerNode,VendorId} from "@matter/main";
-import {canBindIpv4, canBindIpv6LinkLocal, resolveBindableNetworkOptions} from "./native-network.mjs";
+import {canBindIpv4, matterListeners, resolveBindableNetworkOptions} from "./native-network.mjs";
 import {assertDisposableNativeData} from "./native-services.mjs";
 import {acquireNativeLease} from "./native-lease.mjs";
 import {handleRuntimeApi} from "./runtime-api.mjs";
@@ -294,7 +294,7 @@ export class PlatformRuntime {
    const maiocVersion=getMaiocVersion();
    const softwareVersionString=formatMatterSoftwareVersionString(maiocVersion);
    const initialSoftwareVersion=computeMonotonicMatterSoftwareVersion(maiocVersion);
-   const node=await ServerNode.create({id:p.storeId,network:{ipv4:netOpts.ipv4,...(netOpts.listeningAddressIpv4?{listeningAddressIpv4:netOpts.listeningAddressIpv4}:{}),port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
+   const node=await ServerNode.create({id:p.storeId,network:{...matterListeners(netOpts),port:p.port},commissioning:{passcode:20202021,discriminator:p.discriminator},
      productDescription:{name:ep.deviceName,deviceType:ep.deviceType},
      basicInformation:{vendorId:VendorId(ep.vendorId),vendorName:ep.vendorName,productId:ep.productId,productName:ep.productName,nodeLabel:ep.deviceName,serialNumber:ep.serialNumber,uniqueId:ep.uniqueId,softwareVersion:initialSoftwareVersion,softwareVersionString}});
    createdNode=node;

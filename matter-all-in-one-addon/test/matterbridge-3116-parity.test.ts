@@ -42,7 +42,7 @@ describe("Matterbridge 3.11.6 functional parity & CHIP conformance on MIAO endpo
   async function createTestServer(id: string, endpoint: MatterbridgeEndpoint) {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), `miao-3116-${id}-`));
     const node = await ServerNode.create({
-      id,
+      id: path.basename(dir),
       network: { port: 0 },
       storage: { path: dir },
       commissioning: { passcode: 20202021, discriminator: 3840 },
@@ -65,6 +65,42 @@ describe("Matterbridge 3.11.6 functional parity & CHIP conformance on MIAO endpo
     return node;
   }
 
+  it("preserves explicit Inoperative across alarm and test, enables Unmounted only by request", async () => {
+    const { SmokeCoAlarm: C } =
+      await import("@matter/types/clusters/smoke-co-alarm");
+    const E = C.ExpressedState;
+    for (const mounted of [undefined, true]) {
+      const ep = new MatterbridgeEndpoint(MatterDeviceTypes.smokeCoAlarm, {
+        id: "alarm" + String(mounted),
+      });
+      ep.createDefaultSmokeCOAlarmClusterServer(undefined, undefined, mounted);
+      await createTestServer("alarm" + String(mounted), ep);
+      expect((ep.state as any).smokeCoAlarm.unmounted).toBe(mounted);
+      if (mounted) {
+        expect((ep.state as any).smokeCoAlarm.expressedState).toBe(
+          E.Inoperative,
+        );
+        continue;
+      }
+      const write = async (patch: any) => {
+        await ep.act((a: any) => {
+          Object.assign(a.smokeCoAlarm.state, patch);
+        });
+        return (ep.state as any).smokeCoAlarm.expressedState;
+      };
+      await write({ hardwareFaultAlert: true });
+      await write({ expressedState: E.Inoperative });
+      expect(await write({ smokeState: C.AlarmState.Critical })).toBe(
+        E.SmokeAlarm,
+      );
+      expect(await write({ smokeState: C.AlarmState.Normal })).toBe(
+        E.Inoperative,
+      );
+      expect(await write({ testInProgress: true })).toBe(E.Testing);
+      expect(await write({ testInProgress: false })).toBe(E.Inoperative);
+      expect(await write({ hardwareFaultAlert: false })).toBe(E.Normal);
+    }
+  });
   it("enforces ExecuteIfOff on LevelControl & ColorControl and executes OnOff timed/effect commands", async () => {
     const light = new MatterbridgeEndpoint(extendedColorLight, {
       id: "mb3116_light",

@@ -1,3 +1,16 @@
+import { Node, ServerNode } from "@matter/node";
+import { WebRtcTransportRequestorClient as Requestor } from "@matter/node/behaviors/web-rtc-transport-requestor";
+import { WebRtcTransportDefinitions as W } from "@matter/types/clusters/web-rtc-transport-definitions";
+import { Status } from "@matter/types/globals";
+import {
+  profiles,
+  negotiate,
+  within,
+  reject,
+  privateCamera,
+  jpegSize,
+} from "./media-policy.js";
+import type { MatterActiveSession } from "./camera-session-manager.js";
 import {
   MatterbridgeEndpoint,
   DeviceTypeDefinition,
@@ -76,36 +89,123 @@ export class CameraEndpointBuilder {
 
     const maxPresets = Math.min(5, capabilities.maxPresets || 5);
 
+    const blocked = () =>
+      privateCamera(platform?.ha?.hassStates?.get(entityId)) ||
+      sessionManager.privateMode;
+    const check = () => {
+      if (blocked()) reject(Status.InvalidInState);
+    };
+    const fetchImage = async () => {
+      check();
+      const data = await platform.ha.fetchSnapshot(entityId);
+      check();
+      return data;
+    };
+    const snapshot =
+      capabilities.snapshotSupported &&
+      platform?.ha?.fetchSnapshot &&
+      !blocked()
+        ? jpegSize(await fetchImage().catch(() => undefined))
+        : undefined;
+    const features = [CameraAvStreamManagement.Feature.Video];
+    if (snapshot) features.push(CameraAvStreamManagement.Feature.Snapshot);
+    if (capabilities.hasAudio)
+      features.push(CameraAvStreamManagement.Feature.Audio);
     class CustomCameraAvStreamManagementServer extends CameraAvStreamManagementServer.with(
-      CameraAvStreamManagement.Feature.Video,
+      ...(features as any),
     ) {
+      override initialize() {
+        const result = super.initialize();
+        for (const key of [
+          "allocatedVideoStreams",
+          "allocatedAudioStreams",
+          "allocatedSnapshotStreams",
+        ]) {
+          const list = (this.state as any)[key];
+          if (list) for (const stream of list) stream.referenceCount = 0;
+        }
+        return result;
+      }
       async videoStreamAllocate(request: any) {
-        const session = sessionManager.allocateSession(
-          request.streamUsage ?? 3,
+        check();
+        negotiate(capabilities, request);
+        return {
+          videoStreamId: this.allocate("Video", request).videoStreamId!,
+        };
+      }
+      async audioStreamAllocate(r: any) {
+        check();
+        if (
+          !capabilities.hasAudio ||
+          r.streamUsage !== 3 ||
+          r.audioCodec !== 0 ||
+          r.sampleRate !== 48000 ||
+          r.channelCount !== 2 ||
+          r.bitDepth !== 16 ||
+          r.bitRate !== 64000
+        )
+          reject();
+        return { audioStreamId: this.allocate("Audio", r).audioStreamId! };
+      }
+      async snapshotStreamAllocate(r: any) {
+        check();
+        if (
+          !snapshot ||
+          r.imageCodec !== 0 ||
+          !within(snapshot, r) ||
+          r.maxFrameRate > 1 ||
+          r.watermarkEnabled ||
+          r.osdEnabled
+        )
+          reject();
+        const { maxFrameRate, ...settings } = r;
+        return {
+          snapshotStreamId: this.allocate("Snapshot", {
+            ...settings,
+            frameRate: maxFrameRate,
+            encodedPixels: false,
+            hardwareEncoder: false,
+          }).snapshotStreamId!,
+        };
+      }
+      private allocate(kind: string, r: any): Record<string, number> {
+        const key = "allocated" + kind + "Streams",
+          id = kind.toLowerCase() + "StreamId";
+        const list = (this.state as any)[key];
+        const existing = list.find((x: any) =>
+          Object.keys(r).every(
+            (k) => JSON.stringify(x[k]) === JSON.stringify(r[k]),
+          ),
         );
-        return { videoStreamId: session.videoStreamId || 1 };
+        if (existing) return { [id]: existing[id] };
+        if (list.length >= 2) reject(Status.ResourceExhausted);
+        const value = list.some((x: any) => x[id] === 0) ? 1 : 0;
+        (this.state as any)[key] = [
+          ...list,
+          { ...r, [id]: value, referenceCount: 0 },
+        ];
+        return { [id]: value };
       }
-      async videoStreamDeallocate(request: any) {
-        for (const session of sessionManager.getActiveSessions()) {
-          if (session.videoStreamId === request.videoStreamId)
-            await sessionManager.cleanupSession(session.sessionId);
-        }
+      private remove(kind: string, r: any) {
+        const key = "allocated" + kind + "Streams",
+          id = kind.toLowerCase() + "StreamId";
+        const list = (this.state as any)[key],
+          found = list.find((x: any) => x[id] === r[id]);
+        if (!found) reject(Status.NotFound);
+        if (found.referenceCount) reject(Status.InvalidInState);
+        (this.state as any)[key] = list.filter((x: any) => x[id] !== r[id]);
       }
-      async audioStreamAllocate(request: any) {
-        const session = sessionManager.allocateSession(
-          request.streamUsage ?? 3,
-        );
-        session.audioStreamId = session.videoStreamId;
-        return { audioStreamId: session.audioStreamId };
+      async videoStreamDeallocate(r: any) {
+        this.remove("Video", r);
       }
-      async audioStreamDeallocate(request: any) {
-        for (const session of sessionManager.getActiveSessions()) {
-          if (session.audioStreamId === request.audioStreamId)
-            await sessionManager.cleanupSession(session.sessionId);
-        }
+      async audioStreamDeallocate(r: any) {
+        this.remove("Audio", r);
+      }
+      async snapshotStreamDeallocate(r: any) {
+        this.remove("Snapshot", r);
       }
       async setStreamPriorities(request: any) {
-        const priorities = request.streamUsagePriorities;
+        const priorities = request.streamPriorities;
         if (
           !Array.isArray(priorities) ||
           priorities.length !== 1 ||
@@ -123,33 +223,185 @@ export class CameraEndpointBuilder {
       async mptzMoveToPreset(request: any) {
         await adapter.handleMptzMoveToPreset(request);
       }
-      async takeSnapshot(_request: any): Promise<never> {
-        throw new Error("Snapshot must use the CaptureSnapshot command");
-      }
-      async captureSnapshot(_request: any): Promise<never> {
-        // This endpoint advertises Video, not Snapshot. Do not invent an image
-        // or its dimensions when the source has no negotiated snapshot stream.
-        throw new Error(
-          "Snapshot is not supported by this video endpoint; use the HAP camera snapshot",
+      async captureSnapshot(r: any) {
+        check();
+        const list = (this.state as any).allocatedSnapshotStreams;
+        const stream = list?.find(
+          (x: any) =>
+            r.snapshotStreamId === null ||
+            x.snapshotStreamId === r.snapshotStreamId,
         );
+        if (!stream) reject(Status.NotFound);
+        if (
+          !snapshot ||
+          snapshot.width !== r.requestedResolution.width ||
+          snapshot.height !== r.requestedResolution.height ||
+          !within(snapshot, stream)
+        )
+          reject();
+        const data = await fetchImage(),
+          resolution = jpegSize(data);
+        if (
+          !resolution ||
+          resolution.width !== snapshot.width ||
+          resolution.height !== snapshot.height
+        )
+          reject(Status.Failure);
+        return { data, imageCodec: 0, resolution };
       }
     }
-
     class CustomWebRtcTransportProviderServer extends WebRtcTransportProviderServer {
-      async solicitOffer(request: any) {
-        return await adapter.handleSolicitOffer(request, endpoint);
+      override initialize() {
+        const result = super.initialize();
+        this.state.currentSessions = [];
+        return result;
       }
-      async provideOffer(request: any) {
-        return await adapter.handleProvideOffer(request, endpoint);
+      private peer() {
+        const s = (this.context as any).session;
+        if (!s?.fabric || s.peerNodeId == null)
+          reject(Status.UnsupportedAccess);
+        return { fabricIndex: s.fabric.fabricIndex, peerNodeId: s.peerNodeId };
       }
-      async provideAnswer(request: any) {
-        await adapter.handleProvideAnswer(request);
+      private owned(id: number) {
+        const p = this.peer();
+        return (
+          this.state.currentSessions.find(
+            (x) =>
+              x.id === id &&
+              x.fabricIndex === p.fabricIndex &&
+              x.peerNodeId === p.peerNodeId,
+          ) ?? reject(Status.NotFound)
+        );
       }
-      async provideIceCandidates(request: any) {
-        await adapter.handleProvideIceCandidates(request);
+      private adjust(row: any, by: number) {
+        const av = this.agent.get(CustomCameraAvStreamManagementServer)
+          .state as any;
+        for (const kind of ["video", "audio"]) {
+          const id = kind + "StreamId";
+          const stream = av[
+            kind === "video" ? "allocatedVideoStreams" : "allocatedAudioStreams"
+          ]?.find((x: any) => x[id] === row[id]);
+          if (stream)
+            stream.referenceCount = Math.max(0, stream.referenceCount + by);
+        }
       }
-      async endSession(request: any) {
-        await adapter.handleEndSession(request);
+      release(id: number) {
+        const row = this.state.currentSessions.find((x) => x.id === id);
+        if (!row) return;
+        this.adjust(row, -1);
+        this.state.currentSessions = this.state.currentSessions.filter(
+          (x) => x.id !== id,
+        );
+      }
+      private async start(r: any, offer: boolean) {
+        check();
+        const peer = this.peer(),
+          target = r.originatingEndpointId;
+        const av = this.agent.get(CustomCameraAvStreamManagementServer);
+        await this.context.transaction.lock(this, av);
+        const select = (kind: string, list: any[]) => {
+          const ids =
+            r[kind + "Streams"] ??
+            (r[kind + "StreamId"] != null ? [r[kind + "StreamId"]] : []);
+          if (ids.length > 1) reject();
+          const match = list?.find(
+            (x) =>
+              x.streamUsage === r.streamUsage &&
+              (!ids.length || x[kind + "StreamId"] === ids[0]),
+          );
+          if (ids.length && !match) reject(Status.NotFound);
+          return match;
+        };
+        const video =
+          select("video", (av.state as any).allocatedVideoStreams) ?? reject();
+        const audio =
+          r.audioStreams !== undefined || r.audioStreamId !== undefined
+            ? select("audio", (av.state as any).allocatedAudioStreams)
+            : undefined;
+        const plan = negotiate(capabilities, video);
+        const send = async (name: string, args: any) => {
+          const remote = await (
+            Node.forEndpoint(endpoint) as ServerNode
+          ).peers.forAddress({
+            nodeId: peer.peerNodeId,
+            fabricIndex: peer.fabricIndex,
+          });
+          const ep = remote.endpoints.require(target);
+          ep.behaviors.require(Requestor);
+          await (ep.commandsOf(Requestor) as any)[name](args);
+        };
+        let owned!: MatterActiveSession;
+        const hooks = {
+          configure: (session: MatterActiveSession) => {
+            owned = session;
+            session.videoStreamId = video.videoStreamId;
+            session.audioStreamId = audio?.audioStreamId;
+            session.video = plan;
+            session.onEnd = (reason) => {
+              const id = session.sessionId;
+              void Promise.resolve(
+                endpoint.act((agent) =>
+                  agent.get(CustomWebRtcTransportProviderServer).release(id),
+                ),
+              )
+                .then(() => send("end", { webRtcSessionId: id, reason }))
+                .catch(() =>
+                  platform.log?.warn?.("Matter camera End delivery failed"),
+                );
+            };
+          },
+          invokeBehaviorCommand: (_: string, name: string, args: any) => {
+            setImmediate(() => {
+              if (owned.state === "active")
+                void send(name, args).catch(() => {
+                  void sessionManager.finish(
+                    owned,
+                    W.WebRtcEndReason.IceFailed,
+                  );
+                });
+            });
+          },
+        };
+        const response = offer
+          ? await adapter.handleProvideOffer(r, hooks)
+          : await adapter.handleSolicitOffer(r, hooks);
+        if (owned.state !== "active" || blocked()) {
+          await sessionManager.cleanupSession(owned.sessionId);
+          reject(Status.InvalidInState);
+        }
+        const row = {
+          ...peer,
+          id: owned.sessionId,
+          peerEndpointId: target,
+          streamUsage: r.streamUsage,
+          metadataEnabled: false,
+          videoStreamId: owned.videoStreamId,
+          audioStreamId: owned.audioStreamId ?? null,
+          videoStreams: [video.videoStreamId],
+          audioStreams: audio ? [audio.audioStreamId] : [],
+        };
+        this.adjust(row, 1);
+        this.state.currentSessions = [...this.state.currentSessions, row];
+        return response;
+      }
+      async solicitOffer(r: any): Promise<any> {
+        return this.start(r, false);
+      }
+      async provideOffer(r: any): Promise<any> {
+        return this.start(r, true);
+      }
+      async provideAnswer(r: any) {
+        this.owned(r.webRtcSessionId);
+        await adapter.handleProvideAnswer(r);
+      }
+      async provideIceCandidates(r: any) {
+        this.owned(r.webRtcSessionId);
+        await adapter.handleProvideIceCandidates(r);
+      }
+      async endSession(r: any) {
+        this.owned(r.webRtcSessionId);
+        this.release(r.webRtcSessionId);
+        await adapter.handleEndSession(r);
       }
     }
 
@@ -169,18 +421,20 @@ export class CameraEndpointBuilder {
       supportedStreamUsages: [3], // StreamUsage.LiveView = 3
       allocatedVideoStreams: [],
       currentFrameRate: fps,
-      rateDistortionTradeOffPoints: [
-        {
-          codec: 0, // VideoCodec.H264 = 0
-          resolution: { width, height },
-          minBitRate: 500000,
-        },
-        {
-          codec: 1, // VideoCodec.H265 / HEVC = 1 (Matter 1.6.1 official)
-          resolution: { width, height },
-          minBitRate: 350000,
-        },
-      ],
+      rateDistortionTradeOffPoints: profiles({ width, height }),
+      ...(snapshot
+        ? {
+            snapshotCapabilities: [
+              {
+                resolution: snapshot,
+                maxFrameRate: 1,
+                imageCodec: 0,
+                requiresEncodedPixels: false,
+              },
+            ],
+            allocatedSnapshotStreams: [],
+          }
+        : {}),
       viewport: {
         x1: 0,
         y1: 0,
@@ -191,7 +445,7 @@ export class CameraEndpointBuilder {
       maxNetworkBandwidth: 10000000,
       streamUsagePriorities: [3],
       maxPresets,
-      dptzStreams: [1],
+      dptzStreams: [],
       mptzPresets: (capabilities.ptzZones || []).map((z: any) => ({
         id: z.id,
         name: z.name,
@@ -245,11 +499,11 @@ export class CameraEndpointBuilder {
       },
     );
 
-    // This Video endpoint has no negotiated Snapshot or Chime feature. Do not
+    // Legacy UI calls cannot negotiate streams. Do not
     // acknowledge these legacy UI calls as executed hardware actions.
     (endpoint as any).addCommandHandler?.("TakeSnapshot", async () => {
       throw new Error(
-        "Use the HAP camera snapshot; this Matter video endpoint does not support snapshots",
+        "Use Matter CaptureSnapshot with a negotiated snapshot stream",
       );
     });
     (endpoint as any).addCommandHandler?.("Chime", async () => {

@@ -1,3 +1,7 @@
+import { WebRtcTransportDefinitions as W } from "@matter/types/clusters/web-rtc-transport-definitions";
+import { StatusResponseError } from "@matter/types/common";
+import { Status } from "@matter/types/globals";
+const Reason = W.WebRtcEndReason;
 import type { ChildProcess } from "node:child_process";
 import type { Socket } from "node:dgram";
 import type { RTCPeerConnection } from "werift";
@@ -33,12 +37,32 @@ export interface MatterActiveSession {
   audioPort?: number;
   inactivityTimer?: NodeJS.Timeout;
 
+  established?: boolean;
+  negotiationTimer?: NodeJS.Timeout;
+  iceTimer?: NodeJS.Timeout;
+  dtlsTimer?: NodeJS.Timeout;
+  dispose: Array<() => void>;
+  onEnd?: (reason: number) => void;
+  video?: {
+    width: number;
+    height: number;
+    bitrate: number;
+    fps: number;
+    copy?: boolean;
+  };
   metrics: SessionMetrics;
   viewport?: { x: number; y: number; width: number; height: number };
   currentPreset?: number;
 }
 
 export class CameraSessionManager {
+  privateMode = false;
+  setPrivacy(value: boolean) {
+    this.privateMode = value;
+    if (value)
+      for (const s of this.sessions.values())
+        void this.finish(s, Reason.PrivacyMode);
+  }
   private nextSessionId = 1;
   private nextStreamId = 1;
   private sessions = new Map<number, MatterActiveSession>();
@@ -50,19 +74,30 @@ export class CameraSessionManager {
     streamUsage = 3,
     remoteEndpointId?: number,
   ): MatterActiveSession {
+    if (this.privateMode)
+      throw new StatusResponseError("Privacy enabled", Status.InvalidInState);
     if (this.sessions.size >= this.maxConcurrentSessions) {
-      // Clean up oldest inactive session if limit reached
-      const oldest = Array.from(this.sessions.values()).sort(
-        (a, b) => a.lastActivity - b.lastActivity,
-      )[0];
-      if (oldest) {
-        void this.cleanupSession(oldest.sessionId);
-      }
+      const idle = [...this.sessions.values()].find(
+        (s) =>
+          !s.negotiationTimer &&
+          !s.established &&
+          !s.peerConnection &&
+          !s.ffmpegProcess &&
+          !s.videoSocket &&
+          !s.audioSocket,
+      );
+      if (!idle)
+        throw new StatusResponseError("Camera busy", Status.ResourceExhausted);
+      void this.cleanupSession(idle.sessionId);
     }
-
-    const sessionId = this.nextSessionId++;
+    while (
+      this.sessions.has(this.nextSessionId) ||
+      this.cleanups.has(this.nextSessionId)
+    )
+      this.nextSessionId = (this.nextSessionId % 65535) + 1;
+    const sessionId = this.nextSessionId;
+    this.nextSessionId = (sessionId % 65535) + 1;
     const videoStreamId = this.nextStreamId++;
-
     const session: MatterActiveSession = {
       sessionId,
       streamUsage,
@@ -70,6 +105,7 @@ export class CameraSessionManager {
       createdAt: Date.now(),
       lastActivity: Date.now(),
       iceCandidates: [],
+      dispose: [],
       state: "active",
       remoteEndpointId,
       metrics: {
@@ -92,7 +128,8 @@ export class CameraSessionManager {
     const session = this.sessions.get(sessionId);
     if (session && session.state === "active") {
       session.lastActivity = Date.now();
-      this.resetInactivityTimer(sessionId);
+      if (!session.negotiationTimer && !session.iceTimer && !session.dtlsTimer)
+        this.resetInactivityTimer(sessionId);
     }
   }
 
@@ -101,16 +138,70 @@ export class CameraSessionManager {
     if (!session) return;
 
     if (session.inactivityTimer) {
-      clearTimeout(session.inactivityTimer);
-      session.inactivityTimer = undefined;
+      session.inactivityTimer.refresh();
+      return;
     }
-
     session.inactivityTimer = setTimeout(() => {
-      void this.cleanupSession(sessionId);
+      void this.finish(session, Reason.MediaTimeout);
     }, this.inactivityTimeoutMs);
+    session.inactivityTimer.unref();
   }
 
-  public cleanupSession(sessionId: number): Promise<void> {
+  begin(s: MatterActiveSession) {
+    clearTimeout(s.inactivityTimer);
+    s.inactivityTimer = undefined;
+    s.negotiationTimer = setTimeout(
+      () =>
+        void this.finish(
+          s,
+          s.answerSdp ? Reason.IceFailed : Reason.InviteTimeout,
+        ),
+      30000,
+    ).unref();
+  }
+  finish(s: MatterActiveSession, reason: number) {
+    if (this.sessions.get(s.sessionId) !== s) return;
+    return this.cleanupSession(s.sessionId, reason);
+  }
+  transport(s: MatterActiveSession, kind: "ice" | "dtls", state: string) {
+    if (this.sessions.get(s.sessionId) !== s) return;
+    if (kind === "ice") s.metrics.iceConnectionState = state;
+    if (state === "connected" || state === "completed") {
+      if (kind === "dtls") {
+        s.established = true;
+        clearTimeout(s.dtlsTimer);
+        s.dtlsTimer = undefined;
+        clearTimeout(s.negotiationTimer);
+        s.negotiationTimer = undefined;
+      } else {
+        clearTimeout(s.iceTimer);
+        s.iceTimer = undefined;
+      }
+      this.touchSession(s.sessionId);
+      return;
+    }
+    if (kind === "dtls" && state === "closed") {
+      clearTimeout(s.inactivityTimer);
+      s.inactivityTimer = undefined;
+      s.dtlsTimer ??= setTimeout(
+        () => void this.finish(s, Reason.UserHangup),
+        5000,
+      ).unref();
+    } else if (
+      kind === "ice" &&
+      s.established &&
+      ["failed", "disconnected", "closed"].includes(state)
+    ) {
+      clearTimeout(s.inactivityTimer);
+      s.inactivityTimer = undefined;
+      s.iceTimer ??= setTimeout(
+        () => void this.finish(s, Reason.MediaTimeout),
+        5000,
+      ).unref();
+    } else if (state === "failed") void this.finish(s, Reason.IceFailed);
+  }
+
+  public cleanupSession(sessionId: number, reason?: number): Promise<void> {
     const pending = this.cleanups.get(sessionId);
     if (pending) return pending;
     const session = this.sessions.get(sessionId);
@@ -122,10 +213,24 @@ export class CameraSessionManager {
       clearTimeout(session.inactivityTimer);
       session.inactivityTimer = undefined;
     }
-    const cleanup = this.releaseResources(session).finally(() => {
-      this.cleanups.delete(sessionId);
-    });
+    for (const timer of [
+      session.negotiationTimer,
+      session.iceTimer,
+      session.dtlsTimer,
+    ])
+      clearTimeout(timer);
+    const cleanup = Promise.resolve()
+      .then(() => this.releaseResources(session))
+      .finally(() => {
+        this.cleanups.delete(sessionId);
+      });
     this.cleanups.set(sessionId, cleanup);
+    for (const dispose of session.dispose.splice(0))
+      try {
+        dispose();
+      } catch {}
+    if (reason !== undefined) session.onEnd?.(reason);
+    session.onEnd = undefined;
     return cleanup;
   }
 

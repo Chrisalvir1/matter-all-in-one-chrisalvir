@@ -211,6 +211,22 @@ export function detectCameraCapabilities(
     videoCodec,
     audioCodec,
     hasAudio,
+    ...(probeResult?.valid
+      ? {
+          measuredVideo: {
+            codec: probeResult.videoCodec,
+            width: probeResult.width,
+            height: probeResult.height,
+            fps: probeResult.fps,
+            bitrateKbps: probeResult.bitrateKbps,
+            profile: probeResult.videoProfile,
+            level: probeResult.videoLevel,
+            rFrameRate: probeResult.rFrameRate,
+            avgFrameRate: probeResult.avgFrameRate,
+            pixFmt: probeResult.pixFmt,
+          },
+        }
+      : {}),
     resolution: { width, height },
     maxFps,
     strategy,

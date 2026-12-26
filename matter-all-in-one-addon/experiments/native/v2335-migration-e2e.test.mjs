@@ -280,6 +280,38 @@ test("historical Matter storage migration, Multi-Admin reconnection, patch upgra
     await ctrl2After.close();
     await v240Node.close();
 
+    // Reopen the same store with the previous firmware and the candidate.
+    // Only the software version changes; both CASE identities must survive.
+    for (const version of ["2.5.4", v240Version, "2.5.4"]) {
+      const server = await ServerNode.create({
+        id: activePlan.storeId, environment: makeEnv("roundtrip-"+version,storageRoot),
+        network: { port: activePlan.port },
+        commissioning: {passcode, discriminator:activePlan.discriminator},
+        basicInformation: {nodeLabel:activePlan.name,serialNumber,uniqueId},
+      });
+      openNodes.push(server);
+      const light = new Endpoint(OnOffLightDevice,{id:activePlan.endpointId});
+      await server.add(light);
+      await server.set({basicInformation:{softwareVersionString:formatMatterSoftwareVersionString(version),
+        softwareVersion:computeMonotonicMatterSoftwareVersion(version,server.state.basicInformation.softwareVersion)}});
+      assert.equal(light.number,historicalNumber);
+      assert.deepEqual(fabricsOf(server),historicalFabrics);
+      await server.start();
+      for (const [id,dir,port,cmd] of [[1,ctrl1Dir,5872,"on"],[2,ctrl2Dir,5873,"off"]]) {
+        const controller=await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast,{
+          id:"ctrl"+id,environment:makeEnv("reopen-"+id,dir),network:{port}});
+        openNodes.push(controller);
+        const peer=controller.peers.get("peer-"+id);
+        assert.ok(peer);
+        await peer.start();
+        await until(()=>peer.lifecycle.isConnected,"reconnect "+id+" "+version);
+        await peer.parts.get(historicalNumber).commandsOf(OnOffClient)[cmd]();
+        await until(()=>light.state.onOff.onOff===(cmd==="on"),"control "+id+" "+version);
+        await controller.close();
+      }
+      await server.close();
+    }
+
     // 6. Simulate the next patch release without changing the existing identity.
     const [major, minor, patch] = v240Version.split(/[-+]/)[0].split(".").map(Number);
     const nextVersion = `${major}.${minor}.${patch + 1}`;

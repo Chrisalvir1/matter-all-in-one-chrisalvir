@@ -309,5 +309,96 @@ describe("CameraEndpointBuilder", () => {
     expect(endpoint).toBeDefined();
     expect(endpoint.deviceName).toBe("Driveway Camera");
     expect(endpoint.deviceType).toBe(MatterDeviceTypes.camera.code);
+    const data = Buffer.from(
+      "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYzLjI0LjEwMAD/2wBDAAgEBAQEBAUFBQUFBQYGBgYGBgYGBgYGBgYHBwcICAgHBwcGBgcHCAgICAkJCQgICAgJCQoKCgwMCwsODg4RERT/xABLAAEBAAAAAAAAAAAAAAAAAAAACAEBAAAAAAAAAAAAAAAAAAAAABABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIAPABQAMBIgACEQADEQD/2gAMAwEAAhEDEQA/AJ/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//9k=",
+      "base64",
+    );
+    const size = { width: 320, height: 240 };
+    expect(jpegSize(data)).toEqual(size);
+    const fetchSnapshot = vi.fn(async () => data);
+    const ep = await CameraEndpointBuilder.build(
+      { ...mockPlatform, ha: { fetchSnapshot } },
+      "camera.lab",
+      MatterDeviceTypes.camera,
+      { ...capabilities, snapshotSupported: true },
+      streamSource,
+      mgr,
+      adapter,
+      "Lab",
+    );
+    const { ServerNode } = await import("@matter/main");
+    const node = await ServerNode.create({
+      id: "labcam" + Date.now(),
+      network: { port: 0 },
+    });
+    try {
+      await node.add(ep);
+      await ep.act(async (agent: any) => {
+        const av = agent.cameraAvStreamManagement;
+        const { snapshotStreamId } = await av.snapshotStreamAllocate({
+          imageCodec: 0,
+          minResolution: size,
+          maxResolution: size,
+          maxFrameRate: 1,
+          quality: 90,
+        });
+        const req = { snapshotStreamId, requestedResolution: size };
+        expect((await av.captureSnapshot(req)).resolution).toEqual(size);
+        mgr.setPrivacy(true);
+        await expect(av.captureSnapshot(req)).rejects.toThrow();
+        expect(fetchSnapshot).toHaveBeenCalledTimes(2);
+        mgr.setPrivacy(false);
+        await av.snapshotStreamDeallocate({ snapshotStreamId });
+      });
+      await adapter.handleDptzSetViewport({ x1: 100, x2: 1500 });
+      await adapter.handleDptzSetViewport({ y1: 100 });
+      expect(adapter.currentViewport.x).toBeCloseTo(100 / 1920);
+      await expect(adapter.handleDptzSetViewport({ x2: 1 })).rejects.toThrow();
+    } finally {
+      await node.close();
+    }
   });
+});
+
+import {
+  profiles,
+  negotiate,
+  privateCamera,
+  jpegSize,
+} from "../src/camera/matter/media-policy.js";
+it("matches source aspect, rate limits and implemented RTP codecs", () => {
+  const cap = { resolution: { width: 1280, height: 960 }, maxFps: 15 } as any;
+  expect(profiles(cap.resolution).map((p) => p.resolution.height)).toEqual([
+    960, 480, 240,
+  ]);
+  expect(
+    profiles({ width: 1920, height: 1080 }).map((p) => p.resolution.height),
+  ).toEqual([1080, 720, 360]);
+  const r = {
+    minResolution: { width: 320, height: 240 },
+    maxResolution: { width: 640, height: 480 },
+    minFrameRate: 5,
+    maxFrameRate: 30,
+    minBitRate: 120000,
+    maxBitRate: 300000,
+    streamUsage: 3,
+    videoCodec: 0,
+  };
+  expect(negotiate(cap, r)).toEqual({
+    width: 640,
+    height: 480,
+    bitrate: 300000,
+    fps: 15,
+  });
+  for (const invalid of [
+    { videoCodec: 1 },
+    { maxBitRate: 1000 },
+    { minFrameRate: 20 },
+    { minResolution: { width: 800, height: 600 } },
+  ])
+    expect(() => negotiate(cap, { ...r, ...invalid })).toThrow();
+  expect(privateCamera({ attributes: { hard_privacy_mode_on: true } })).toBe(
+    true,
+  );
+  expect(jpegSize(Buffer.from("ffd8ffd9", "hex"))).toBeUndefined();
 });
