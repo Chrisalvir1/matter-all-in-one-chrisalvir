@@ -143,7 +143,7 @@ export class PlatformRuntime {
          assert.ok([...this.#nodes.values()].every(x=>!x.node.lifecycle.isOnline),"Node published before topology barrier");
          await this.#serialize(async()=>{
            const entries=[...this.#nodes.entries()];
-           const batchSize=this.#mode==="home-assistant"?8:1;
+           const batchSize=this.#mode==="home-assistant"?12:1;
            for(let i=0;i<entries.length;i+=batchSize){
              assert.equal(this.#state,"starting","Publication canceled");
              const batch=entries.slice(i,i+batchSize);

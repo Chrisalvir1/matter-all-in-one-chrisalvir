@@ -42,3 +42,23 @@ run_phase() {
 run_phase "$baseline" seed
 run_phase "$1" candidate
 run_phase "$baseline" rollback
+
+# HomeKit HAP persistence & rollback across baseline -> candidate (HAP 2.4.0) -> baseline (HAP 2.3.1).
+# Uses an isolated temporary volume with no /data mount.
+hap_volume=$(docker volume create)
+cleanup_all() {
+  docker volume rm "$hap_volume" >/dev/null 2>&1 || true
+  cleanup
+}
+trap cleanup_all EXIT
+run_hap_phase() {
+  echo "Checking HAP $1 ($2)"
+  docker run --rm --network none \
+    -v "$hap_volume:/tmp/miao-native-hap-ci" \
+    -v "$PWD/experiments/native/hap-camera-persistence.mjs:/app/hap-roundtrip.mjs:ro" \
+    -e MIAO_SYNTHETIC_CI=1 \
+    --entrypoint node "$1" /app/hap-roundtrip.mjs /tmp/miao-native-hap-ci "$2"
+}
+run_hap_phase "$baseline" first
+run_hap_phase "$1" restore
+run_hap_phase "$baseline" restore

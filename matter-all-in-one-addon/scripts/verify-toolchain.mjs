@@ -73,7 +73,7 @@ for (const lock of [devLock, runtimeLock]) {
     assert.equal(lock.packages[key].version, pkg.dependencies["@matter/main"]);
   }
   const hap = lock.packages["node_modules/@homebridge/hap-nodejs"];
-  assert.equal(hap.version, "2.3.1-homekit4k.1");
+  assert.equal(hap.version, "2.4.0-homekit4k.1");
   assert.equal(hap.resolved, pkg.dependencies["@homebridge/hap-nodejs"]);
 }
 execFileSync(process.execPath, [path.join(addon, "scripts/verify-hds-ack.mjs")], {cwd: addon, stdio: "inherit"});

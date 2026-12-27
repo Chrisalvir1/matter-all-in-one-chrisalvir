@@ -1,3 +1,10 @@
+## [2.6.0] — Candidato local: restauración coordinada y división de chunks frontend
+
+- **Restauración única y respeto de bajas (`src/platform.ts`):** ejecución serializada coalescida (`restoreInFlight` + `restorePendingOnly`) y limpieza de `pendingRestore` al desexportar para evitar reactivaciones obsoletas.
+- **Ajustes de configuración de arranque/reconexión:** lotes `4 → 10` / `8 → 12`, pausa cámaras `750 → 250 ms`, reintentos `10 s → 3 s` / `5 s → 1 s`, sync WS `3 s → 800 ms` y reconexión WS HA `3 s → 2 s` *(medición real pendiente)*.
+- **Frontend (`vite.config.ts`):** `manualChunks` (`vendor-react`, `vendor-motion`, `vendor-icons`); tamaños **sin comprimir**: `416.7 KB` inicial, `156.3 KB` `React.lazy`, `40.4 KB` `index.js`, `573.0 KB` total.
+- **Laboratorio:** `local-rtsp-relay.ts` aislado, sin conectar a rutas de producción.
+
 ## [2.5.6] — Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
 
 - **Talkback dinámico:** `twoWayAudioSupported` se actualiza tras `applyRecoveredStreamSource()` y se reevalúa en `prepareStream()`; errores reales redactados en `TuyaHapTalkback`.

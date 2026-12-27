@@ -40,7 +40,7 @@ COPY --from=builder /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /usr/local/bin/ffmpeg /usr/local/bin/ffmpeg
 WORKDIR /app
 COPY --from=builder /app/package.json /app/package-lock.json ./
-COPY --from=builder /app/vendor ./vendor
+COPY --from=builder /app/vendor/homebridge-hap-nodejs-2.4.0-homekit4k.1-miao.tgz /app/vendor/README.md ./vendor/
 COPY --from=builder /app/experiments/native/compat ./experiments/native/compat
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist

@@ -1365,7 +1365,7 @@ export class HomeAssistant extends EventEmitter {
   constructor(
     url: string,
     accessToken: string = "", // empty string = trust-local / supervisor mode
-    reconnectTimeoutTime: number = 3,
+    reconnectTimeoutTime: number = 2,
     reconnectRetries: number = 0, // 0 = infinite retries on HA restart
     certificatePath: string | undefined = undefined,
     rejectUnauthorized: boolean | undefined = false, // allow self-signed certs on LAN

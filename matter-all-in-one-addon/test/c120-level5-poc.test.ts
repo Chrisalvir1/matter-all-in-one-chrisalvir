@@ -138,13 +138,14 @@ describe("Tapo C120 2K Lab PoC: Variantes TLV y Fallo Cerrado Estricto", () => {
   });
 
   it("serializes variant 0x32 with single resolution [2560, 1440, 20] in TLV", () => {
-    const b64 = RTPStreamManagement._supportedVideoStreamConfiguration({
+    const raw = RTPStreamManagement._supportedVideoStreamConfiguration({
       codec: {
         profiles: [H264Profile.HIGH],
         levels: EXPERIMENTAL_VARIANTS["0x32"].announcedLevels,
       },
       resolutions: POC_CONFIG.announcedResolutions,
     });
+    const b64 = typeof raw === "string" ? raw : raw.value;
 
     expect(b64).toBeDefined();
     const hex = Buffer.from(b64, "base64").toString("hex");
@@ -158,13 +159,14 @@ describe("Tapo C120 2K Lab PoC: Variantes TLV y Fallo Cerrado Estricto", () => {
   });
 
   it("serializes variant 0x03 with single resolution [2560, 1440, 20] in TLV", () => {
-    const b64 = RTPStreamManagement._supportedVideoStreamConfiguration({
+    const raw = RTPStreamManagement._supportedVideoStreamConfiguration({
       codec: {
         profiles: [H264Profile.HIGH],
         levels: EXPERIMENTAL_VARIANTS["0x03"].announcedLevels,
       },
       resolutions: POC_CONFIG.announcedResolutions,
     });
+    const b64 = typeof raw === "string" ? raw : raw.value;
 
     expect(b64).toBeDefined();
     const hex = Buffer.from(b64, "base64").toString("hex");

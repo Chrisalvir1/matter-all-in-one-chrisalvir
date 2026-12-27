@@ -36,6 +36,12 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 
 ## Historial reciente de versiones
 
+### [2.6.0] — Candidato local: restauración coordinada y empaquetado frontend
+
+- **Restauración única y respeto de bajas (`src/platform.ts`):** `restoreExportedDevices()` coalesca llamadas concurrentes en una única ejecución serializada (`restoreInFlight` + `restorePendingOnly`), limpia `pendingRestore` al desexportar y verifica `exportedDevices.has(exportedId)` antes de activar o re-encolar.
+- **Ajustes de configuración de arranque/reconexión** *(pendiente medir tiempo real hasta respuesta del último accesorio emparejado y RAM pico)*: lotes `4 → 10` (`onlyPending`), pausa entre cámaras HAP `750 → 250 ms`, reintentos `10 s → 3 s` / `5 s → 1 s`, sync WS `3 s → 800 ms` (`.unref()`), lotes `ServerNode` `8 → 12` y reconexión WS HA `3 s → 2 s`.
+- **Frontend (`vite.config.ts`):** `manualChunks` (`vendor-react`, `vendor-motion`, `vendor-icons`); tamaños **sin comprimir**: `416.7 KB` descarga fría inicial, `156.3 KB` modales `React.lazy`, `40.4 KB` `index.js`, `573.0 KB` total JS. *(El módulo `local-rtsp-relay.ts` permanece como trabajo de laboratorio aislado.)*
+
 ### [2.5.6] — Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
 
 - **Talkback dinámico y diagnóstico real:** `twoWayAudioSupported` deja de congelarse en `false` al arrancar; `applyRecoveredStreamSource()` propaga `omniTwoWayAudio: true`, `prepareStream()` reevalúa `hasTwoWayAudio(this.streamSource)` y `TuyaHapTalkback` muestra el motivo real redactado si falla `start()`.

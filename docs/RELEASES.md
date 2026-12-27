@@ -1,5 +1,6 @@
 # Historial de versiones
 
+- [v2.6.0](RELEASE_NOTES_2.6.0.md) · *(Candidato local)* Restauración coordinada sin duplicados, ajustes de arranque `ServerNode` y `manualChunks` frontend.
 - [v2.5.6](RELEASE_NOTES_2.5.6.md) · Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios.
 - [v2.5.5](RELEASE_NOTES_2.5.5.md) · Estabilidad WebRTC, red, alarmas y optimización integral de rendimiento (backend y frontend).
 - [v2.5.4](RELEASE_NOTES_2.5.4.md) · Actualización MQTT, cierre de Ingress y limpieza de componentes antiguos.
