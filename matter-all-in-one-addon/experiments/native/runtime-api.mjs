@@ -153,8 +153,15 @@ export function handleRuntimeApi({pathname, req, res, host, token, adminToken = 
   try {
     if (pathname === "/api/v1/diagnostics") return reply(200, collectDiagnostics(host));
     if (pathname === "/api/v1/diagnostics/logs") {
-      const logs = typeof host.recentLogs === "function" ? host.recentLogs() : [];
-      return reply(200, {apiVersion:"1", logs: logs.slice(-50).map(redactSecrets)});
+      const rawLogs = typeof host.recentLogs === "function" ? host.recentLogs() : [];
+      const reqUrl = new URL(req.url ?? pathname, "http://127.0.0.1");
+      const query = (reqUrl.searchParams.get("query") ?? "").trim().toLowerCase().slice(0, 120);
+      const parsedLimit = Number.parseInt(reqUrl.searchParams.get("limit") ?? "50", 10);
+      const limit = Number.isFinite(parsedLimit) ? Math.min(300, Math.max(1, parsedLimit)) : 50;
+      const filtered = query
+        ? rawLogs.filter((line) => String(line).toLowerCase().includes(query))
+        : rawLogs;
+      return reply(200, {apiVersion:"1", logs: filtered.slice(-limit).map(redactSecrets)});
     }
     if (pathname === "/api/v1/diagnostics/devices") {
       const devices = typeof host.deviceDiagnostics === "function" ? host.deviceDiagnostics() : [];

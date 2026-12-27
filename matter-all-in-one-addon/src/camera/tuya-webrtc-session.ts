@@ -275,11 +275,28 @@ export class TuyaWebRtcSession extends EventEmitter {
           1000,
       );
       this.expiry.unref();
-    } catch {
+    } catch (error) {
       if (this.stopped) return;
+      const msg = error instanceof Error ? error.message.toLowerCase() : "";
+      const kind = /timeout|timed out/.test(msg)
+        ? "timeout"
+        : /unauth|not authorized|bad user|credential|auth/.test(msg)
+          ? "auth"
+          : /tls|cert|ssl/.test(msg)
+            ? "tls"
+            : /refused/.test(msg)
+              ? "refused"
+              : /enotfound|dns/.test(msg)
+                ? "dns"
+                : /reject/.test(msg)
+                  ? "rejected"
+                  : /closed|disconnect/.test(msg)
+                    ? "closed"
+                    : "error";
+      this.emit("diagnostic", { stage: "error-detail", phase: stage, kind });
       this.emit("failure", stage);
       await this.close();
-      throw new Error("Tuya WebRTC negotiation failed");
+      throw new Error(`Tuya WebRTC negotiation failed (${stage}:${kind})`);
     }
   }
   private async receive(type: string, msg: any): Promise<void> {
@@ -351,6 +368,12 @@ export class TuyaWebRtcSession extends EventEmitter {
           }
           this.emit("diagnostic", {
             stage: "outbound-stats",
+            connectionState: this.pc.connectionState,
+            iceConnectionState: this.pc.iceConnectionState,
+            offerSent: this.offerSent,
+            remoteReady: this.remoteReady,
+            localCandidates: this.localCandidates.length,
+            remoteCandidates: this.remoteCandidates.length,
             packetsSent,
             bytesSent,
             inboundAudioPackets,

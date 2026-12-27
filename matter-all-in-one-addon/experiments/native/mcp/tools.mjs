@@ -12,6 +12,13 @@ const descriptions={
   miao_apply_repair:"Execute an explicitly authorized predefined internal repair (no shell/SSH); requires independent single-use admin approvalToken.",
 };
 const inputSchemas={
+  miao_logs_recent:fromJsonSchema({
+    type:"object",
+    properties:{
+      query:{type:"string",maxLength:120,description:"Optional case-insensitive substring filter (e.g. 'talk', 'error', or an entityId)."},
+      limit:{type:"integer",minimum:1,maximum:300,description:"Maximum number of most-recent matching log lines (default 50)."},
+    },
+  }),
   miao_apply_repair:fromJsonSchema({
     type:"object",
     properties:{

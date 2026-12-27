@@ -1,3 +1,9 @@
+## [2.6.1] — Diagnóstico seguro de Talk, filtro MCP `miao_logs_recent`, `+genpts` y correcciones de UI
+- **Talk WebRTC:** categorías seguras de error (`timeout`, `auth`, `tls`, `refused`, `dns`, `rejected`, `closed`, `error`), `state`/`ice`/`offerSent`/`remoteReady` en el resumen `Talk Tuya outbound` y `fmtp` RFC 7587 para Opus.
+- **MCP `miao_logs_recent`:** soporte opcional de `query` y `limit` (`1..300`, por defecto `50`).
+- **FFmpeg:** `+genpts` en las rutas de entrada restantes para evitar `Timestamps are unset`.
+- **UI móvil y escritorio:** relleno de `.refresh-glass-button` en `<= 420px`, `CameraConfigModal` sin desborde (`MODELO DE CÁMARA`, URL RTSP, tabs `50/50`), etiquetas `CÁMARAS`, `SIN ENLAZAR`, `MQTT` y `ATENCIÓN` sin truncamiento.
+
 ## [2.6.0] — HAP-NodeJS 2.4.0, restauración coordinada y empaquetado frontend
 - **HAP-NodeJS `2.4.0-homekit4k.1-miao`:** persistencia en segundo plano, backpressure HDS (`drained(signal)`), limpieza de sesiones de cámara, overlays HomeKit 4K, guardas HDS ACK / `ipcamera.snapshot`, `resetPairing()` fail-closed y prueba de reversión entre imágenes (`v2.5.6 → v2.6.0 → v2.5.6`).
 - **Imagen Docker más ligera:** excluye el tarball `2.3.1` antiguo de `vendor/` (la reversión queda respaldada por la imagen estable `v2.5.6`).

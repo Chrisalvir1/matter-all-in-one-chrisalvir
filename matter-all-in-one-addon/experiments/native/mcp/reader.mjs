@@ -32,7 +32,15 @@ export function createReader({port=8285,token}){
       return response.json();
     }
     if(!Object.hasOwn(routes,name))throw Error("Unknown tool");
-    const response=await fetch("http://127.0.0.1:"+port+routes[name],{method:"GET",headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(4000)});
+    let urlPath=routes[name];
+    if(name==="miao_logs_recent"){
+      const params=new URLSearchParams();
+      if(typeof args?.query==="string"&&args.query.trim())params.set("query",args.query.trim().slice(0,120));
+      if(Number.isInteger(args?.limit)&&args.limit>=1)params.set("limit",String(Math.min(300,args.limit)));
+      const qs=params.toString();
+      if(qs)urlPath+="?"+qs;
+    }
+    const response=await fetch("http://127.0.0.1:"+port+urlPath,{method:"GET",headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(4000)});
     if(!response.ok&&!(name==="miao_health"&&response.status===503)){await response.body?.cancel();throw Error("Local API unavailable");}
     if(!response.headers.get("content-type")?.startsWith("application/json")){await response.body?.cancel();throw Error("Invalid response");}
     const stream=response.body.getReader();let chunks=[],size=0;

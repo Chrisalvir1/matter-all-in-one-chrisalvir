@@ -324,9 +324,26 @@ textarea {
 
 /* Mobile-first Liquid Glass refinements */
 @media (max-width: 760px) {
+  html,
+  body,
+  .app-shell {
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+
   .lg-topbar {
     padding: 10px 14px;
     gap: 10px;
+  }
+
+  .control-center-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .control-center-badge-row {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .lg-topbar .topbar-brand-info .eyebrow {
@@ -399,6 +416,12 @@ textarea {
   .lg-btn {
     min-width: 40px;
     padding: 0;
+  }
+
+  .refresh-glass-button.lg-btn {
+    padding: 0 14px;
+    min-height: 36px;
+    white-space: nowrap;
   }
 }
 
@@ -731,8 +754,23 @@ textarea {
 
   .device-modal-layout,
   .camera-modal-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .camera-modal-layout > *,
+  .device-modal-layout > *,
+  .selection-panel {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .control-center-actions {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .device-modal-shell .modal-header h2,

@@ -1101,7 +1101,7 @@ export function buildFfmpegStreamArgs(config: StreamPipelineConfig): string[] {
     inputArgs.push("-fflags", "+nobuffer+genpts");
     inputArgs.push("-use_wallclock_as_timestamps", "1");
   } else {
-    inputArgs.push("-fflags", "+nobuffer");
+    inputArgs.push("-fflags", "+nobuffer+genpts");
   }
 
   inputArgs.push("-flags", "low_delay", "-i", config.sourceUrl);

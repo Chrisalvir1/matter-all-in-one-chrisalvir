@@ -1,3 +1,8 @@
+## [2.6.1] — Diagnóstico real de Talk WebRTC, filtro en MCP `miao_logs_recent` y `+genpts` FFmpeg
+- **Talk WebRTC (`src/camera/tuya-webrtc-session.ts` y `src/camera/homekit/tuya-hap-talkback.ts`):** deja de ocultar el error real de negociación (registra `stage` y causa redactada sin filtrar URLs/claves/SDP), incluye `connectionState`, `iceConnectionState`, `offerSent` y `remoteReady` en el resumen `Talk Tuya outbound` y añade `fmtp` RFC 7587 (`stereo=0/1`) para Opus.
+- **MCP `miao_logs_recent` (`experiments/native/mcp/tools.mjs`, `reader.mjs` y `runtime-api.mjs`):** soporte opcional de `query` (filtro sin distinción de mayúsculas) y `limit` (`1..300`, por defecto `50`) para inspeccionar trazas completas de cámaras o errores sin perder líneas.
+- **FFmpeg (`src/camera/homekit/ffmpeg-helper.ts` y `homekit-camera-stream.delegate.ts`):** añade `+genpts` en las rutas de entrada que aún no lo incluían para evitar `Timestamps are unset in a packet for stream 0`.
+
 ## [2.6.0] — HAP-NodeJS 2.4.0, restauración coordinada y empaquetado frontend
 - **HAP-NodeJS `2.4.0-homekit4k.1-miao`:** persistencia en segundo plano, backpressure HDS (`drained(signal)`), limpieza de sesiones de cámara, overlays HomeKit 4K, guardas HDS ACK / `ipcamera.snapshot`, `resetPairing()` fail-closed y prueba de reversión entre imágenes (`v2.5.6 → v2.6.0 → v2.5.6`).
 - **Imagen Docker más ligera:** excluye el tarball `2.3.1` antiguo de `vendor/` (la reversión queda respaldada por la imagen estable `v2.5.6`).
