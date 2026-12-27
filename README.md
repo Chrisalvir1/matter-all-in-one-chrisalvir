@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.5.6
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.6.0
 
-> **MAIOC 2.5.6** corrige el bloqueo de **Talkback** en **cámaras Omni Tuya** tras reinicios, acelera la apertura de snapshots y la recuperación HKSV (**4× más rápida**), muestra la resolución real en métricas de prebuffer y elimina el spam de logs de movimiento y errores históricos. [Notas de la versión](docs/RELEASE_NOTES_2.5.6.md).
+> **MAIOC 2.6.0** actualiza el motor HomeKit a **`HAP-NodeJS 2.4.0-homekit4k.1-miao`** (persistencia en segundo plano, limpieza de sesiones de cámara, backpressure HDS y `resetPairing()` fail-closed), consolida la restauración coalescida de `ServerNode` independientes con concurrencia acotada y política SSE única, y optimiza el empaquetado del frontend con `manualChunks`. Validado con **42/42 checks de CI en ARM64 y AMD64**. [Notas de la versión](docs/RELEASE_NOTES_2.6.0.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -36,7 +36,10 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 
 ## Historial reciente de versiones
 
-### [2.6.0] — Candidato local: restauración coordinada y empaquetado frontend
+### [2.6.0] — HAP-NodeJS 2.4.0, restauración coordinada y empaquetado frontend
+- **HAP-NodeJS `2.4.0-homekit4k.1-miao`:** persistencia en segundo plano y escritura atómica (`HAPFileStorage`, `ControllerStorage`, `AccessoryInfo`, `Accessory`), limpieza mejorada de sesiones de cámara, backpressure HDS (`drained(signal)`), overlays de HomeKit 4K, guardas HDS ACK / `ipcamera.snapshot`, `resetPairing()` fail-closed y prueba de reversión entre imágenes (`v2.5.6 → v2.6.0 → v2.5.6`).
+- **Restauración coalescida y SSE unificado:** una sola restauración en curso, baja concurrente protegida dentro del bloqueo para entidades y compuestos, índice temporal `device_id → entityId`, concurrencia acotada (`8`) en `forceSyncAllEntities()` y desconexión uniforme de clientes SSE lentos (`> 256 KB`).
+- **Empaquetado frontend (`manualChunks`):** `416.7 KB` inicial, `156.3 KB` `React.lazy`, `40.4 KB` `index.js`, `573.0 KB` total (sin comprimir). Imagen Docker más ligera (sin tarball `2.3.1` antiguo en `vendor/`).
 
 - **Restauración única y respeto de bajas (`src/platform.ts`):** `restoreExportedDevices()` coalesca llamadas concurrentes en una única ejecución serializada (`restoreInFlight` + `restorePendingOnly`), limpia `pendingRestore` al desexportar y verifica `exportedDevices.has(exportedId)` antes de activar o re-encolar.
 - **Ajustes de configuración de arranque/reconexión** *(pendiente medir tiempo real hasta respuesta del último accesorio emparejado y RAM pico)*: lotes `4 → 10` (`onlyPending`), pausa entre cámaras HAP `750 → 250 ms`, reintentos `10 s → 3 s` / `5 s → 1 s`, sync WS `3 s → 800 ms` (`.unref()`), lotes `ServerNode` `8 → 12` y reconexión WS HA `3 s → 2 s`.
@@ -106,7 +109,7 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 - **Red y estabilidad:** recuperación automática de IPv4 DHCP, validación IPv6 link-local/ULA, bloqueo exclusivo del almacenamiento y protección contra registros duplicados.
 - **Multimedia:** H.264/HEVC passthrough donde corresponda, HAP/HKSV3, prebuffer, fMP4, Live View, snapshots JPEG validados, SRTP/RTCP, WebRTC con recuperación ICE y Talk.
 - **API v1 y MCP integrado:** herramientas de diagnóstico y recuperación autorizada, consola de administración, credenciales con hash, caducidad, renovación, revocación persistente y auditoría.
-- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.5.6` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.5.6`.
+- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.6.0` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.6.0`.
 - **Gratuito y de código abierto:** licencia Apache-2.0 y donaciones voluntarias, sin funciones premium.
 
 ## Instalación y actualización
@@ -137,10 +140,11 @@ Ingress `8283`; API interna `8285`; MCP local `127.0.0.1:8290/mcp` y stdio. No p
 
 ## Base técnica
 
-Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.3.1-homekit4k.1` (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.5` · Lucide React `1.95.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
+Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.4.0-homekit4k.1` (HomeKit 4K + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.5` · Lucide React `1.95.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
 
 ## Documentación
 
+- [Notas v2.6.0](docs/RELEASE_NOTES_2.6.0.md)
 - [Notas v2.5.6](docs/RELEASE_NOTES_2.5.6.md)
 - [Notas v2.5.5](docs/RELEASE_NOTES_2.5.5.md)
 - [Historial de releases](docs/RELEASES.md)

@@ -1,10 +1,10 @@
-# Matter All-in-One 2.6.0 (candidato local)
+# Matter All-in-One 2.6.0
 
 ## Resumen
 
 **MAIOC v2.6.0** mantiene todos los accesorios —actuales y futuros— como **`ServerNode` independientes** sobre **MAIOC Native Engine** (sin puentes), refuerza la coordinación y consistencia de la restauración tras cortes de luz, reduce el acoplamiento de chunks del frontend mediante `manualChunks` en Vite y conserva intactos todos los fabrics, Node IDs y emparejamientos HAP.
 
-> **Estado:** candidato local en preparación (`main` remoto continúa en `v2.5.6`). Pendiente de medición real de arranque/RAM en Raspberry Pi, validación de actualización y rollback de imágenes ARM64/AMD64 y aprobación final antes de publicar tag.
+> **Estado:** release estable publicada desde PR #52 (**42/42 checks de CI en verde** en ARM64 y AMD64). La comprobación física de vídeo reproducible, un clip HKSV nuevo y la medición real de arranque/RAM en Raspberry Pi se registrarán frente a la línea base de `v2.5.6`.
 
 ## Cambios principales
 
