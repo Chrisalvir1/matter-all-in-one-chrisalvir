@@ -30,5 +30,5 @@ for(const bin of ['/usr/local/bin/ffmpeg','ffprobe'])assert.equal(spawnSync(bin,
 console.log('NATIVE_APPLICATION_IMPORTS_AND_MEDIA_OK; NO_RUNTIME_OR_PAIRING_CLAIM');
 const { getCryptoProviderName } = await import('@homebridge/hap-nodejs/dist/lib/util/hapCrypto.js');
 assert.notEqual(getCryptoProviderName(), 'UNAVAILABLE', 'HAP requires a ChaCha20-Poly1305 provider');
-assert.equal(hap.HAPLibraryVersion(), '2.3.1-homekit4k.1');
+assert.equal(hap.HAPLibraryVersion(), '2.4.0-homekit4k.1');
 console.log('HAP_BETA6_CRYPTO_OK', getCryptoProviderName());

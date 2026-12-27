@@ -1,6 +1,6 @@
 {
   "name": "matter-all-in-one-addon",
-  "version": "2.5.6",
+  "version": "2.6.0",
   "description": "Matterbridge all-in-one addon with local storage, web UI and Home Assistant Ingress support with complete Scrypted, BLE, Smart Dimmers, Vacuum, AC, Climate, Lock and Multi-Platform ecosystem compatibility",
   "author": "chrisalvir",
   "license": "Apache-2.0",
@@ -20,7 +20,7 @@
     "dist"
   ],
   "dependencies": {
-    "@homebridge/hap-nodejs": "file:vendor/homebridge-hap-nodejs-2.3.1-homekit4k.1-miao.tgz",
+    "@homebridge/hap-nodejs": "file:vendor/homebridge-hap-nodejs-2.4.0-homekit4k.1-miao.tgz",
     "@matter/general": "0.18.2",
     "@matter/main": "0.18.2",
     "@matter/model": "0.18.2",

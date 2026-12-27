@@ -1705,11 +1705,12 @@ export class HomeKitCameraAccessory {
     await this.unpublish();
     try {
       if (this.record.username)
-        AccessoryInfo.remove(this.record.username as any);
+        await AccessoryInfo.remove(this.record.username as any);
     } catch (error) {
       this.platform?.log?.warn?.(
         `[HomeKitCamera][${this.entityId}] Unable to remove old pairing: ${String(error)}`,
       );
+      throw error;
     }
 
     // Generate fresh MAC address (username) and setupId so iOS sees a brand-new device

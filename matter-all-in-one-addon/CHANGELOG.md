@@ -1,3 +1,13 @@
+## [2.6.0] — HAP-NodeJS 2.4.0, restauración coordinada y empaquetado frontend
+- **HAP-NodeJS `2.4.0-homekit4k.1-miao`:** persistencia en segundo plano, backpressure HDS (`drained(signal)`), limpieza de sesiones de cámara, overlays HomeKit 4K, guardas HDS ACK / `ipcamera.snapshot`, `resetPairing()` fail-closed y prueba de reversión entre imágenes (`v2.5.6 → v2.6.0 → v2.5.6`).
+- **Imagen Docker más ligera:** excluye el tarball `2.3.1` antiguo de `vendor/` (la reversión queda respaldada por la imagen estable `v2.5.6`).
+- **CI:** 42/42 checks en verde en ARM64 y AMD64 (PR #52).
+
+- **Restauración única y respeto de bajas (`src/platform.ts`):** ejecución serializada coalescida (`restoreInFlight` + `restorePendingOnly`) y limpieza de `pendingRestore` al desexportar para evitar reactivaciones obsoletas.
+- **Ajustes de configuración de arranque/reconexión:** lotes `4 → 10` / `8 → 12`, pausa cámaras `750 → 250 ms`, reintentos `10 s → 3 s` / `5 s → 1 s`, sync WS `3 s → 800 ms` y reconexión WS HA `3 s → 2 s` *(medición real pendiente)*.
+- **Frontend (`vite.config.ts`):** `manualChunks` (`vendor-react`, `vendor-motion`, `vendor-icons`); tamaños **sin comprimir**: `416.7 KB` inicial, `156.3 KB` `React.lazy`, `40.4 KB` `index.js`, `573.0 KB` total.
+- **Laboratorio:** `local-rtsp-relay.ts` aislado, sin conectar a rutas de producción.
+
 ## [2.5.6] — Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
 
 - **Talkback dinámico:** `twoWayAudioSupported` se actualiza tras `applyRecoveredStreamSource()` y se reevalúa en `prepareStream()`; errores reales redactados en `TuyaHapTalkback`.

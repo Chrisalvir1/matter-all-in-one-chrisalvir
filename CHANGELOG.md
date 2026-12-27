@@ -1,3 +1,13 @@
+## [2.6.0] — HAP-NodeJS 2.4.0, restauración coordinada y empaquetado frontend
+- **HAP-NodeJS `2.4.0-homekit4k.1-miao`:** persistencia en segundo plano, backpressure HDS (`drained(signal)`), limpieza de sesiones de cámara, overlays HomeKit 4K, guardas HDS ACK / `ipcamera.snapshot`, `resetPairing()` fail-closed y prueba de reversión entre imágenes (`v2.5.6 → v2.6.0 → v2.5.6`).
+- **Imagen Docker más ligera:** excluye el tarball `2.3.1` antiguo de `vendor/` (la reversión queda respaldada por la imagen estable `v2.5.6`).
+- **CI:** 42/42 checks en verde en ARM64 y AMD64 (PR #52).
+
+- **Restauración única y respeto de bajas (`src/platform.ts`):** `restoreExportedDevices()` coalesca llamadas concurrentes en una sola ejecución serializada (`restoreInFlight` + `restorePendingOnly`). Al desexportar un accesorio se elimina también de `pendingRestore` y se verifica `exportedDevices.has(exportedId)` antes de activar o re-encolar.
+- **Ajustes de configuración de arranque y reconexión** *(pendiente medir tiempo real hasta respuesta del último accesorio emparejado y RAM pico)*: lotes `4 → 10` (`onlyPending` en reintentos), pausa entre cámaras HAP `750 → 250 ms`, reintentos `10 s → 3 s` / `5 s → 1 s`, sync tras reconexión WS `3 s → 800 ms` (`.unref()`), lotes `ServerNode` nativos `8 → 12` y reconexión WS HA `3 s → 2 s`.
+- **Empaquetado frontend (`vite.config.ts`):** `manualChunks` separa `vendor-react`, `vendor-motion` y `vendor-icons` (tamaños **sin comprimir**: `416.7 KB` descarga fría inicial, `156.3 KB` modales `React.lazy`, `40.4 KB` chunk de aplicación `index.js`, `573.0 KB` total JS).
+- **Laboratorio (sin efecto en producción):** `local-rtsp-relay.ts` permanece como módulo base aislado sin conectar a Live View, HKSV ni movimiento (cero RAM extra en producción).
+
 ## [2.5.6] — Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
 
 - **Talkback dinámico y diagnóstico real (`homekit-camera-stream.delegate.ts`, `tuya-hap-talkback.ts`):** `twoWayAudioSupported` deja de congelarse en `false` al arrancar; `applyRecoveredStreamSource()` propaga `omniTwoWayAudio: true` y `prepareStream()` lo reevalúa dinámicamente. El fallo de `start()` ahora muestra el motivo real redactado en lugar de ocultar `err.message`.

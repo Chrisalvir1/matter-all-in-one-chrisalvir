@@ -871,13 +871,15 @@ export async function startPocServer() {
   accessory.configureController(controller);
 
   // 4. Registro de TLV Codificado
-  const encodedTlvB64 = RTPStreamManagement._supportedVideoStreamConfiguration({
+  const encodedTlvRaw = RTPStreamManagement._supportedVideoStreamConfiguration({
     codec: {
       profiles: [H264Profile.HIGH],
       levels: POC_CONFIG.announcedLevels,
     },
     resolutions: POC_CONFIG.announcedResolutions,
   });
+  const encodedTlvB64 =
+    typeof encodedTlvRaw === "string" ? encodedTlvRaw : encodedTlvRaw.value;
 
   console.log(
     "\n--- Configuración TLV Codificada (SupportedVideoStreamConfiguration) ---",

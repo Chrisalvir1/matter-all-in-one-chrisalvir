@@ -1,6 +1,6 @@
-# MAIOC v2.5.6 — Native Engine
+# MAIOC v2.6.0 — Native Engine
 
-> **MAIOC 2.5.6** corrige el bloqueo de **Talkback** en **cámaras Omni Tuya** tras reinicios, acelera la apertura de snapshots y la recuperación HKSV (**4× más rápida**), muestra la resolución real en métricas de prebuffer y elimina el spam de logs de movimiento y errores históricos. [Notas de la versión](../docs/RELEASE_NOTES_2.5.6.md).
+> **MAIOC 2.6.0** actualiza HomeKit a **`HAP-NodeJS 2.4.0-homekit4k.1-miao`** (persistencia en segundo plano, backpressure HDS y `resetPairing()` fail-closed), consolida la restauración coalescida de `ServerNode` independientes con política SSE única y divide el frontend en chunks con `manualChunks`. Validado con **42/42 checks de CI en ARM64 y AMD64**. [Notas de la versión](../docs/RELEASE_NOTES_2.6.0.md).
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />
@@ -22,6 +22,7 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 
 ## Historial reciente
 
+- **2.6.0:** `HAP-NodeJS 2.4.0-homekit4k.1-miao` (persistencia en segundo plano, backpressure HDS, limpieza de sesiones, `resetPairing()` fail-closed y prueba de reversión entre imágenes), restauración coordinada sin duplicados (`restoreInFlight`, `device_id → entityId`, concurrencia `8` en `forceSyncAllEntities()` y corte SSE `> 256 KB`), imagen Docker sin tarball `2.3.1` y `manualChunks` frontend (**sin comprimir**: `416.7 KB` inicial, `156.3 KB` `React.lazy`, `40.4 KB` `index.js`, `573.0 KB` total).
 - **2.5.6:** Talkback dinámico en cámaras Omni Tuya, snapshot instantáneo (`< 5 ms`), timeout HTTP `900 ms`, recuperación de prebuffer `500 ms` (**4× más rápido**), probing Omni `512 KB / 1.5 s`, métricas reales de resolución y logs limpios.
 - **2.5.5:** WebRTC/DTLS (recuperación ICE 5 s, negociación 30 s, limpieza FFmpeg/sockets/tracks, error redactado en `remote answer`), perfiles de cámara Matter `16:9`/`4:3` con passthrough H.264, validación JPEG real, privacidad HA, recuperación IPv4 automática, Smoke/CO `Inoperative`/`Unmounted`, deduplicación *in-flight* en `/api/custom/devices`, lookup de sensores Vacuum por `exportedDevices`, timers `.unref()` y `React.memo`.
 - **2.5.4:** MQTT.js `5.18.1`, Lucide React `1.95.0`, plugin React de Vite `6.4.0`, cierre ordenado de Ingress y limpieza de scripts antiguos.
@@ -35,12 +36,13 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 
 ## Base técnica
 
-Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.3.1-homekit4k.1` (HomeKit 4K v0.8.4-beta.6 + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.5` · Lucide React `1.95.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
+Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.4.0-homekit4k.1` (HomeKit 4K + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.5` · Lucide React `1.95.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
 
-El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.5.6` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.5.6`.
+El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.6.0` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.6.0`.
 
 ## Documentación técnica
 
+- [Notas de versión 2.6.0](../docs/RELEASE_NOTES_2.6.0.md)
 - [Notas de versión 2.5.6](../docs/RELEASE_NOTES_2.5.6.md)
 - [Notas de versión 2.5.5](../docs/RELEASE_NOTES_2.5.5.md)
 - [Historial de releases](../docs/RELEASES.md)

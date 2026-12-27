@@ -1665,7 +1665,7 @@ describe("HomeAssistantPlatform", () => {
       .mockResolvedValue(undefined);
     const dispose = vi.spyOn(platform as any, "disposeCompositeNode");
     await (platform as any).restoreExportedDevices();
-    expect(activate).toHaveBeenCalledWith(id);
+    expect(activate).toHaveBeenCalledWith(id, false, "device:shared");
     expect(dispose).not.toHaveBeenCalled();
     expect((platform as any).exportedDevices.has("device:shared")).toBe(true);
   });
@@ -2104,5 +2104,145 @@ describe("Late accessory restoration does not restart discovery", () => {
     );
     expect(Buffer.byteLength(model, "utf8")).toBeLessThanOrEqual(32);
     expect(model.length).toBeGreaterThan(0);
+  });
+
+  it("does not re-activate an accessory unexported while queued in pendingRestore", async () => {
+    const entityId = "switch.test_pending_unexport";
+    const activateEntity = vi.fn().mockResolvedValue(undefined);
+    const pendingRestore = new Set<string>([entityId]);
+    const exportedDevices = new Set<string>();
+    const p: any = {
+      exportedDevices,
+      pendingRestore,
+      entities: new Map([
+        [
+          entityId,
+          {
+            entityId,
+            state: { entity_id: entityId, state: "off", attributes: {} },
+          },
+        ],
+      ]),
+      hapAccessoryRecords: new Map(),
+      ha: { connected: true, hassEntities: new Map() },
+      shuttingDown: false,
+      pendingRestoreRetries: 0,
+      activateEntity,
+      deferRestore: vi.fn((id: string) => pendingRestore.add(id)),
+      recordEntityDiagnostic: vi.fn(),
+      log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    };
+
+    await (
+      HomeAssistantPlatform.prototype as any
+    ).executeRestoreExportedDevices.call(p, true);
+
+    expect(activateEntity).not.toHaveBeenCalled();
+    expect(pendingRestore.has(entityId)).toBe(false);
+    expect(exportedDevices.has(entityId)).toBe(false);
+  });
+
+  it("aborts activateEntity inside the accessory lock if unexported before lock acquisition", async () => {
+    const entityId = "switch.test_lock_unexport";
+    const pendingRestore = new Set<string>([entityId]);
+    const exportedDevices = new Set<string>([entityId]);
+    const createEndpoint = vi.fn();
+    const p: any = {
+      exportedDevices,
+      pendingRestore,
+      entities: new Map([[entityId, { entityId, createEndpoint }]]),
+      matterbridgeDevices: new Map(),
+      runMatterAccessoryOperation: async (
+        _id: string,
+        fn: () => Promise<void>,
+      ) => {
+        // Simulate unexport winning right before the lock body executes.
+        exportedDevices.delete(entityId);
+        return fn();
+      },
+      exportProtocolConflict: vi.fn().mockReturnValue(undefined),
+    };
+
+    await (HomeAssistantPlatform.prototype as any).activateEntity.call(
+      p,
+      entityId,
+      false,
+      true,
+    );
+
+    expect(createEndpoint).not.toHaveBeenCalled();
+    expect(pendingRestore.has(entityId)).toBe(false);
+  });
+
+  it("aborts activateComposite inside the lock if its device key was unexported while waiting", async () => {
+    const entityId = "fan.test_composite_lock";
+    const compositeKey = "device:comp-123";
+    const pendingRestore = new Set<string>([compositeKey]);
+    const exportedDevices = new Set<string>([compositeKey]);
+    const getCompositeCandidate = vi.fn();
+    const p: any = {
+      exportedDevices,
+      pendingRestore,
+      runMatterAccessoryOperation: async (
+        _id: string,
+        fn: () => Promise<void>,
+      ) => {
+        exportedDevices.delete(compositeKey);
+        return fn();
+      },
+      exportProtocolConflict: vi.fn().mockReturnValue(undefined),
+      getCompositeCandidate,
+    };
+
+    await (HomeAssistantPlatform.prototype as any).activateComposite.call(
+      p,
+      entityId,
+      false,
+      compositeKey,
+    );
+
+    expect(getCompositeCandidate).not.toHaveBeenCalled();
+    expect(pendingRestore.has(compositeKey)).toBe(false);
+  });
+
+  it("disconnects slow SSE subscribers uniformly via writeSsePayload so clients reconnect fresh", () => {
+    const normalWrite = vi.fn();
+    const slowDestroy = vi.fn();
+    const slowWrite = vi.fn();
+    const subs = new Set<any>([
+      {
+        destroyed: false,
+        writableEnded: false,
+        writableLength: 0,
+        write: normalWrite,
+      },
+      {
+        destroyed: false,
+        writableEnded: false,
+        writableLength: 300 * 1024,
+        write: slowWrite,
+        destroy: slowDestroy,
+      },
+    ]);
+    const p: any = {
+      sseSubscribers: subs,
+      writeSsePayload(msg: string) {
+        return (HomeAssistantPlatform.prototype as any).writeSsePayload.call(
+          this,
+          msg,
+        );
+      },
+    };
+
+    (HomeAssistantPlatform.prototype as any).broadcastSseMessage.call(
+      p,
+      "state_changed",
+      { entityId: "light.sala", state: "on" },
+    );
+
+    expect(normalWrite).toHaveBeenCalledOnce();
+    expect(slowWrite).not.toHaveBeenCalled();
+    expect(slowDestroy).toHaveBeenCalledOnce();
+    expect(subs.size).toBe(1);
   });
 });

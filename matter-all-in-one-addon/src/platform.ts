@@ -2062,6 +2062,14 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     endpoint: any,
     allErrorLogs: string[],
   ): string[] {
+    if (
+      allErrorLogs.length === 0 ||
+      (!endpoint &&
+        !this.isEntityExported(entityId) &&
+        !this.entityDiagnostics.has(entityId))
+    ) {
+      return [];
+    }
     const compositeDeviceId =
       this.compositeMembership.get(entityId) ??
       this.getCompositeCandidate(entityId)?.deviceId;
@@ -2078,7 +2086,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       .filter((line) =>
         identifiers.some((identifier) => line.includes(identifier)),
       )
-      .slice(-20)
+      .slice(-10)
       .reverse();
   }
 
@@ -2858,7 +2866,8 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       this.haReconnectSyncTimer = setTimeout(() => {
         this.haReconnectSyncTimer = undefined;
         if (!this.shuttingDown) void this.forceSyncAllEntities();
-      }, 3000);
+      }, 800);
+      this.haReconnectSyncTimer.unref?.();
     });
 
     this.ha.on("disconnected", (reason) => {
@@ -3073,7 +3082,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     this.ha = new HomeAssistant(
       wsHost,
       this._configToken,
-      3,
+      2,
       0, // Retry forever. HA restarts and DHCP renewals must not require a plugin restart.
       undefined,
       false,
@@ -3737,9 +3746,44 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     this.observeHomeAssistantAvailability(entityId, state);
   }
 
-  /** Restore persisted legacy entities and grouped physical devices after discovery in parallel batches. */
-  private async restoreExportedDevices(): Promise<void> {
-    const entries = Array.from(this.exportedDevices);
+  private restoreInFlight?: Promise<void>;
+  private restorePendingRun = false;
+  private restorePendingOnly = true;
+
+  /**
+   * Restore persisted legacy entities and grouped physical devices in parallel
+   * batches. Concurrent calls (startup, timers, HA state changes, manual recovery)
+   * coalesce into a single serialized run to avoid duplicate work after an outage.
+   */
+  private restoreExportedDevices(onlyPending = false): Promise<void> {
+    if (this.restoreInFlight) {
+      this.restorePendingRun = true;
+      this.restorePendingOnly = this.restorePendingOnly && onlyPending;
+      return this.restoreInFlight;
+    }
+    const run = (async () => {
+      let currentOnlyPending = onlyPending;
+      while (true) {
+        this.restorePendingRun = false;
+        this.restorePendingOnly = true;
+        await this.executeRestoreExportedDevices(currentOnlyPending);
+        if (!this.restorePendingRun || this.shuttingDown) break;
+        currentOnlyPending = this.restorePendingOnly;
+      }
+    })().finally(() => {
+      this.restoreInFlight = undefined;
+    });
+    this.restoreInFlight = run;
+    return run;
+  }
+
+  private async executeRestoreExportedDevices(
+    onlyPending = false,
+  ): Promise<void> {
+    const entries = onlyPending
+      ? Array.from(this.pendingRestore)
+      : Array.from(this.exportedDevices);
+    if (entries.length === 0) return;
     const cameraEntries = entries.filter((entry) =>
       entry.startsWith("camera."),
     );
@@ -3747,18 +3791,30 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       (entry) => !entry.startsWith("camera."),
     );
 
-    // Process in batches of 4 to prevent I/O stampede while maintaining fast startup
-    const batchSize = 4;
+    // Build a temporary device_id -> entityId index once so composites resolve in O(1).
+    const deviceIdToEntityId = new Map<string, string>();
+    for (const id of this.entities.keys()) {
+      const devId = this.ha?.hassEntities?.get(id)?.device_id;
+      if (devId && !deviceIdToEntityId.has(devId)) {
+        deviceIdToEntityId.set(devId, id);
+      }
+    }
+
+    // Process in batches of 10 for fast post-outage recovery without I/O stampede.
+    const batchSize = 10;
     for (let i = 0; i < nonCameraEntries.length; i += batchSize) {
       const batch = nonCameraEntries.slice(i, i + batchSize);
       await Promise.all(
         batch.map(async (exportedId) => {
           try {
+            // Respect user unexports that occurred while queued or mid-flight.
+            if (!this.exportedDevices.has(exportedId)) {
+              this.pendingRestore.delete(exportedId);
+              return;
+            }
             if (exportedId.startsWith("device:")) {
               const deviceId = exportedId.substring("device:".length);
-              const entityId = Array.from(this.entities.keys()).find(
-                (id) => this.ha.hassEntities.get(id)?.device_id === deviceId,
-              );
+              const entityId = deviceIdToEntityId.get(deviceId);
               if (!entityId) {
                 this.deferRestore(exportedId);
                 return;
@@ -3777,7 +3833,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
                 this.pendingRestore.delete(exportedId);
                 return;
               }
-              await this.activateComposite(entityId);
+              await this.activateComposite(entityId, false, exportedId);
               this.pendingRestore.delete(exportedId);
               return;
             }
@@ -3793,9 +3849,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             this.pendingRestore.delete(exportedId);
             if (this.hapAccessoryRecords.get(exportedId)?.published) return;
             // Entity-keyed exports retain their original Matter identity.
-            await this.activateEntity(exportedId);
+            await this.activateEntity(exportedId, false, true);
           } catch (err) {
-            this.deferRestore(exportedId);
+            if (this.exportedDevices.has(exportedId)) {
+              this.deferRestore(exportedId);
+            } else {
+              this.pendingRestore.delete(exportedId);
+            }
             this.recordEntityDiagnostic(
               exportedId,
               `Error al restaurar accesorio Matter: ${String(err)}`,
@@ -3812,6 +3872,10 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     // with Camera.UI mounts and left Apple Home showing every camera offline.
     for (const exportedId of cameraEntries) {
       try {
+        if (!this.exportedDevices.has(exportedId)) {
+          this.pendingRestore.delete(exportedId);
+          continue;
+        }
         if (!this.entities.has(exportedId)) {
           this.deferRestore(exportedId);
           continue;
@@ -3820,11 +3884,15 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           this.pendingRestore.delete(exportedId);
           continue;
         }
-        await this.activateEntity(exportedId);
+        await this.activateEntity(exportedId, false, true);
         this.pendingRestore.delete(exportedId);
-        await new Promise<void>((resolve) => setTimeout(resolve, 750));
+        await new Promise<void>((resolve) => setTimeout(resolve, 250));
       } catch (err) {
-        this.deferRestore(exportedId);
+        if (this.exportedDevices.has(exportedId)) {
+          this.deferRestore(exportedId);
+        } else {
+          this.pendingRestore.delete(exportedId);
+        }
         this.recordEntityDiagnostic(
           exportedId,
           `Error al restaurar cámara HAP: ${String(err)}`,
@@ -3847,12 +3915,12 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           this.ha?.connected &&
           !this.shuttingDown
         )
-          void this.restoreExportedDevices().catch((error) =>
+          void this.restoreExportedDevices(true).catch((error) =>
             this.log.warn(
               `[Restore] Late accessory restore failed: ${String(error)}`,
             ),
           );
-      }, 10_000);
+      }, 3_000);
       this.pendingRestoreTimer.unref?.();
     } else if (this.pendingRestore.size === 0) {
       this.pendingRestoreRetries = 0;
@@ -3887,12 +3955,12 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     this.pendingRestoreTimer = setTimeout(() => {
       this.pendingRestoreTimer = undefined;
       if (this.pendingRestore.size && this.ha?.connected)
-        void this.restoreExportedDevices().catch((error) =>
+        void this.restoreExportedDevices(true).catch((error) =>
           this.log.warn(
             `[Restore] Late accessory restore failed: ${String(error)}`,
           ),
         );
-    }, 5_000);
+    }, 1_000);
     this.pendingRestoreTimer.unref?.();
   }
 
@@ -3951,8 +4019,14 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   private async activateComposite(
     entityId: string,
     forceRecreate = false,
+    requireExportedKey?: string,
   ): Promise<void> {
     return this.runMatterAccessoryOperation(entityId, async () => {
+      // Re-check inside the accessory lock so a concurrent unexport always wins.
+      if (requireExportedKey && !this.exportedDevices.has(requireExportedKey)) {
+        this.pendingRestore.delete(requireExportedKey);
+        return;
+      }
       const conflict = this.exportProtocolConflict(entityId, "matter");
       if (conflict) throw new Error(conflict);
       const candidate = this.getCompositeCandidate(entityId);
@@ -4135,8 +4209,14 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
   private async activateEntity(
     entityId: string,
     forceRecreate = false,
+    requireExported = false,
   ): Promise<void> {
     return this.runMatterAccessoryOperation(entityId, async () => {
+      // Re-check inside the accessory lock so a concurrent unexport always wins.
+      if (requireExported && !this.exportedDevices.has(entityId)) {
+        this.pendingRestore.delete(entityId);
+        return;
+      }
       const conflict = this.exportProtocolConflict(
         entityId,
         entityId.startsWith("camera.") ? "hap" : "matter",
@@ -4545,10 +4625,13 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           if (deviceId) {
             const candidate = this.getCompositeCandidate(entityId);
             await this.disposeCompositeNode(deviceId);
-            this.exportedDevices.delete(this.compositeStorageKey(deviceId));
-            candidate?.members.forEach((member) =>
-              this.exportedDevices.delete(member.entityId),
-            );
+            const compKey = this.compositeStorageKey(deviceId);
+            this.exportedDevices.delete(compKey);
+            this.pendingRestore.delete(compKey);
+            candidate?.members.forEach((member) => {
+              this.exportedDevices.delete(member.entityId);
+              this.pendingRestore.delete(member.entityId);
+            });
           } else {
             const endpoint = this.matterbridgeDevices.get(entityId);
             if (endpoint)
@@ -4568,6 +4651,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
           this.matterbridgeDevices.delete(entityId);
         }
         this.exportedDevices.delete(entityId);
+        this.pendingRestore.delete(entityId);
         await this.saveExportedDevices();
         return { success: true };
       } catch (error) {
@@ -5312,19 +5396,38 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
             : false),
       });
       const msg = `data: ${payload}\n\n`;
-      for (const sub of this.sseSubscribers) {
-        if (sub.destroyed || sub.writableEnded) {
-          this.sseSubscribers.delete(sub);
-          continue;
-        }
-        try {
-          sub.write(msg);
-        } catch {
-          this.sseSubscribers.delete(sub);
-        }
-      }
+      this.writeSsePayload(msg);
     } catch {
       // non-critical
+    }
+  }
+
+  /**
+   * Single backpressure policy for every SSE write: disconnect slow clients
+   * above 256 KiB buffered so memory stays bounded and EventSource reconnect
+   * triggers a full inventory refresh instead of leaving stale UI state.
+   */
+  private writeSsePayload(msg: string): void {
+    for (const sub of this.sseSubscribers) {
+      if (sub.destroyed || sub.writableEnded) {
+        this.sseSubscribers.delete(sub);
+        continue;
+      }
+      const buffered = (sub as any).writableLength ?? 0;
+      if (buffered > 256 * 1024) {
+        try {
+          sub.destroy();
+        } catch {
+          /* ignore */
+        }
+        this.sseSubscribers.delete(sub);
+        continue;
+      }
+      try {
+        sub.write(msg);
+      } catch {
+        this.sseSubscribers.delete(sub);
+      }
     }
   }
 
@@ -5336,17 +5439,7 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
     if (this.sseSubscribers.size === 0) return;
     try {
       const msg = `data: ${JSON.stringify({ type, ...data })}\n\n`;
-      for (const sub of this.sseSubscribers) {
-        if (sub.destroyed || sub.writableEnded) {
-          this.sseSubscribers.delete(sub);
-          continue;
-        }
-        try {
-          sub.write(msg);
-        } catch {
-          this.sseSubscribers.delete(sub);
-        }
-      }
+      this.writeSsePayload(msg);
     } catch {
       // non-critical
     }
@@ -5589,47 +5682,45 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
    */
   private async forceSyncAllEntities(): Promise<void> {
     this.log.debug(
-      "[forceSyncAllEntities] Starting full Matter attribute resync…",
+      "[forceSyncAllEntities] Starting bounded Matter attribute resync…",
     );
-    const tasks: Promise<void>[] = [];
+    const jobs: Array<() => Promise<void>> = [];
 
     // Sync composite devices (BLE fans, multi-entity combos)
     for (const composite of this.compositeDevices.values()) {
-      tasks.push(
-        (async () => {
-          try {
-            const primaryState = this.entities.get(
+      jobs.push(async () => {
+        try {
+          const primaryState = this.entities.get(
+            composite.primaryEntityId,
+          )?.state;
+          if (
+            primaryState &&
+            !isUnavailable(primaryState) &&
+            !(composite as any).hasCommandCommunicationFailure?.(
               composite.primaryEntityId,
-            )?.state;
-            if (
-              primaryState &&
-              !isUnavailable(primaryState) &&
-              !(composite as any).hasCommandCommunicationFailure?.(
-                composite.primaryEntityId,
-              )
-            ) {
-              await (composite as any).setReachability?.(true);
-            }
-            for (const member of composite.members) {
-              const memberState = this.entities.get(member.entityId)?.state;
-              if (memberState) {
-                await (composite as any).setMemberReachability?.(
-                  member.entityId,
-                  !isUnavailable(memberState) &&
-                    !(composite as any).hasCommandCommunicationFailure?.(
-                      member.entityId,
-                    ),
-                );
-              }
-            }
-            await composite.syncInitialState();
-          } catch (err) {
-            this.log.debug(
-              `[forceSyncAllEntities] composite ${composite.deviceId}: ${err}`,
-            );
+            )
+          ) {
+            await (composite as any).setReachability?.(true);
           }
-        })(),
-      );
+          for (const member of composite.members) {
+            const memberState = this.entities.get(member.entityId)?.state;
+            if (memberState) {
+              await (composite as any).setMemberReachability?.(
+                member.entityId,
+                !isUnavailable(memberState) &&
+                  !(composite as any).hasCommandCommunicationFailure?.(
+                    member.entityId,
+                  ),
+              );
+            }
+          }
+          await composite.syncInitialState();
+        } catch (err) {
+          this.log.debug(
+            `[forceSyncAllEntities] composite ${composite.deviceId}: ${err}`,
+          );
+        }
+      });
     }
 
     // Sync individual entities; index only while scheduling this synchronous loop.
@@ -5638,31 +5729,34 @@ export class HomeAssistantPlatform extends MatterbridgeDynamicPlatform {
       for (const [entityId, entity] of this.entities.entries()) {
         if (!this.isEntityExported(entityId)) continue;
         if (this.compositeMembership.has(entityId)) continue; // handled above
-        tasks.push(
-          (async () => {
-            try {
-              if (
-                !isUnavailable(entity.state) &&
-                !entity.hasCommandCommunicationFailure
-              ) {
-                await (entity as any).setReachability?.(true);
-              }
-              await entity.forceSyncStateToMatter?.();
-            } catch (err) {
-              this.log.debug(
-                `[forceSyncAllEntities] entity ${entityId}: ${err}`,
-              );
+        jobs.push(async () => {
+          try {
+            if (
+              !isUnavailable(entity.state) &&
+              !entity.hasCommandCommunicationFailure
+            ) {
+              await (entity as any).setReachability?.(true);
             }
-          })(),
-        );
+            await entity.forceSyncStateToMatter?.();
+          } catch (err) {
+            this.log.debug(`[forceSyncAllEntities] entity ${entityId}: ${err}`);
+          }
+        });
       }
     } finally {
       this.inventoryMembers = undefined;
       this.inventoryRegistry = undefined;
     }
-    await Promise.allSettled(tasks);
+
+    // Limit concurrent Matter attribute resyncs so incoming user commands stay responsive.
+    const concurrency = 8;
+    for (let i = 0; i < jobs.length; i += concurrency) {
+      await Promise.allSettled(
+        jobs.slice(i, i + concurrency).map((fn) => fn()),
+      );
+    }
     this.log.notice(
-      `[forceSyncAllEntities] Resync completo: ${tasks.length} entidades/composites actualizados en Matter.`,
+      `[forceSyncAllEntities] Resync completo: ${jobs.length} entidades/composites actualizados en Matter.`,
     );
   }
 

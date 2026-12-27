@@ -16,6 +16,7 @@ temp_node/
 *.heapprofile
 *.tsbuildinfo
 *.tgz
+!matter-all-in-one-addon/vendor/homebridge-hap-nodejs-2.4.0-homekit4k.1-miao.tgz
 *.log
 
 # Package specific directories and files that should be ignored

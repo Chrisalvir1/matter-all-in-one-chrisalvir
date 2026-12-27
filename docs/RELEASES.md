@@ -1,5 +1,6 @@
 # Historial de versiones
 
+- [v2.6.0](RELEASE_NOTES_2.6.0.md) · `HAP-NodeJS 2.4.0-homekit4k.1-miao`, restauración coordinada sin duplicados, `resetPairing()` fail-closed, `manualChunks` frontend y reversión HomeKit entre imágenes.
 - [v2.5.6](RELEASE_NOTES_2.5.6.md) · Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios.
 - [v2.5.5](RELEASE_NOTES_2.5.5.md) · Estabilidad WebRTC, red, alarmas y optimización integral de rendimiento (backend y frontend).
 - [v2.5.4](RELEASE_NOTES_2.5.4.md) · Actualización MQTT, cierre de Ingress y limpieza de componentes antiguos.
