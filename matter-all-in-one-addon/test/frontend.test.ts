@@ -81,8 +81,11 @@ describe("frontend accessibility contract", () => {
       "utf8",
     );
 
-    // Verified exact requested naming: 'MATTER ACTIVO SIN EMPAREJAR'
-    expect(controlCenter).toContain("MATTER ACTIVO SIN EMPAREJAR");
+    // Compact non-truncating labels for mobile and desktop Control Center cards
+    expect(controlCenter).toContain("SIN ENLAZAR");
+    expect(controlCenter).toContain("CÁMARAS");
+    expect(controlCenter).toContain("MQTT");
+    expect(controlCenter).toContain("ATENCIÓN");
     expect(controlCenter).toContain("liquid-control-center");
     expect(controlCenter).toContain('role="tablist"');
     expect(controlCenter).toContain("id={`tab-${card.id}`}");
