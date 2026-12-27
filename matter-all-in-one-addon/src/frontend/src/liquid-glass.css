@@ -324,9 +324,26 @@ textarea {
 
 /* Mobile-first Liquid Glass refinements */
 @media (max-width: 760px) {
+  html,
+  body,
+  .app-shell {
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+
   .lg-topbar {
     padding: 10px 14px;
     gap: 10px;
+  }
+
+  .control-center-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .control-center-badge-row {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   .lg-topbar .topbar-brand-info .eyebrow {

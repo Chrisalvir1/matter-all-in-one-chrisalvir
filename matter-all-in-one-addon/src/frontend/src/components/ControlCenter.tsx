@@ -123,7 +123,7 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
     {
       id: "mqtt",
       icon: <Radio size={15} strokeWidth={2} />,
-      label: "DISPOSITIVOS MQTT",
+      label: "MQTT",
       count: stats.mqttCount,
       subtext: "Auto-Discovery",
       variant: "default",
@@ -131,7 +131,7 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
     {
       id: "issues",
       icon: <AlertTriangle size={15} strokeWidth={2} />,
-      label: "NECESITA ATENCIÓN",
+      label: "ATENCIÓN",
       count: stats.issues,
       subtext:
         stats.issues > 0
