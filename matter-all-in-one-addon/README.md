@@ -6,19 +6,18 @@
   <img src="logo.png" alt="MAIOC" width="300" />
 </div>
 
-## Comparativa de rendimiento (`v2.5.4` → `PR #51` → `v2.5.5`)
+## Comparativa técnica y evolución (`v2.5.4` → `v2.5.5` → `v2.6.0`)
 
-Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizaciones por sesión):
-
-| Métrica | `v2.5.4` (base) | `PR #51` (`beta.1`, CI) | `v2.5.5` (local Node 26.15.0) | Mejora vs `v2.5.4` |
-| --- | ---: | ---: | ---: | ---: |
-| **Tiempo de ejecución** | `143.82 ms` | `42.43 ms` *(−70.5%)* | **`37.59 ms`** | **−73.9%** |
-| **Tiempo de CPU** | `163.66 ms` | `53.84 ms` *(−67.1%)* | **`48.77 ms`** | **−70.2%** |
-| **Memoria máxima (`maxRSS`)** | `86,432 KiB` | `101,952 KiB` *(+18.0%)* | **`86,768 KiB`** | **+0.4%** *(sin fuga)* |
-| **Pruebas automatizadas** | `690` | `700` *(+10)* | **`700 / 700`** *(83 archivos)* | **+10 pruebas** |
-| **JS diferido (`React.lazy`)** | Bajo demanda | Bajo demanda | **`156 KB` (`~30%`)** | **Carga inicial más ligera** |
-| **Re-renders SSE** | Toda la cuadrícula | Toda la cuadrícula | **`React.memo` estricto** | **Solo el nodo afectado** |
-| **Ráfagas `/api/custom/devices`** | Doble cálculo | Doble cálculo | **Deduplicación *in-flight*** | **Cálculo compartido** |
+| Métrica | `v2.5.4` (base) | `v2.5.5` | `v2.6.0` (actual) | Mejora / cambio |
+| --- | ---: | ---: | ---: | --- |
+| **Motor HomeKit** | `2.3.1-homekit4k.1` | `2.3.1-homekit4k.1` | **`2.4.0-homekit4k.1-miao`** | Persistencia en segundo plano, backpressure HDS y `resetPairing()` fail-closed |
+| **Pruebas automatizadas** | `690` | `700` *(83 archivos)* | **`708 / 708`** *(84 archivos)* | **+18 pruebas** |
+| **Validación CI (ARM64 + AMD64)** | — | `42 / 42` | **`42 / 42`** | Incluye reversión HomeKit `v2.5.6 → v2.6.0 → v2.5.6` |
+| **Restauración tras corte** | Sin coalescer | Sin coalescer | **Única (`restoreInFlight`) + `O(1)` compuestos** | Sin duplicados y respeta bajas en bloqueo |
+| **Backpressure SSE** | Directo | Directo | **Política única (`> 256 KB`)** | Corta clientes lentos y refresca al reconectar |
+| **Frontend (sin comprimir)** | Sin `manualChunks` | `156 KB` `React.lazy` | **`416.7 KB` inicial · `40.4 KB` app · `156.3 KB` lazy** | Vendors separados en chunks |
+| **Imagen Docker `vendor/`** | Incluye `2.3.1` | Incluye `2.3.1` | **Solo `2.4.0`** | **−571 KB** |
+| **Benchmark sesiones** | `143.82 ms` / `163.66 ms` CPU | `37.59 ms` / `48.77 ms` CPU | Conserva `v2.5.5` | **−73.9% ejecución / −70.2% CPU** vs `v2.5.4` |
 
 ## Historial reciente
 

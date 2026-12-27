@@ -19,20 +19,19 @@
 
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
 
-## Comparativa de rendimiento (`v2.5.4` → `PR #51` → `v2.5.5`)
+## Comparativa técnica y evolución (`v2.5.4` → `v2.5.5` → `v2.6.0`)
 
-Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizaciones por sesión):
-
-| Métrica | `v2.5.4` (base) | `PR #51` (`beta.1`, CI) | `v2.5.5` (local Node 26.15.0) | Mejora vs `v2.5.4` |
-| --- | ---: | ---: | ---: | ---: |
-| **Tiempo de ejecución** | `143.82 ms` | `42.43 ms` *(−70.5%)* | **`37.59 ms`** | **−73.9%** |
-| **Tiempo de CPU** | `163.66 ms` | `53.84 ms` *(−67.1%)* | **`48.77 ms`** | **−70.2%** |
-| **Memoria máxima (`maxRSS`)** | `86,432 KiB` | `101,952 KiB` *(+18.0%)* | **`86,768 KiB`** | **+0.4%** *(sin fuga)* |
-| **Pruebas automatizadas** | `690` | `700` *(+10)* | **`700 / 700`** *(83 archivos)* | **+10 pruebas** |
-| **JS diferido en modales (`React.lazy`)** | Carga bajo demanda | Carga bajo demanda | **`156 KB` diferidos** (`~30%` del JS total) | **Carga inicial más ligera** |
-| **Re-renders SSE en tarjetas** | Toda la cuadrícula | Toda la cuadrícula | **`React.memo` estricto** | **Solo actualiza el nodo modificado** |
-| **Ráfagas en `/api/custom/devices`** | Cálculo duplicado | Cálculo duplicado | **Deduplicación *in-flight*** | **Peticiones simultáneas comparten cálculo** |
-| **Lookup sensores de Vacuum** | `O(todas las entidades)` | `O(todas las entidades)` | **`O(exportedDevices)`** | **Menor recorrido en cambios de sensor** |
+| Métrica | `v2.5.4` (base) | `v2.5.5` | `v2.6.0` (actual) | Mejora / cambio |
+| --- | ---: | ---: | ---: | --- |
+| **Motor HomeKit (`@homebridge/hap-nodejs`)** | `2.3.1-homekit4k.1` | `2.3.1-homekit4k.1` | **`2.4.0-homekit4k.1-miao`** | Persistencia en segundo plano, backpressure HDS y `resetPairing()` fail-closed |
+| **Pruebas automatizadas** | `690` | `700` *(83 archivos)* | **`708 / 708`** *(84 archivos)* | **+18 pruebas** |
+| **Validación CI (ARM64 + AMD64)** | — | `42 / 42` | **`42 / 42`** | Incluye reversión HomeKit `v2.5.6 → v2.6.0 → v2.5.6` |
+| **Restauración tras corte** | Llamadas sin coalescer | Llamadas sin coalescer | **Única (`restoreInFlight`) + `O(1)` compuestos** | Sin duplicados y respeta bajas dentro del bloqueo |
+| **Sincronización Matter al volver HA** | Sin límite | Sin límite | **`concurrency = 8`** | Mantiene capacidad para órdenes del usuario |
+| **Backpressure SSE** | Escritura directa | Escritura directa | **Política única (`> 256 KB`)** | Corta clientes lentos y refresca al reconectar |
+| **Empaquetado frontend (sin comprimir)** | Sin `manualChunks` | `156 KB` `React.lazy` | **`416.7 KB` inicial · `40.4 KB` app · `156.3 KB` lazy** | `vendor-react`, `vendor-motion` y `vendor-icons` separados |
+| **Imagen Docker `vendor/`** | Incluye `2.3.1` | Incluye `2.3.1` | **Solo `2.4.0`** | **−571 KB** (reversión vía imagen `v2.5.6`) |
+| **Benchmark sesiones (`session-benchmark.mjs`)** | `143.82 ms` / `163.66 ms` CPU | `37.59 ms` / `48.77 ms` CPU | Conserva optimización de `v2.5.5` | **−73.9% ejecución / −70.2% CPU** vs `v2.5.4` |
 
 ## Historial reciente de versiones
 
@@ -40,10 +39,6 @@ Ensayo sintético (`session-benchmark.mjs`, 5.000 sesiones × 100 actualizacione
 - **HAP-NodeJS `2.4.0-homekit4k.1-miao`:** persistencia en segundo plano y escritura atómica (`HAPFileStorage`, `ControllerStorage`, `AccessoryInfo`, `Accessory`), limpieza mejorada de sesiones de cámara, backpressure HDS (`drained(signal)`), overlays de HomeKit 4K, guardas HDS ACK / `ipcamera.snapshot`, `resetPairing()` fail-closed y prueba de reversión entre imágenes (`v2.5.6 → v2.6.0 → v2.5.6`).
 - **Restauración coalescida y SSE unificado:** una sola restauración en curso, baja concurrente protegida dentro del bloqueo para entidades y compuestos, índice temporal `device_id → entityId`, concurrencia acotada (`8`) en `forceSyncAllEntities()` y desconexión uniforme de clientes SSE lentos (`> 256 KB`).
 - **Empaquetado frontend (`manualChunks`):** `416.7 KB` inicial, `156.3 KB` `React.lazy`, `40.4 KB` `index.js`, `573.0 KB` total (sin comprimir). Imagen Docker más ligera (sin tarball `2.3.1` antiguo en `vendor/`).
-
-- **Restauración única y respeto de bajas (`src/platform.ts`):** `restoreExportedDevices()` coalesca llamadas concurrentes en una única ejecución serializada (`restoreInFlight` + `restorePendingOnly`), limpia `pendingRestore` al desexportar y verifica `exportedDevices.has(exportedId)` antes de activar o re-encolar.
-- **Ajustes de configuración de arranque/reconexión** *(pendiente medir tiempo real hasta respuesta del último accesorio emparejado y RAM pico)*: lotes `4 → 10` (`onlyPending`), pausa entre cámaras HAP `750 → 250 ms`, reintentos `10 s → 3 s` / `5 s → 1 s`, sync WS `3 s → 800 ms` (`.unref()`), lotes `ServerNode` `8 → 12` y reconexión WS HA `3 s → 2 s`.
-- **Frontend (`vite.config.ts`):** `manualChunks` (`vendor-react`, `vendor-motion`, `vendor-icons`); tamaños **sin comprimir**: `416.7 KB` descarga fría inicial, `156.3 KB` modales `React.lazy`, `40.4 KB` `index.js`, `573.0 KB` total JS. *(El módulo `local-rtsp-relay.ts` permanece como trabajo de laboratorio aislado.)*
 
 ### [2.5.6] — Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios
 
