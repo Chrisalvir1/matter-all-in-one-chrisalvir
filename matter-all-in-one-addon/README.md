@@ -1,26 +1,25 @@
-# MAIOC v2.6.0 — Native Engine
+# MAIOC v2.6.1 — Native Engine
 
-> **MAIOC 2.6.0** actualiza HomeKit a **`HAP-NodeJS 2.4.0-homekit4k.1-miao`** (persistencia en segundo plano, backpressure HDS y `resetPairing()` fail-closed), consolida la restauración coalescida de `ServerNode` independientes con política SSE única y divide el frontend en chunks con `manualChunks`. Validado con **42/42 checks de CI en ARM64 y AMD64**. [Notas de la versión](../docs/RELEASE_NOTES_2.6.0.md).
+> **MAIOC 2.6.1** añade diagnóstico seguro de negociación WebRTC para **Talkback**, filtrado (`query` + `limit`) en MCP **`miao_logs_recent`**, `+genpts` en rutas FFmpeg faltantes y correcciones visuales verificadas en móvil y escritorio. [Notas de la versión](../docs/RELEASE_NOTES_2.6.1.md).
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />
 </div>
 
-## Comparativa técnica y evolución (`v2.5.4` → `v2.5.5` → `v2.6.0`)
+## Comparativa técnica y evolución (`v2.5.6` → `v2.6.0` → `v2.6.1`)
 
-| Métrica | `v2.5.4` (base) | `v2.5.5` | `v2.6.0` (actual) | Mejora / cambio |
+| Métrica | `v2.5.6` *(Pi, 6.17 h)* | `v2.6.0` *(Pi, 30.7 min)* | `v2.6.1` (actual) | Mejora / cambio |
 | --- | ---: | ---: | ---: | --- |
-| **Motor HomeKit** | `2.3.1-homekit4k.1` | `2.3.1-homekit4k.1` | **`2.4.0-homekit4k.1-miao`** | Persistencia en segundo plano, backpressure HDS y `resetPairing()` fail-closed |
-| **Pruebas automatizadas** | `690` | `700` *(83 archivos)* | **`708 / 708`** *(84 archivos)* | **+18 pruebas** |
-| **Validación CI (ARM64 + AMD64)** | — | `42 / 42` | **`42 / 42`** | Incluye reversión HomeKit `v2.5.6 → v2.6.0 → v2.5.6` |
-| **Restauración tras corte** | Sin coalescer | Sin coalescer | **Única (`restoreInFlight`) + `O(1)` compuestos** | Sin duplicados y respeta bajas en bloqueo |
-| **Backpressure SSE** | Directo | Directo | **Política única (`> 256 KB`)** | Corta clientes lentos y refresca al reconectar |
-| **Frontend (sin comprimir)** | Sin `manualChunks` | `156 KB` `React.lazy` | **`416.7 KB` inicial · `40.4 KB` app · `156.3 KB` lazy** | Vendors separados en chunks |
-| **Imagen Docker `vendor/`** | Incluye `2.3.1` | Incluye `2.3.1` | **Solo `2.4.0`** | **−571 KB** |
-| **Benchmark sesiones** | `143.82 ms` / `163.66 ms` CPU | `37.59 ms` / `48.77 ms` CPU | Conserva `v2.5.5` | **−73.9% ejecución / −70.2% CPU** vs `v2.5.4` |
+| **RSS en Raspberry Pi** | `313.6 MB` | **`274.6 MB`** | Conserva `v2.6.0` | **−39.0 MB (−12.4%)** |
+| **Heap total / ELU (CPU)** | `202.3 MB` / `9.27 %` | **`162.4 MB` / `6.52 %`** | Conserva `v2.6.0` | **−39.9 MB / −29.6% ELU** |
+| **Diagnóstico Talk** | Genérico | Genérico | **`stage` + `kind` + `state`/`ice`** | Sin filtrar secretos |
+| **MCP `miao_logs_recent`** | 50 líneas | 50 líneas | **`query` + `limit` (`1..300`)** | Traza completa |
+| **FFmpeg `+genpts`** | Parcial | Parcial | **Completo** | Sin avisos de timestamp |
+| **UI móvil y escritorio** | Recortes | Recortes | **8 tarjetas + modal OK** | Sin overflow |
 
 ## Historial reciente
 
+- **2.6.1:** diagnóstico seguro de Talk WebRTC (`stage`/`kind`/`state`/`ice` + `fmtp` Opus RFC 7587), filtro `query`/`limit` en MCP `miao_logs_recent`, `+genpts` en rutas FFmpeg faltantes y correcciones visuales móvil/escritorio (`Actualizar`, `CameraConfigModal`, `CÁMARAS`, `SIN ENLAZAR`, `MQTT`, `ATENCIÓN`).
 - **2.6.0:** `HAP-NodeJS 2.4.0-homekit4k.1-miao` (persistencia en segundo plano, backpressure HDS, limpieza de sesiones, `resetPairing()` fail-closed y prueba de reversión entre imágenes), restauración coordinada sin duplicados (`restoreInFlight`, `device_id → entityId`, concurrencia `8` en `forceSyncAllEntities()` y corte SSE `> 256 KB`), imagen Docker sin tarball `2.3.1` y `manualChunks` frontend (**sin comprimir**: `416.7 KB` inicial, `156.3 KB` `React.lazy`, `40.4 KB` `index.js`, `573.0 KB` total).
 - **2.5.6:** Talkback dinámico en cámaras Omni Tuya, snapshot instantáneo (`< 5 ms`), timeout HTTP `900 ms`, recuperación de prebuffer `500 ms` (**4× más rápido**), probing Omni `512 KB / 1.5 s`, métricas reales de resolución y logs limpios.
 - **2.5.5:** WebRTC/DTLS (recuperación ICE 5 s, negociación 30 s, limpieza FFmpeg/sockets/tracks, error redactado en `remote answer`), perfiles de cámara Matter `16:9`/`4:3` con passthrough H.264, validación JPEG real, privacidad HA, recuperación IPv4 automática, Smoke/CO `Inoperative`/`Unmounted`, deduplicación *in-flight* en `/api/custom/devices`, lookup de sensores Vacuum por `exportedDevices`, timers `.unref()` y `React.memo`.
@@ -37,10 +36,11 @@
 
 Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.4.0-homekit4k.1` (HomeKit 4K + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.5` · Lucide React `1.95.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
 
-El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.6.0` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.6.0`.
+El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.6.1` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.6.1`.
 
 ## Documentación técnica
 
+- [Notas de versión 2.6.1](../docs/RELEASE_NOTES_2.6.1.md)
 - [Notas de versión 2.6.0](../docs/RELEASE_NOTES_2.6.0.md)
 - [Notas de versión 2.5.6](../docs/RELEASE_NOTES_2.5.6.md)
 - [Notas de versión 2.5.5](../docs/RELEASE_NOTES_2.5.5.md)
