@@ -743,7 +743,7 @@ export class HomeKitCameraStreamingDelegate
           "-timeout",
           "3000000",
           "-fflags",
-          "+nobuffer+flush_packets",
+          "+nobuffer+flush_packets+genpts",
           "-flags",
           "low_delay",
         );
@@ -757,7 +757,7 @@ export class HomeKitCameraStreamingDelegate
           "-analyzeduration",
           "0",
           "-fflags",
-          "+nobuffer+flush_packets",
+          "+nobuffer+flush_packets+genpts",
           "-flags",
           "low_delay",
         );

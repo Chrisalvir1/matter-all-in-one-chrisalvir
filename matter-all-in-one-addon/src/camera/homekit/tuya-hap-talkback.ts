@@ -174,9 +174,13 @@ export class TuyaHapTalkback {
         this.notice(
           `Talk Tuya speaker ack resCode=${String(diag.resCode ?? "none")}`,
         );
+      } else if (diag.stage === "error-detail" && !this.stopped) {
+        this.notice(
+          `Talk Tuya error phase=${String(diag.phase ?? "unknown")} kind=${String(diag.kind ?? "error")}`,
+        );
       } else if (diag.stage === "outbound-stats") {
         this.notice(
-          `Talk Tuya outbound packetsSent=${String(diag.packetsSent ?? 0)} bytesSent=${String(diag.bytesSent ?? 0)} inboundAudio=${String(diag.inboundAudioPackets ?? 0)} inboundVideo=${String(diag.inboundVideoPackets ?? 0)}`,
+          `Talk Tuya outbound state=${String(diag.connectionState ?? "unknown")} ice=${String(diag.iceConnectionState ?? "unknown")} offerSent=${String(diag.offerSent ?? false)} remoteReady=${String(diag.remoteReady ?? false)} packetsSent=${String(diag.packetsSent ?? 0)} bytesSent=${String(diag.bytesSent ?? 0)} inboundAudio=${String(diag.inboundAudioPackets ?? 0)} inboundVideo=${String(diag.inboundVideoPackets ?? 0)}`,
         );
       }
     });
@@ -237,7 +241,9 @@ export class TuyaHapTalkback {
       `a=rtpmap:${audio.pt} ${opus ? "opus/48000/2" : `MPEG4-GENERIC/${sampleRate}/1`}`,
       "a=rtcp-mux",
       ...(opus
-        ? []
+        ? [
+            `a=fmtp:${audio.pt} minptime=10;useinbandfec=1;stereo=${Number(audio.channel || 1) === 2 ? 1 : 0}`,
+          ]
         : [
             `a=fmtp:${audio.pt} profile-level-id=1;mode=AAC-hbr;sizelength=13;indexlength=3;indexdeltalength=3;config=${config}`,
           ]),
