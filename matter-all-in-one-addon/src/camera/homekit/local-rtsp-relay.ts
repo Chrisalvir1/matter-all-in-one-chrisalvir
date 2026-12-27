@@ -13,6 +13,8 @@ export interface LocalRtspRelayOptions {
   initialReconnectMs?: number;
   /** Upper bound for exponential backoff reconnect delay (ms). */
   maxReconnectMs?: number;
+  /** Optional custom FFmpeg binary path for deterministic unit tests. */
+  ffmpegPath?: string;
   /** Optional custom FFmpeg spawn hook for deterministic unit tests. */
   spawnFn?: typeof spawn;
   /** Optional logger callback. */
@@ -42,6 +44,7 @@ export class LocalRtspRelay extends EventEmitter {
   private readonly initialReconnectMs: number;
   private readonly maxReconnectMs: number;
   private readonly spawnFn: typeof spawn;
+  private readonly ffmpegPathOverride?: string;
   private readonly log?: LocalRtspRelayOptions["log"];
   private readonly label: string;
 
@@ -74,6 +77,7 @@ export class LocalRtspRelay extends EventEmitter {
       options.maxReconnectMs ?? 30_000,
     );
     this.spawnFn = options.spawnFn ?? spawn;
+    this.ffmpegPathOverride = options.ffmpegPath;
     this.log = options.log;
   }
 
@@ -173,7 +177,7 @@ export class LocalRtspRelay extends EventEmitter {
   /** Start the single persistent upstream reader using passthrough H.264 copy. */
   public start(sourceUrl: string, extraArgs: string[] = []): boolean {
     if (this.stopped) return false;
-    const ffmpegPath = resolveFfmpegPath();
+    const ffmpegPath = this.ffmpegPathOverride ?? resolveFfmpegPath();
     if (!ffmpegPath || !sourceUrl) return false;
     if (this.process && this.sourceUrl === sourceUrl) return true;
 

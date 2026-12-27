@@ -97,6 +97,7 @@ describe("LocalRtspRelay", () => {
     const relay = new LocalRtspRelay({
       label: "cam-reconnect",
       initialReconnectMs: 500,
+      ffmpegPath: "/usr/bin/ffmpeg",
       spawnFn: spawnFn as any,
     });
 
