@@ -91,7 +91,7 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
     {
       id: "cameras",
       icon: <Video size={15} strokeWidth={2} />,
-      label: "CÁMARAS HAP & MATTER",
+      label: "CÁMARAS",
       count: stats.totalCameras,
       subtext: cameraSubtext,
       variant: "default",
@@ -107,7 +107,7 @@ export const ControlCenter: React.FC<ControlCenterProps> = ({
     {
       id: "unpaired",
       icon: <Clock size={15} strokeWidth={2} />,
-      label: "MATTER ACTIVO SIN EMPAREJAR",
+      label: "SIN ENLAZAR",
       count: stats.unpairedTotal,
       subtext: "Listos para enlazar",
       variant: "default",

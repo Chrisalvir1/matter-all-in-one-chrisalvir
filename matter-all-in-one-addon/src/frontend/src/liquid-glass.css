@@ -400,6 +400,12 @@ textarea {
     min-width: 40px;
     padding: 0;
   }
+
+  .refresh-glass-button.lg-btn {
+    padding: 0 14px;
+    min-height: 36px;
+    white-space: nowrap;
+  }
 }
 
 /* Liquid Glass modals & SwiftUI sheets (Phase 3)
@@ -731,8 +737,23 @@ textarea {
 
   .device-modal-layout,
   .camera-modal-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .camera-modal-layout > *,
+  .device-modal-layout > *,
+  .selection-panel {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .control-center-actions {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .device-modal-shell .modal-header h2,

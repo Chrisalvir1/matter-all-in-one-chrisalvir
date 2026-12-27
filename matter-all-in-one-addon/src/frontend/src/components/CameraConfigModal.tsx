@@ -812,12 +812,15 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                 gap: 6,
                 marginBottom: 12,
                 flexWrap: "wrap",
+                justifyContent: "center",
+                width: "100%",
               }}
             >
               <button
                 className={`button button-sm ${activeTab === "homekit" ? "button-primary" : "button-secondary"}`}
                 type="button"
                 onClick={() => setActiveTab("homekit")}
+                style={{ flex: "1 1 0", justifyContent: "center", minWidth: 0 }}
               >
                 Apple Home (HAP){" "}
                 {isCameraHapActive ? (isPaired ? "✓" : "") : "⚪"}
@@ -826,6 +829,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                 className={`button button-sm ${activeTab === "matter" ? "button-primary" : "button-secondary"}`}
                 type="button"
                 onClick={() => setActiveTab("matter")}
+                style={{ flex: "1 1 0", justifyContent: "center", minWidth: 0 }}
               >
                 Matter 1.6
               </button>
@@ -1412,10 +1416,12 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
               <div
                 style={{
                   display: "flex",
+                  flexWrap: "wrap",
                   alignItems: "center",
                   gap: 8,
                   flex: 1,
-                  minWidth: 260,
+                  minWidth: 0,
+                  width: "100%",
                 }}
               >
                 <span
@@ -1437,10 +1443,11 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                     background: "rgba(0, 0, 0, 0.3)",
                     border: "1px solid var(--border)",
                     borderRadius: 6,
-                    padding: "3px 8px",
+                    padding: "5px 10px",
                     color: "var(--text)",
                     fontSize: "0.82rem",
-                    flex: 1,
+                    flex: "1 1 140px",
+                    minWidth: 0,
                   }}
                 />
                 <button
@@ -1448,7 +1455,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                   type="button"
                   onClick={() => handleSaveModel()}
                   disabled={isSavingModel}
-                  style={{ whiteSpace: "nowrap" }}
+                  style={{ whiteSpace: "nowrap", flexShrink: 0 }}
                 >
                   {isSavingModel ? "..." : "Guardar"}
                 </button>
@@ -1559,7 +1566,15 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                 URL DIRECTA DEL STREAM RTSP{" "}
                 {isHevcCamera ? "(HEVC / H.265)" : "(H.264)"}
               </span>
-              <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 8,
+                  marginBottom: 8,
+                  minWidth: 0,
+                }}
+              >
                 <input
                   type="text"
                   placeholder="rtsp://192.168.1.50:8554/cam1"
