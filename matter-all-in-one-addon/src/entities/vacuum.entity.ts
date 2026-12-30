@@ -620,7 +620,7 @@ export class VacuumEntity extends BaseEntity {
     try {
       const now = Date.now();
       const commandCooldown = now - this.lastCommandTime < 5000;
-      const primaryUnavailable = isUnavailable(state.state);
+      const primaryUnavailable = isUnavailable(state);
 
       // Do not overwrite Matter with fake Stopped/Idle ("Lista") when HA reports
       // the primary vacuum entity as unavailable/unknown unless a linked selector
@@ -900,7 +900,7 @@ export class VacuumEntity extends BaseEntity {
     const cleanSelector = this.getLinkedCleanModeSelector();
     if (!cleanSelector) return false;
     const stateObj = this.platform.ha?.hassStates?.get(cleanSelector.entityId);
-    if (!stateObj || isUnavailable(stateObj.state)) return false;
+    if (!stateObj || isUnavailable(stateObj)) return false;
     return cleanSelector.options.some(
       (o) => String(o).toLowerCase() === "chargego",
     );
