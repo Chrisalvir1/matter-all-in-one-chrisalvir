@@ -1,3 +1,7 @@
+## [2.6.2] — Resiliencia Matter RVC (`unavailable`), `vite 8.4.6` y `lucide-react 1.96.0`
+- **Aspiradoras Matter RVC (`src/entities/vacuum.entity.ts`):** `syncState()` preserva el estado real cuando `vacuum.*` reporta `unavailable`/`unknown` sin evidencia viva, y `goHome` comprueba `hasOnlineDockFallback()` (botón de base o `select.*` con `chargego` online) antes de rechazar con `assertOnline()`.
+- **Dependencias y HA:** `vite 8.4.6`, `lucide-react 1.96.0` y compatibilidad confirmada con Home Assistant `2026.12.4`.
+
 ## [2.6.1] — Diagnóstico real de Talk WebRTC, filtro en MCP `miao_logs_recent` y `+genpts` FFmpeg
 - **Talk WebRTC (`src/camera/tuya-webrtc-session.ts` y `src/camera/homekit/tuya-hap-talkback.ts`):** deja de ocultar el error real de negociación (registra `stage` y causa redactada sin filtrar URLs/claves/SDP), incluye `connectionState`, `iceConnectionState`, `offerSent` y `remoteReady` en el resumen `Talk Tuya outbound` y añade `fmtp` RFC 7587 (`stereo=0/1`) para Opus.
 - **MCP `miao_logs_recent` (`experiments/native/mcp/tools.mjs`, `reader.mjs` y `runtime-api.mjs`):** soporte opcional de `query` (filtro sin distinción de mayúsculas) y `limit` (`1..300`, por defecto `50`) para inspeccionar trazas completas de cámaras o errores sin perder líneas.

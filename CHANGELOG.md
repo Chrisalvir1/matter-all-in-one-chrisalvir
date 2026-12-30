@@ -1,3 +1,7 @@
+## [2.6.2] — Resiliencia Matter RVC (`unavailable`), `vite 8.4.6` y `lucide-react 1.96.0`
+- **Aspiradoras Matter RVC (`src/entities/vacuum.entity.ts`):** `syncState()` preserva el estado real cuando `vacuum.*` reporta `unavailable`/`unknown` sin evidencia viva, y `goHome` comprueba `hasOnlineDockFallback()` (botón de base o `select.*` con `chargego` online) antes de rechazar con `assertOnline()`.
+- **Dependencias y HA:** `vite 8.4.6`, `lucide-react 1.96.0` y compatibilidad confirmada con Home Assistant `2026.12.4`.
+
 ## [2.6.1] — Diagnóstico seguro de Talk, filtro MCP `miao_logs_recent`, `+genpts` y correcciones de UI
 - **Talk WebRTC:** categorías seguras de error (`timeout`, `auth`, `tls`, `refused`, `dns`, `rejected`, `closed`, `error`), `state`/`ice`/`offerSent`/`remoteReady` en el resumen `Talk Tuya outbound` y `fmtp` RFC 7587 para Opus.
 - **MCP `miao_logs_recent`:** soporte opcional de `query` y `limit` (`1..300`, por defecto `50`).

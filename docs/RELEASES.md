@@ -1,5 +1,6 @@
 # Historial de versiones
 
+- [v2.6.2](RELEASE_NOTES_2.6.2.md) · Resiliencia Matter RVC ante `unavailable`, `vite 8.4.6`, `lucide-react 1.96.0` y compatibilidad con HA `2026.12.4`.
 - [v2.6.1](RELEASE_NOTES_2.6.1.md) · Diagnóstico seguro de Talk WebRTC, filtro en MCP `miao_logs_recent`, `+genpts` FFmpeg y correcciones de UI móvil/escritorio.
 - [v2.6.0](RELEASE_NOTES_2.6.0.md) · `HAP-NodeJS 2.4.0-homekit4k.1-miao`, restauración coordinada sin duplicados, `resetPairing()` fail-closed, `manualChunks` frontend y reversión HomeKit entre imágenes.
 - [v2.5.6](RELEASE_NOTES_2.5.6.md) · Cámaras Omni Tuya: Talkback dinámico, menor latencia HKSV y logs limpios.
