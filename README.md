@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.6.1
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.6.2
 
-> **MAIOC 2.6.1** añade diagnóstico seguro de negociación WebRTC para **Talkback**, filtrado (`query` + `limit`) en MCP **`miao_logs_recent`**, `+genpts` en rutas FFmpeg faltantes y correcciones visuales verificadas en móvil y escritorio (sin recortes en `Actualizar`, `CameraConfigModal` ni tarjetas del Centro de Control). [Notas de la versión](docs/RELEASE_NOTES_2.6.1.md).
+> **MAIOC 2.6.2** endurece la gestión de aspiradoras **Matter RVC (`vacuum.*`)** ante caídas temporales `unavailable` en Home Assistant (preserva estado real y permite `goHome` vía selector/botón en línea), actualiza `vite` (`8.4.6`) y `lucide-react` (`1.96.0`) y confirma compatibilidad con **Home Assistant `2026.12.4`**. [Notas de la versión](docs/RELEASE_NOTES_2.6.2.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -19,19 +19,22 @@
 
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
 
-## Comparativa técnica y evolución (`v2.5.6` → `v2.6.0` → `v2.6.1`)
+## Comparativa técnica y evolución (`v2.6.0` → `v2.6.1` → `v2.6.2`)
 
-| Métrica | `v2.5.6` *(Pi en vivo, 6.17 h)* | `v2.6.0` *(Pi en vivo, 30.7 min)* | `v2.6.1` (actual) | Mejora / cambio |
+| Métrica | `v2.6.0` | `v2.6.1` | `v2.6.2` (actual) | Mejora / cambio |
 | --- | ---: | ---: | ---: | --- |
-| **RSS en Raspberry Pi** | `313.6 MB` | **`274.6 MB`** | Conserva `v2.6.0` | **−39.0 MB (−12.4%)** |
-| **Heap total / ELU (CPU)** | `202.3 MB` / `9.27 %` | **`162.4 MB` / `6.52 %`** | Conserva `v2.6.0` | **−39.9 MB (−19.7%) / −29.6% ELU** |
-| **Motor HomeKit** | `2.3.1-homekit4k.1` | `2.4.0-homekit4k.1-miao` | **`2.4.0-homekit4k.1-miao`** | Persistencia en 2.º plano y `resetPairing()` fail-closed |
-| **Diagnóstico Talk WebRTC** | Error genérico | Error genérico | **`stage` + `kind` + `state`/`ice`** | Sin filtrar secretos ni mensajes del broker |
-| **MCP `miao_logs_recent`** | 50 líneas fijas | 50 líneas fijas | **`query` + `limit` (`1..300`)** | Permite leer trazas completas por cámara/error |
-| **FFmpeg `+genpts`** | Parcial | Parcial | **Completo en entradas** | Elimina `Timestamps are unset` |
-| **UI móvil y escritorio** | Recortes / overflow | Recortes / overflow | **8 tarjetas + modal corregidos** | `Actualizar`, `Guardar` y `Apple Home / Matter` alineados |
+| **Aspiradoras Matter RVC (`unavailable`)** | Sobrescribe `0 / 1` y bloquea `goHome` | Sobrescribe `0 / 1` y bloquea `goHome` | **Preserva estado + fallback `chargego` online** | Evita falso *Lista* y permite volver a la base |
+| **Vite / Lucide React** | `8.4.5` / `1.95.0` | `8.4.5` / `1.95.0` | **`8.4.6` / `1.96.0`** | Últimas estables |
+| **Home Assistant** | `2026.12.2` | `2026.12.2` | **`2026.12.4` compatible** | Sin cambios de protocolo WebSocket / `vacuum` |
+| **RSS / Heap total / ELU (Pi en vivo)** | `274.6 MB` / `162.4 MB` / `6.52 %` | Conserva `v2.6.0` | Conserva `v2.6.0` | **−39.0 MB RSS / −29.6% ELU** vs `v2.5.6` |
+| **Diagnóstico Talk WebRTC** | Genérico | `stage` + `kind` + `state`/`ice` | **`stage` + `kind` + `state`/`ice`** | Sin filtrar secretos |
+| **MCP `miao_logs_recent`** | 50 líneas fijas | `query` + `limit` (`1..300`) | **`query` + `limit` (`1..300`)** | Traza completa por cámara o dispositivo |
 
 ## Historial reciente de versiones
+
+### [2.6.2] — Resiliencia Matter RVC (`unavailable`), `vite 8.4.6` y `lucide-react 1.96.0`
+- **Aspiradoras Matter RVC:** `syncState()` preserva el estado real cuando `vacuum.*` reporta `unavailable`/`unknown` sin evidencia viva, y `goHome` comprueba `hasOnlineDockFallback()` (botón de base o `select.*` con `chargego` online) antes de rechazar con `assertOnline()`.
+- **Dependencias y HA:** `vite 8.4.6`, `lucide-react 1.96.0` y compatibilidad confirmada con Home Assistant `2026.12.4`.
 
 ### [2.6.1] — Diagnóstico seguro de Talk, filtro MCP, `+genpts` y correcciones de UI
 - **Talk WebRTC:** categorías seguras de error (`timeout`, `auth`, `tls`, `refused`, `dns`, `rejected`, `closed`, `error`), `state`/`ice`/`offerSent`/`remoteReady` en el resumen `Talk Tuya outbound` y `fmtp` RFC 7587 para Opus.
@@ -108,7 +111,7 @@
 - **Red y estabilidad:** recuperación automática de IPv4 DHCP, validación IPv6 link-local/ULA, bloqueo exclusivo del almacenamiento y protección contra registros duplicados.
 - **Multimedia:** H.264/HEVC passthrough donde corresponda, HAP/HKSV3, prebuffer, fMP4, Live View, snapshots JPEG validados, SRTP/RTCP, WebRTC con recuperación ICE y Talk.
 - **API v1 y MCP integrado:** herramientas de diagnóstico y recuperación autorizada, consola de administración, credenciales con hash, caducidad, renovación, revocación persistente y auditoría.
-- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.6.1` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.6.1`.
+- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.6.2` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.6.2`.
 - **Gratuito y de código abierto:** licencia Apache-2.0 y donaciones voluntarias, sin funciones premium.
 
 ## Instalación y actualización
@@ -139,10 +142,11 @@ Ingress `8283`; API interna `8285`; MCP local `127.0.0.1:8290/mcp` y stdio. No p
 
 ## Base técnica
 
-Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.4.0-homekit4k.1` (HomeKit 4K + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.5` · Lucide React `1.95.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
+Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.4.0-homekit4k.1` (HomeKit 4K + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.6` · Lucide React `1.96.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
 
 ## Documentación
 
+- [Notas v2.6.2](docs/RELEASE_NOTES_2.6.2.md)
 - [Notas v2.6.1](docs/RELEASE_NOTES_2.6.1.md)
 - [Notas v2.6.0](docs/RELEASE_NOTES_2.6.0.md)
 - [Notas v2.5.6](docs/RELEASE_NOTES_2.5.6.md)

@@ -487,5 +487,29 @@ describe("VacuumEntity Apple Home topology and identity", () => {
       entityId,
       {},
     );
+
+    // When primary vacuum entity becomes unavailable while a live chargego
+    // selector exists, preserve the last operational state (no fake 0/1 "Lista")
+    // and still allow goHome via the live selector fallback.
+    (platform.ha.hassStates.get(cleanSelectId) as any).state = "smart";
+    (platform.ha.hassStates.get(statusSensorId) as any).state = "smart";
+    await vacuum.updateState({ ...state, state: "cleaning" } as any, true);
+    expect(
+      endpoint.attributes.get("rvcOperationalState:operationalState"),
+    ).toBe(1);
+
+    await vacuum.updateState({ ...state, state: "unavailable" } as any, false);
+    expect(
+      endpoint.attributes.get("rvcOperationalState:operationalState"),
+    ).toBe(1);
+
+    platform.ha.callService.mockClear();
+    await endpoint.invokeCommand("RvcOperationalState.goHome", {});
+    expect(platform.ha.callService).toHaveBeenCalledWith(
+      "select",
+      "select_option",
+      cleanSelectId,
+      { option: "chargego" },
+    );
   });
 });
