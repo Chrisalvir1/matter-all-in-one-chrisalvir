@@ -620,8 +620,15 @@ export class VacuumEntity extends BaseEntity {
     try {
       const now = Date.now();
       const commandCooldown = now - this.lastCommandTime < 5000;
+      const primaryUnavailable = isUnavailable(state.state);
 
-      if (!commandCooldown || isInitialSync || isChargingOrDocked) {
+      // Do not overwrite Matter with fake Stopped/Idle ("Lista") when HA reports
+      // the primary vacuum entity as unavailable/unknown unless a linked selector
+      // or charger state provides live evidence.
+      if (
+        (!primaryUnavailable || isSelectorDocked || chargeState > 0) &&
+        (!commandCooldown || isInitialSync || isChargingOrDocked)
+      ) {
         await syncFunc(
           endpoint as any,
           "rvcOperationalState" as any,
@@ -841,7 +848,7 @@ export class VacuumEntity extends BaseEntity {
     });
 
     endpoint.addCommandHandler("RvcOperationalState.goHome", async () => {
-      this.assertOnline();
+      if (!this.hasOnlineDockFallback()) this.assertOnline();
       this.lastCommandTime = Date.now();
       safeSetAttribute(
         endpoint as any,
@@ -861,7 +868,7 @@ export class VacuumEntity extends BaseEntity {
     });
 
     endpoint.addCommandHandler("goHome", async () => {
-      this.assertOnline();
+      if (!this.hasOnlineDockFallback()) this.assertOnline();
       this.lastCommandTime = Date.now();
       safeSetAttribute(
         endpoint as any,
@@ -886,6 +893,17 @@ export class VacuumEntity extends BaseEntity {
       );
       await this.callHaService("vacuum.locate");
     });
+  }
+
+  private hasOnlineDockFallback(): boolean {
+    if (this.getLinkedDockButton()) return true;
+    const cleanSelector = this.getLinkedCleanModeSelector();
+    if (!cleanSelector) return false;
+    const stateObj = this.platform.ha?.hassStates?.get(cleanSelector.entityId);
+    if (!stateObj || isUnavailable(stateObj.state)) return false;
+    return cleanSelector.options.some(
+      (o) => String(o).toLowerCase() === "chargego",
+    );
   }
 
   private async callHaService(service: string): Promise<void> {
