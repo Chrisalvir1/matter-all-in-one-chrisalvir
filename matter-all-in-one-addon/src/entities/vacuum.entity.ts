@@ -1,3 +1,4 @@
+import { truncateUtf8Bytes } from "../utils/matter-device-identity.js";
 /**
  * vacuum.entity.ts
  *
@@ -322,7 +323,7 @@ export class VacuumEntity extends BaseEntity {
 
   public override async createEndpoint(): Promise<MatterbridgeEndpoint> {
     const rawName = this.state.attributes.friendly_name ?? this.entityId;
-    const proposedName = rawName.substring(0, 32).trim();
+    const proposedName = truncateUtf8Bytes(rawName, 32).trim();
     const haDeviceName = (this.platform as any)?.getHaRegistryInfo?.(
       this.entityId,
     )?.device_name;

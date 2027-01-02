@@ -101,6 +101,38 @@ describe("Matterbridge 3.11.6 functional parity & CHIP conformance on MIAO endpo
       expect(await write({ hardwareFaultAlert: false })).toBe(E.Normal);
     }
   });
+  it("synchronizes enhanced color mode for direct state changes without losing enhanced hue", async () => {
+    const ep = new MatterbridgeEndpoint(extendedColorLight, {
+      id: "colormode",
+      mode: "server",
+    });
+    ep.createDefaultColorControlClusterServer(250);
+    ep.addRequiredClusterServers();
+    await createTestServer("colormode", ep);
+    const C = ColorControl;
+    await ep.act((agent) => {
+      agent.colorControl.state.enhancedColorMode =
+        C.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation;
+      agent.colorControl.state.colorMode =
+        C.ColorMode.CurrentHueAndCurrentSaturation;
+    });
+    expect(ep.getAttribute(C.id, "enhancedColorMode")).toBe(
+      C.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation,
+    );
+    await ep.setAttribute(C.id, "colorMode", C.ColorMode.CurrentXAndCurrentY);
+    expect(ep.getAttribute(C.id, "enhancedColorMode")).toBe(
+      C.EnhancedColorMode.CurrentXAndCurrentY,
+    );
+    await ep.setAttribute(
+      C.id,
+      "colorMode",
+      C.ColorMode.ColorTemperatureMireds,
+    );
+    expect(ep.getAttribute(C.id, "enhancedColorMode")).toBe(
+      C.EnhancedColorMode.ColorTemperatureMireds,
+    );
+  });
+
   it("enforces ExecuteIfOff on LevelControl & ColorControl and executes OnOff timed/effect commands", async () => {
     const light = new MatterbridgeEndpoint(extendedColorLight, {
       id: "mb3116_light",

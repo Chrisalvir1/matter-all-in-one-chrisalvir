@@ -1,7 +1,7 @@
 #!/bin/sh
 # PR-only smoke comparison. No registry writes and no host data mounts.
 set -eu
-baseline=ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir@sha256:bedddde6bb97ac984590097df17718f762faed322f516b2e34e04d3099b30fd4
+baseline=ghcr.io/chrisalvir1/matter-all-in-one-chrisalvir@sha256:5f1cf85b7e5ee6d749423fce1c54ac7c92e7999415a3fa4442b4fa5456991493
 docker pull "$baseline"
 for image in "$baseline" "$1"; do
   docker image inspect --format '{{.Architecture}} {{.Size}} {{.Id}}' "$image" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -43,7 +43,7 @@ run_phase "$baseline" seed
 run_phase "$1" candidate
 run_phase "$baseline" rollback
 
-# HomeKit HAP persistence & rollback across baseline -> candidate (HAP 2.4.0) -> baseline (HAP 2.3.1).
+# HomeKit HAP persistence & rollback across baseline -> candidate (HAP 2.4.0) -> baseline using the same synthetic storage.
 # Uses an isolated temporary volume with no /data mount.
 hap_volume=$(docker volume create)
 cleanup_all() {

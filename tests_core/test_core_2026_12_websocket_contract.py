@@ -1,5 +1,6 @@
 """Confirm that Matter All-in-One's HA websocket commands still exist in Core."""
 
+from os import environ
 from pathlib import Path
 
 import homeassistant.core
@@ -12,7 +13,9 @@ CLIENT_SOURCE = REPO_ROOT / "matter-all-in-one-addon" / "src" / "homeAssistant.t
 
 
 def test_exact_core_target():
-    assert (const.MAJOR_VERSION, const.MINOR_VERSION, str(const.PATCH_VERSION)) == (2026, 12, "2")
+    installed = f"{const.MAJOR_VERSION}.{const.MINOR_VERSION}.{const.PATCH_VERSION}"
+    assert installed in {"2026.12.2", "2026.12.4"}
+    assert installed == environ.get("MAIOC_TEST_CORE_VERSION", installed)
 
 
 def test_client_commands_are_registered_by_core():

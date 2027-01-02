@@ -128,6 +128,48 @@ describe("CameraWebRtcAdapter (Matter WebRTC Transport Provider 0x0553)", () => 
     requiresBridge: false,
   };
 
+  it("queues early ICE candidates until ProvideAnswer installs the remote description", async () => {
+    const manager = new CameraSessionManager();
+    const adapter = new CameraWebRtcAdapter(
+      mockPlatform,
+      "camera.early",
+      capabilities,
+      streamSource,
+      manager,
+    );
+    const session = manager.allocateSession();
+    const peer = {
+      remoteDescription: null as null | { type: string; sdp: string },
+      async setRemoteDescription(description: { type: string; sdp: string }) {
+        this.remoteDescription = description;
+      },
+      addIceCandidate: vi.fn(),
+      close: vi.fn(),
+    };
+    session.peerConnection = peer as unknown as RTCPeerConnection;
+    const candidate = "candidate:1 1 UDP 2130706431 127.0.0.1 5000 typ host";
+    try {
+      await adapter.handleProvideIceCandidates({
+        webRtcSessionId: session.sessionId,
+        iceCandidates: [{ candidate, sdpMid: null, sdpmLineIndex: 0 }],
+      });
+      expect(peer.addIceCandidate).not.toHaveBeenCalled();
+      expect(session.iceCandidates).toHaveLength(1);
+      await adapter.handleProvideAnswer({
+        webRtcSessionId: session.sessionId,
+        sdp: "fixture",
+      });
+      expect(peer.addIceCandidate).toHaveBeenCalledExactlyOnceWith({
+        candidate,
+        sdpMid: undefined,
+        sdpMLineIndex: 0,
+      });
+      expect(session.iceCandidates).toEqual([]);
+    } finally {
+      await manager.cleanupSession(session.sessionId);
+    }
+  });
+
   it("rejects an audio bind failure and closes the previously bound video socket", async () => {
     const manager = new CameraSessionManager();
     const adapter = new CameraWebRtcAdapter(
@@ -162,7 +204,7 @@ describe("CameraWebRtcAdapter (Matter WebRTC Transport Provider 0x0553)", () => 
           streamUsage: 3,
           originatingEndpointId: 1,
         }),
-      ).rejects.toThrow("injected UDP bind failure");
+      ).rejects.toThrow("Camera negotiation failed");
       expect(manager.getActiveSessions()).toEqual([]);
       expect(failed.close).toHaveBeenCalled();
       expect(() => videoSocket!.address()).toThrow();
@@ -245,11 +287,11 @@ describe("CameraWebRtcAdapter (Matter WebRTC Transport Provider 0x0553)", () => 
         {
           candidate: "candidate:1 1 UDP 2130706431 192.168.1.1 5000 typ host",
           sdpMid: "0",
-          sdpMLineIndex: 0,
+          sdpmLineIndex: 0,
         },
       ],
     });
-    expect(session?.iceCandidates.length).toBeGreaterThan(0);
+    expect(session?.iceCandidates).toEqual([]);
 
     // Test session end
     await adapter.handleEndSession({
@@ -406,6 +448,26 @@ describe("CameraEndpointBuilder", () => {
           reason: 0,
         });
         expect(av.state.allocatedAudioStreams[0].referenceCount).toBe(0);
+        const audioOnly = await provider.solicitOffer({
+          originatingEndpointId: 1,
+          streamUsage: 3,
+          audioStreams: [audio.audioStreamId],
+        });
+        const media = mgr.getSession(audioOnly.webRtcSessionId)!;
+        expect(media.offerSdp).toContain("m=audio");
+        expect(media.offerSdp).not.toContain("m=video");
+        expect(media.videoSocket).toBeUndefined();
+        await provider.endSession({
+          webRtcSessionId: audioOnly.webRtcSessionId,
+          reason: 0,
+        });
+        await expect(
+          provider.solicitOffer({
+            originatingEndpointId: 1,
+            streamUsage: 3,
+            audioStreams: [65535],
+          }),
+        ).rejects.toThrow();
         await av.audioStreamDeallocate(audio);
         await av.videoStreamDeallocate(v);
         peer.mockRestore();

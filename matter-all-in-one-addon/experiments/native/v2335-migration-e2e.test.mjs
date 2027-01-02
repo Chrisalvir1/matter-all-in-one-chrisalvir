@@ -282,7 +282,7 @@ test("historical Matter storage migration, Multi-Admin reconnection, patch upgra
 
     // Reopen the same store with the previous firmware and the candidate.
     // Only the software version changes; both CASE identities must survive.
-    for (const version of ["2.5.4", v240Version, "2.5.4"]) {
+    for (const version of ["2.6.2", v240Version, "2.6.2"]) {
       const server = await ServerNode.create({
         id: activePlan.storeId, environment: makeEnv("roundtrip-"+version,storageRoot),
         network: { port: activePlan.port },

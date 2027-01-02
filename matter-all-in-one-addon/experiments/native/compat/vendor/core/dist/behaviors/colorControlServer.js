@@ -24,7 +24,14 @@ export class MatterbridgeColorControlServer extends ColorControlServer.with(Colo
                 this.state.colorTemperatureMireds = targetMireds;
             }
         }
+        this.#syncEnhancedColorMode(this.state.colorMode);
+        this.reactTo(this.events.colorMode$Changing, this.#syncEnhancedColorMode);
         return result;
+    }
+    #syncEnhancedColorMode(mode) {
+        if (mode === ColorControl.ColorMode.CurrentHueAndCurrentSaturation &&
+            this.state.enhancedColorMode === ColorControl.EnhancedColorMode.EnhancedCurrentHueAndCurrentSaturation) return;
+        if (this.state.enhancedColorMode !== mode) this.state.enhancedColorMode = mode;
     }
     async moveToHue(request) {
         if (process.env.MATTERBRIDGE_CHIP_TEST) {
