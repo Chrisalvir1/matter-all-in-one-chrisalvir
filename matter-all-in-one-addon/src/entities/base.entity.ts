@@ -1,3 +1,4 @@
+import { truncateUtf8Bytes } from "../utils/matter-device-identity.js";
 import { sensorMeasurement } from "../utils/measurements.js";
 /**
  * Base entity class for exposing Home Assistant entities to Matter.
@@ -232,7 +233,7 @@ export class BaseEntity {
       hassEntry?.name ||
       hassEntry?.original_name ||
       this.entityId;
-    let uniqueName = rawName.substring(0, 32).trim();
+    let uniqueName = truncateUtf8Bytes(rawName, 32).trim();
 
     // If another device with this exact deviceName already exists in Matterbridge,
     // disambiguate to prevent Matterbridge from rejecting registration.
@@ -245,7 +246,7 @@ export class BaseEntity {
       const disambiguated = suffix
         ? `${uniqueName} ${suffix}`
         : `${uniqueName} (${this.entityId.split(".").pop()})`;
-      uniqueName = disambiguated.substring(0, 32).trim();
+      uniqueName = truncateUtf8Bytes(disambiguated, 32).trim();
     }
 
     // Immutable identity: Matter storage is keyed by this name. Adopt the name

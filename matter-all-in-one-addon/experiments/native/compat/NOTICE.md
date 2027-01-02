@@ -32,3 +32,5 @@ Candidate probes release their sockets before returning. The caller must still
 handle the final bind failure and preserve existing identities.
 
 Apache-2.0 supplement, @matterbridge/core 3.11.9 (9430cc7f). SmokeCoAlarmServer JS/declarations and the optional Unmounted factory signature and implementation only. Original copyrights and license retained. See vendor/provenance.json for individual versions and digests.
+
+The color mode synchronization adaptation follows the Apache-2.0 behavior in Luligu/matterbridge 3.11.10, packages/core/src/behaviors/colorControlServer.ts. The vendored file retains its base provenance.

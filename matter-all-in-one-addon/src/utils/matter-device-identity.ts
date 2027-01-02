@@ -8,7 +8,7 @@ function nonEmptyString(value: unknown): string | undefined {
     : undefined;
 }
 
-function truncateUtf8Bytes(value: string, maxBytes: number): string {
+export function truncateUtf8Bytes(value: string, maxBytes: number): string {
   if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
   let result = "";
   let bytes = 0;

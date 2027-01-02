@@ -1,3 +1,11 @@
+## [2.7.0] — Cámara Matter, color e identidad visible
+
+- Negocia ICE con los servidores y la política del controlador. Admite candidatos anticipados y sin asociación de medio.
+- Admite sesiones de solo audio para cámaras Matter con audio asignado. Reserva únicamente los streams solicitados y limita los paquetes RTP de vídeo de FFmpeg a 1200 bytes.
+- Sincroniza los modos de color al actualizar atributos y conserva el modo de tono mejorado.
+- Respeta límites UTF-8 en nombres visibles de cámaras, aspiradoras, hornos, placas y accesorios genéricos.
+- Actualiza Werift a 0.29.5, Motion a 15.1.0 y Lucide React a 1.98.0. La matriz de Home Assistant Core cubre 2026.12.2 y 2026.12.4.
+
 ## [2.6.2] — Resiliencia Matter RVC (`unavailable`), `vite 8.4.6` y `lucide-react 1.96.0`
 - **Aspiradoras Matter RVC (`src/entities/vacuum.entity.ts`):** `syncState()` preserva el estado real cuando `vacuum.*` reporta `unavailable`/`unknown` sin evidencia viva, y `goHome` comprueba `hasOnlineDockFallback()` (botón de base o `select.*` con `chargego` online) antes de rechazar con `assertOnline()`.
 - **Dependencias y HA:** `vite 8.4.6`, `lucide-react 1.96.0` y compatibilidad confirmada con Home Assistant `2026.12.4`.

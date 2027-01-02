@@ -1,6 +1,6 @@
-# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.6.2
+# Matter All In One Chrisalvir (MAIOC) — Native Engine v2.7.0
 
-> **MAIOC 2.6.2** endurece la gestión de aspiradoras **Matter RVC (`vacuum.*`)** ante caídas temporales `unavailable` en Home Assistant (preserva estado real y permite `goHome` vía selector/botón en línea), actualiza `vite` (`8.4.6`) y `lucide-react` (`1.96.0`) y confirma compatibilidad con **Home Assistant `2026.12.4`**. [Notas de la versión](docs/RELEASE_NOTES_2.6.2.md).
+> **MAIOC 2.7.0** amplía la negociación de cámaras Matter, permite sesiones de audio independiente y sincroniza los modos de color. [Notas de versión](docs/RELEASE_NOTES_2.7.0.md).
 
 <div align="center">
   <img src="matter-all-in-one-addon/logo.png" alt="MAIOC" width="300" />
@@ -21,7 +21,7 @@
 
 ## Comparativa técnica y evolución (`v2.6.0` → `v2.6.1` → `v2.6.2`)
 
-| Métrica | `v2.6.0` | `v2.6.1` | `v2.6.2` (actual) | Mejora / cambio |
+| Métrica | `v2.6.0` | `v2.6.1` | `v2.6.2` | Mejora / cambio |
 | --- | ---: | ---: | ---: | --- |
 | **Aspiradoras Matter RVC (`unavailable`)** | Sobrescribe `0 / 1` y bloquea `goHome` | Sobrescribe `0 / 1` y bloquea `goHome` | **Preserva estado + fallback `chargego` online** | Evita falso *Lista* y permite volver a la base |
 | **Vite / Lucide React** | `8.4.5` / `1.95.0` | `8.4.5` / `1.95.0` | **`8.4.6` / `1.96.0`** | Últimas estables |
@@ -111,7 +111,7 @@
 - **Red y estabilidad:** recuperación automática de IPv4 DHCP, validación IPv6 link-local/ULA, bloqueo exclusivo del almacenamiento y protección contra registros duplicados.
 - **Multimedia:** H.264/HEVC passthrough donde corresponda, HAP/HKSV3, prebuffer, fMP4, Live View, snapshots JPEG validados, SRTP/RTCP, WebRTC con recuperación ICE y Talk.
 - **API v1 y MCP integrado:** herramientas de diagnóstico y recuperación autorizada, consola de administración, credenciales con hash, caducidad, renovación, revocación persistente y auditoría.
-- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.6.2` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.6.2`.
+- **Identidad oficial:** Matter All In One Chrisalvir (MAIOC). El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.7.0` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.7.0`.
 - **Gratuito y de código abierto:** licencia Apache-2.0 y donaciones voluntarias, sin funciones premium.
 
 ## Instalación y actualización

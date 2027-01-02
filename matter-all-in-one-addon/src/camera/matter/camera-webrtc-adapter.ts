@@ -1,3 +1,9 @@
+import {
+  iceConfiguration,
+  waitForUsefulIce,
+  applyRemoteCandidate,
+  type IceRequest,
+} from "./ice-policy.js";
 import { StatusResponseError } from "@matter/types/common";
 import { Status } from "@matter/types/globals";
 import { WebRtcTransportDefinitions as W } from "@matter/types/clusters/web-rtc-transport-definitions";
@@ -42,7 +48,7 @@ export class CameraWebRtcAdapter {
       sdp: string;
       streamUsage?: number;
       originatingEndpointId?: number;
-      iceServers?: any[];
+      iceServers?: W.IceServer[];
       iceTransportPolicy?: string;
     },
     endpoint?: any,
@@ -58,6 +64,7 @@ export class CameraWebRtcAdapter {
           ? Status.Busy
           : Status.NotFound,
       );
+    const ice = iceConfiguration(request);
     const session = this.sessionManager.allocateSession(
       request.streamUsage ?? 3,
       request.originatingEndpointId,
@@ -72,7 +79,13 @@ export class CameraWebRtcAdapter {
     );
 
     try {
-      await this.initializeWebRtcPipeline(session, request.sdp, false);
+      await this.initializeWebRtcPipeline(
+        session,
+        request.sdp,
+        false,
+        request,
+        ice,
+      );
 
       // If remote Requestor client is accessible, deliver answer
       if (endpoint && session.answerSdp && session.remoteEndpointId != null) {
@@ -85,17 +98,21 @@ export class CameraWebRtcAdapter {
               sdp: session.answerSdp,
             },
           );
+          this.forwardLateIce(session, endpoint);
         } catch {
           // Standard response fallback
         }
       }
-    } catch (err: any) {
+    } catch {
       this.platform?.log?.error?.(
         `[MatterCameraWebRtc][${this.entityId}] Pipeline setup error in provideOffer: media error`,
       );
       if (session.state === "active")
         await this.sessionManager.cleanupSession(session.sessionId);
-      throw err;
+      throw new StatusResponseError(
+        "Camera negotiation failed",
+        Status.Failure,
+      );
     }
 
     return {
@@ -112,7 +129,7 @@ export class CameraWebRtcAdapter {
     request: {
       streamUsage: number;
       originatingEndpointId: any;
-      iceServers?: any[];
+      iceServers?: W.IceServer[];
       iceTransportPolicy?: string;
     },
     endpoint?: any,
@@ -122,6 +139,7 @@ export class CameraWebRtcAdapter {
     videoStreamId?: number;
     audioStreamId?: number;
   }> {
+    const ice = iceConfiguration(request);
     const session = this.sessionManager.allocateSession(
       request.streamUsage || 3,
       request.originatingEndpointId,
@@ -134,7 +152,7 @@ export class CameraWebRtcAdapter {
     );
 
     try {
-      await this.initializeWebRtcPipeline(session, "", true);
+      await this.initializeWebRtcPipeline(session, "", true, request, ice);
 
       // Deliver offer to Requestor client
       if (endpoint && session.offerSdp && session.remoteEndpointId != null) {
@@ -145,19 +163,29 @@ export class CameraWebRtcAdapter {
             {
               webRtcSessionId: session.sessionId,
               sdp: session.offerSdp,
+              ...(request.iceServers !== undefined
+                ? { iceServers: request.iceServers }
+                : {}),
+              ...(request.iceTransportPolicy !== undefined
+                ? { iceTransportPolicy: request.iceTransportPolicy }
+                : {}),
             },
           );
+          this.forwardLateIce(session, endpoint);
         } catch {
           // Fallback
         }
       }
-    } catch (err: any) {
+    } catch {
       this.platform?.log?.error?.(
         `[MatterCameraWebRtc][${this.entityId}] Pipeline setup error in solicitOffer: media error`,
       );
       if (session.state === "active")
         await this.sessionManager.cleanupSession(session.sessionId);
-      throw err;
+      throw new StatusResponseError(
+        "Camera negotiation failed",
+        Status.Failure,
+      );
     }
 
     return {
@@ -193,41 +221,78 @@ export class CameraWebRtcAdapter {
         type: "answer",
         sdp: request.sdp,
       });
+      await this.flushRemoteIce(session);
       this.platform?.log?.info?.(
         `[MatterCameraWebRtc][${this.entityId}] Remote answer SDP applied for session ${session.sessionId}`,
       );
-    } catch (err: any) {
-      const detail =
-        typeof err?.code === "string" || typeof err?.code === "number"
-          ? `code=${err.code}`
-          : String(err?.message || err || "unknown")
-              .replace(/\s+/g, " ")
-              .slice(0, 160);
-      this.platform?.log?.error?.(
-        `[MatterCameraWebRtc][${this.entityId}] Failed applying remote answer (${detail})`,
-      );
+    } catch {
+      this.platform?.log?.warn?.("Matter camera remote SDP rejected");
       await this.sessionManager.finish(session, W.WebRtcEndReason.IceFailed);
-      throw err;
+      throw new StatusResponseError(
+        "Camera negotiation failed",
+        Status.Failure,
+      );
     }
   }
 
   public async handleProvideIceCandidates(request: {
     webRtcSessionId: number;
-    iceCandidates: any[];
+    iceCandidates: W.IceCandidate[];
   }): Promise<void> {
     const session = this.sessionManager.getSession(request.webRtcSessionId);
-    if (session && Array.isArray(request.iceCandidates)) {
-      session.iceCandidates.push(...request.iceCandidates);
-      this.sessionManager.touchSession(session.sessionId);
+    if (!session)
+      throw new StatusResponseError("Camera session missing", Status.NotFound);
+    if (session.iceCandidates.length + request.iceCandidates.length > 128)
+      throw new StatusResponseError(
+        "Too many pending ICE candidates",
+        Status.ResourceExhausted,
+      );
+    session.iceCandidates.push(...request.iceCandidates);
+    this.sessionManager.touchSession(session.sessionId);
+    await this.flushRemoteIce(session);
+  }
 
-      if (session.peerConnection) {
-        for (const candidate of request.iceCandidates) {
-          try {
-            await session.peerConnection.addIceCandidate(candidate);
-          } catch {}
+  private async flushRemoteIce(session: MatterActiveSession) {
+    const pc = session.peerConnection;
+    if (!pc?.remoteDescription || session.applyingIce) return;
+    session.applyingIce = true;
+    try {
+      while (session.state === "active" && session.iceCandidates.length) {
+        const candidate = session.iceCandidates.shift()!;
+        try {
+          await applyRemoteCandidate(pc, candidate);
+        } catch {
+          this.platform?.log?.debug?.("Matter camera ICE candidate ignored");
         }
       }
+    } finally {
+      session.applyingIce = false;
     }
+  }
+
+  private forwardLateIce(session: MatterActiveSession, endpoint: any) {
+    const pc = session.peerConnection;
+    if (!pc || pc.iceGatheringState === "complete") return;
+    const subscription = pc.onIceCandidate.subscribe((candidate) => {
+      if (!candidate || session.state !== "active") return;
+      const { candidate: line, sdpMid, sdpMLineIndex } = candidate.toJSON();
+      if (!line) return;
+      void endpoint.invokeBehaviorCommand?.(
+        "webRtcTransportRequestor",
+        "iceCandidates",
+        {
+          webRtcSessionId: session.sessionId,
+          iceCandidates: [
+            {
+              candidate: line,
+              sdpMid: sdpMid ?? null,
+              sdpmLineIndex: sdpMLineIndex ?? null,
+            },
+          ],
+        },
+      );
+    });
+    session.dispose.push(subscription.unSubscribe);
   }
 
   public currentViewport = { x: 0, y: 0, width: 1, height: 1 };
@@ -316,16 +381,21 @@ export class CameraWebRtcAdapter {
     session: MatterActiveSession,
     remoteSdp: string,
     isInitiator: boolean,
+    request: IceRequest,
+    ice: ReturnType<typeof iceConfiguration>,
   ): Promise<void> {
     // Keep each OS-assigned socket bound until the session closes.
     // A probe followed by a second bind would leave a port-allocation race.
     const hasAudio = Boolean(
       this.capabilities.hasAudio &&
-      (!session.video || session.audioStreamId != null),
+      (!session.streamsSelected || session.audioStreamId != null),
     );
-    const videoSocket = await this.bindRtpSocket(session);
+    const hasVideo = !session.streamsSelected || session.videoStreamId != null;
+    const videoSocket = hasVideo
+      ? await this.bindRtpSocket(session)
+      : undefined;
     session.videoSocket = videoSocket;
-    session.videoPort = videoSocket.address().port;
+    session.videoPort = videoSocket?.address().port;
     const audioSocket = hasAudio
       ? await this.bindRtpSocket(session)
       : undefined;
@@ -333,7 +403,7 @@ export class CameraWebRtcAdapter {
     session.audioPort = audioSocket?.address().port;
     if (session.state !== "active") {
       try {
-        videoSocket.close();
+        videoSocket?.close();
       } catch {}
       try {
         audioSocket?.close();
@@ -343,7 +413,7 @@ export class CameraWebRtcAdapter {
 
     const pc = new RTCPeerConnection({
       dtls: { protocolVersions: ["1.2"] },
-      iceServers: [],
+      ...ice,
       codecs: {
         video: [
           new RTCRtpCodecParameters({
@@ -374,9 +444,11 @@ export class CameraWebRtcAdapter {
     session.peerConnection = pc;
 
     // Add Video Track
-    const videoTrack = new MediaStreamTrack({ kind: "video" });
-    session.dispose.push(() => videoTrack.stop());
-    const videoSender = pc.addTrack(videoTrack);
+    const videoTrack = hasVideo
+      ? new MediaStreamTrack({ kind: "video" })
+      : undefined;
+    if (videoTrack) session.dispose.push(() => videoTrack.stop());
+    const videoSender = videoTrack ? pc.addTrack(videoTrack) : undefined;
 
     // Enable return audio only when the HA-provided source exposes it.
     let audioTrack: MediaStreamTrack | undefined;
@@ -428,14 +500,15 @@ export class CameraWebRtcAdapter {
     }
 
     // Forward incoming UDP RTP packets directly to WebRTC tracks
-    videoSocket.on("message", (buf) => {
-      try {
-        videoTrack.writeRtp(buf);
-        session.metrics.videoPackets++;
-        session.metrics.lastPacketAt = Date.now();
-        this.sessionManager.touchSession(session.sessionId);
-      } catch {}
-    });
+    if (videoTrack)
+      videoSocket?.on("message", (buf) => {
+        try {
+          videoTrack.writeRtp(buf);
+          session.metrics.videoPackets++;
+          session.metrics.lastPacketAt = Date.now();
+          this.sessionManager.touchSession(session.sessionId);
+        } catch {}
+      });
 
     if (audioSocket && audioTrack) {
       audioSocket.on("message", (buf) => {
@@ -460,23 +533,34 @@ export class CameraWebRtcAdapter {
         ).unSubscribe,
       );
     // Handle PLI from remote client
-    session.dispose.push(
-      videoSender.onPictureLossIndication.subscribe(() => {
-        this.platform?.log?.debug?.(
-          `[MatterCameraWebRtc][${this.entityId}] Received PLI for session ${session.sessionId}`,
-        );
-      }).unSubscribe,
-    );
+    if (videoSender)
+      session.dispose.push(
+        videoSender.onPictureLossIndication.subscribe(() => {
+          this.platform?.log?.debug?.(
+            `[MatterCameraWebRtc][${this.entityId}] Received PLI for session ${session.sessionId}`,
+          );
+        }).unSubscribe,
+      );
 
     // 3. Negotiate SDP
     if (!isInitiator && remoteSdp) {
       await pc.setRemoteDescription({ type: "offer", sdp: remoteSdp });
+      for (const transceiver of pc.getTransceivers()) {
+        if (
+          (transceiver.kind === "video" && !hasVideo) ||
+          (transceiver.kind === "audio" && !hasAudio)
+        )
+          transceiver.setDirection("inactive");
+      }
+      await this.flushRemoteIce(session);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
+      await waitForUsefulIce(pc, request, () => session.state === "active");
       session.answerSdp = pc.localDescription?.sdp ?? answer.sdp;
     } else if (isInitiator) {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
+      await waitForUsefulIce(pc, request, () => session.state === "active");
       session.offerSdp = pc.localDescription?.sdp ?? offer.sdp;
     }
 
@@ -543,7 +627,7 @@ export class CameraWebRtcAdapter {
     const isH264 = this.capabilities.videoCodec === "h264";
     const hasAudio = Boolean(
       this.capabilities.hasAudio &&
-      (!session.video || session.audioStreamId != null),
+      (!session.streamsSelected || session.audioStreamId != null),
     );
 
     const ffmpegArgs: string[] = [
@@ -560,63 +644,67 @@ export class CameraWebRtcAdapter {
     const hasDptzCrop =
       vp && (vp.width < 0.98 || vp.height < 0.98 || vp.x > 0.02 || vp.y > 0.02);
 
-    // Video output parameters
-    ffmpegArgs.push("-map", "0:v:0");
-    if (
-      (!session.video || session.video.copy) &&
-      isH264 &&
-      !this.capabilities.requiresTranscoding &&
-      !hasDptzCrop
-    ) {
-      ffmpegArgs.push("-c:v", "copy", "-bsf:v", "dump_extra=freq=keyframe");
-    } else {
-      if (hasDptzCrop || session.video) {
-        const targetW =
-          session.video?.width || this.capabilities.resolution?.width || 1920;
-        const targetH =
-          session.video?.height || this.capabilities.resolution?.height || 1080;
-        const cropFilter = `crop=iw*${vp.width}:ih*${vp.height}:iw*${vp.x}:ih*${vp.y},scale=${targetW}:${targetH}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${targetW}:${targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
-        ffmpegArgs.push("-vf", cropFilter);
+    if (session.videoPort != null) {
+      // Video output parameters
+      ffmpegArgs.push("-map", "0:v:0");
+      if (
+        (!session.video || session.video.copy) &&
+        isH264 &&
+        !this.capabilities.requiresTranscoding &&
+        !hasDptzCrop
+      ) {
+        ffmpegArgs.push("-c:v", "copy", "-bsf:v", "dump_extra=freq=keyframe");
+      } else {
+        if (hasDptzCrop || session.video) {
+          const targetW =
+            session.video?.width || this.capabilities.resolution?.width || 1920;
+          const targetH =
+            session.video?.height ||
+            this.capabilities.resolution?.height ||
+            1080;
+          const cropFilter = `crop=iw*${vp.width}:ih*${vp.height}:iw*${vp.x}:ih*${vp.y},scale=${targetW}:${targetH}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${targetW}:${targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+          ffmpegArgs.push("-vf", cropFilter);
+        }
+        ffmpegArgs.push(
+          "-c:v",
+          "libx264",
+          "-preset",
+          "ultrafast",
+          "-tune",
+          "zerolatency",
+          "-profile:v",
+          "baseline",
+
+          "-pix_fmt",
+          "yuv420p",
+          "-g",
+          "30",
+          "-keyint_min",
+          "30",
+          "-b:v",
+          String(session.video?.bitrate ?? 1500000),
+          ...(session.video
+            ? [
+                "-maxrate",
+                String(session.video.bitrate),
+                "-bufsize",
+                String(session.video.bitrate * 2),
+                "-r",
+                String(session.video.fps),
+              ]
+            : []),
+          "-bsf:v",
+          "dump_extra=freq=keyframe",
+        );
       }
       ffmpegArgs.push(
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-tune",
-        "zerolatency",
-        "-profile:v",
-        "baseline",
-
-        "-pix_fmt",
-        "yuv420p",
-        "-g",
-        "30",
-        "-keyint_min",
-        "30",
-        "-b:v",
-        String(session.video?.bitrate ?? 1500000),
-        ...(session.video
-          ? [
-              "-maxrate",
-              String(session.video.bitrate),
-              "-bufsize",
-              String(session.video.bitrate * 2),
-              "-r",
-              String(session.video.fps),
-            ]
-          : []),
-        "-bsf:v",
-        "dump_extra=freq=keyframe",
+        "-payload_type",
+        "96",
+        "-f",
+        "rtp",
+        `rtp://127.0.0.1:${session.videoPort}?pkt_size=1200`,
       );
     }
-    ffmpegArgs.push(
-      "-payload_type",
-      "96",
-      "-f",
-      "rtp",
-      `rtp://127.0.0.1:${session.videoPort}`,
-    );
 
     // Audio output parameters (transcode to Opus 48kHz for WebRTC)
     if (hasAudio) {

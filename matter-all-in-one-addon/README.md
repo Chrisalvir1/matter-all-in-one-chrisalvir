@@ -1,6 +1,6 @@
-# MAIOC v2.6.2 — Native Engine
+# MAIOC v2.7.0 — Native Engine
 
-> **MAIOC 2.6.2** endurece aspiradoras **Matter RVC (`vacuum.*`)** ante estados `unavailable` temporales (preserva estado real y permite `goHome` vía selector/botón online), actualiza `vite 8.4.6` y `lucide-react 1.96.0` y confirma compatibilidad con **Home Assistant `2026.12.4`**. [Notas de la versión](../docs/RELEASE_NOTES_2.6.2.md).
+> **MAIOC 2.7.0** amplía la negociación de cámaras Matter, permite sesiones de audio independiente y sincroniza los modos de color. [Notas de versión](../docs/RELEASE_NOTES_2.7.0.md).
 
 <div align="center">
   <img src="logo.png" alt="MAIOC" width="300" />
@@ -8,7 +8,7 @@
 
 ## Comparativa técnica y evolución (`v2.6.0` → `v2.6.1` → `v2.6.2`)
 
-| Métrica | `v2.6.0` | `v2.6.1` | `v2.6.2` (actual) | Mejora / cambio |
+| Métrica | `v2.6.0` | `v2.6.1` | `v2.6.2` | Mejora / cambio |
 | --- | ---: | ---: | ---: | --- |
 | **Aspiradoras Matter RVC (`unavailable`)** | Sobrescribe `0 / 1` y bloquea `goHome` | Sobrescribe `0 / 1` y bloquea `goHome` | **Preserva estado + fallback `chargego` online** | Evita falso *Lista* |
 | **Vite / Lucide React** | `8.4.5` / `1.95.0` | `8.4.5` / `1.95.0` | **`8.4.6` / `1.96.0`** | Últimas estables |
@@ -35,7 +35,7 @@
 
 Matter.js `0.18.2` · Node.js `26.15.1` · TypeScript `7.1.2` · HAP-NodeJS `2.4.0-homekit4k.1` (HomeKit 4K + parche MIAO) · Werift `0.29.4` · WebSocket `8.23.4` · MQTT.js `5.18.1` · Vite `8.4.6` · Lucide React `1.96.0` · Undici `8.14.1` · MCP SDK `2.6.0`.
 
-El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.6.2` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.6.2`.
+El firmware Matter anuncia `Matter 1.6.1 MAIOC v2.7.0` (dinámico según el paquete instalado) y HAP anuncia `FirmwareRevision 2.7.0`.
 
 ## Documentación técnica
 

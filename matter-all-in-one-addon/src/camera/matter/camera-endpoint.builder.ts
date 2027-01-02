@@ -1,3 +1,4 @@
+import { truncateUtf8Bytes } from "../../utils/matter-device-identity.js";
 import { Node, ServerNode } from "@matter/node";
 import { WebRtcTransportRequestorClient as Requestor } from "@matter/node/behaviors/web-rtc-transport-requestor";
 import { WebRtcTransportDefinitions as W } from "@matter/types/clusters/web-rtc-transport-definitions";
@@ -49,7 +50,7 @@ export class CameraEndpointBuilder {
     friendlyName?: string,
   ): Promise<MatterbridgeEndpoint> {
     const rawName = friendlyName || entityId;
-    const uniqueName = rawName.substring(0, 32).trim();
+    const uniqueName = truncateUtf8Bytes(rawName, 32).trim();
 
     const endpoint = new MatterbridgeEndpoint([deviceType], {
       id: entityId.replaceAll(".", "_"),
@@ -320,6 +321,11 @@ export class CameraEndpointBuilder {
         const av = this.agent.get(CustomCameraAvStreamManagementServer);
         await this.context.transaction.lock(this, av);
         const select = (kind: string, list: any[]) => {
+          if (
+            r[kind + "Streams"] === undefined &&
+            r[kind + "StreamId"] === undefined
+          )
+            return undefined;
           const ids =
             r[kind + "Streams"] ??
             (r[kind + "StreamId"] != null ? [r[kind + "StreamId"]] : []);
@@ -329,16 +335,14 @@ export class CameraEndpointBuilder {
               x.streamUsage === r.streamUsage &&
               (!ids.length || x[kind + "StreamId"] === ids[0]),
           );
-          if (ids.length && !match) reject(Status.NotFound);
+          if (!match)
+            reject(ids.length ? Status.NotFound : Status.ConstraintError);
           return match;
         };
-        const video =
-          select("video", (av.state as any).allocatedVideoStreams) ?? reject();
-        const audio =
-          r.audioStreams !== undefined || r.audioStreamId !== undefined
-            ? select("audio", (av.state as any).allocatedAudioStreams)
-            : undefined;
-        const plan = negotiate(capabilities, video);
+        const video = select("video", (av.state as any).allocatedVideoStreams);
+        const audio = select("audio", (av.state as any).allocatedAudioStreams);
+        if (!video && !audio) reject(Status.InvalidCommand);
+        const plan = video ? negotiate(capabilities, video) : undefined;
         const send = async (name: string, args: any) => {
           const remote = await (
             Node.forEndpoint(endpoint) as ServerNode
@@ -351,10 +355,12 @@ export class CameraEndpointBuilder {
           await (ep.commandsOf(Requestor) as any)[name](args);
         };
         let owned!: MatterActiveSession;
+        let signaling = Promise.resolve();
         const hooks = {
           configure: (session: MatterActiveSession) => {
             owned = session;
-            session.videoStreamId = video.videoStreamId;
+            session.streamsSelected = true;
+            session.videoStreamId = video?.videoStreamId;
             session.audioStreamId = audio?.audioStreamId;
             session.video = plan;
             session.onEnd = (reason) => {
@@ -378,15 +384,16 @@ export class CameraEndpointBuilder {
             };
           },
           invokeBehaviorCommand: (_: string, name: string, args: any) => {
-            setImmediate(() => {
-              if (owned.state === "active")
-                void send(name, args).catch(() => {
-                  void sessionManager.finish(
-                    owned,
-                    W.WebRtcEndReason.IceFailed,
-                  );
-                });
-            });
+            signaling = signaling
+              .then(async () => {
+                // Send only after the session transaction publishes its row, and
+                // keep late trickle candidates behind their Offer or Answer.
+                await new Promise<void>((resolve) => setImmediate(resolve));
+                if (owned.state === "active") await send(name, args);
+              })
+              .catch(() => {
+                void sessionManager.finish(owned, W.WebRtcEndReason.IceFailed);
+              });
           },
         };
         const response = offer
@@ -403,9 +410,9 @@ export class CameraEndpointBuilder {
           peerEndpointId: target,
           streamUsage: r.streamUsage,
           metadataEnabled: false,
-          videoStreamId: owned.videoStreamId,
+          videoStreamId: owned.videoStreamId ?? null,
           audioStreamId: owned.audioStreamId ?? null,
-          videoStreams: [video.videoStreamId],
+          ...(video ? { videoStreams: [video.videoStreamId] } : {}),
           ...(audio ? { audioStreams: [audio.audioStreamId] } : {}),
         };
         try {

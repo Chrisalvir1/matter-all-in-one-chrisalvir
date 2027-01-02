@@ -1,3 +1,4 @@
+import { truncateUtf8Bytes } from "../utils/matter-device-identity.js";
 /**
  * cooktop.entity.ts
  *
@@ -37,7 +38,7 @@ export class CooktopEntity extends BaseEntity {
   public override async createEndpoint(): Promise<MatterbridgeEndpoint> {
     const rawName = this.state.attributes.friendly_name ?? this.entityId;
 
-    const uniqueName = rawName.substring(0, 32).trim();
+    const uniqueName = truncateUtf8Bytes(rawName, 32).trim();
 
     const v6Id = this.entityId.replaceAll(".", "_") + "_v6";
     const serialNumber = this.getMatterSerialNumber();

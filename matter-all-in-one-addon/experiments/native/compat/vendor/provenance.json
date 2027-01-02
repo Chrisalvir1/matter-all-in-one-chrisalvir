@@ -34,7 +34,8 @@
     },
     "core/dist/behaviors/colorControlServer.js": {
       "sourceSha256": "6140cd99686bc469c79b435e5af54ff92114760abb94d7a708aa120f6549106d",
-      "rewrittenSha256": "ba6874dbaadfbbc6611f7a697ff9bd3beca5a82ac63af6aa8795b3e1a5d866fb"
+      "rewrittenSha256": "9570c60a8ebcb7bf6f9797de9ae501a826febbd61d06d3e5a2107bc97eb5709d",
+      "adaptation": "Color mode synchronization follows Apache-2.0 upstream 3.11.10 behavior"
     },
     "core/dist/behaviors/deviceEnergyManagementModeServer.d.ts": {
       "sourceSha256": "fbff9c134018c77cd8ae77d4e12933dabee8390874dffb7d5a7f60cbad52d34b",

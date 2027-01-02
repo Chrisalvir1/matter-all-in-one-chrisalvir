@@ -23,7 +23,9 @@ export interface MatterActiveSession {
   lastActivity: number;
   offerSdp?: string;
   answerSdp?: string;
-  iceCandidates: any[];
+  iceCandidates: W.IceCandidate[];
+  applyingIce?: boolean;
+  streamsSelected?: boolean;
   state: "active" | "ended";
   remoteEndpointId?: number;
 
