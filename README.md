@@ -19,18 +19,23 @@
 
 **Un motor propio para integrar dispositivos de Home Assistant con Matter y Apple Casa.**
 
-## Comparativa técnica y evolución (`v2.6.0` → `v2.6.1` → `v2.6.2`)
+## Comparativa técnica y evolución (`v2.6.1` → `v2.6.2` → `v2.7.0`)
 
-| Métrica | `v2.6.0` | `v2.6.1` | `v2.6.2` | Mejora / cambio |
+| Métrica | `v2.6.1` | `v2.6.2` | `v2.7.0` (actual) | Mejora / cambio |
 | --- | ---: | ---: | ---: | --- |
-| **Aspiradoras Matter RVC (`unavailable`)** | Sobrescribe `0 / 1` y bloquea `goHome` | Sobrescribe `0 / 1` y bloquea `goHome` | **Preserva estado + fallback `chargego` online** | Evita falso *Lista* y permite volver a la base |
-| **Vite / Lucide React** | `8.4.5` / `1.95.0` | `8.4.5` / `1.95.0` | **`8.4.6` / `1.96.0`** | Últimas estables |
-| **Home Assistant** | `2026.12.2` | `2026.12.2` | **`2026.12.4` compatible** | Sin cambios de protocolo WebSocket / `vacuum` |
-| **RSS / Heap total / ELU (Pi en vivo)** | `274.6 MB` / `162.4 MB` / `6.52 %` | Conserva `v2.6.0` | Conserva `v2.6.0` | **−39.0 MB RSS / −29.6% ELU** vs `v2.5.6` |
-| **Diagnóstico Talk WebRTC** | Genérico | `stage` + `kind` + `state`/`ice` | **`stage` + `kind` + `state`/`ice`** | Sin filtrar secretos |
-| **MCP `miao_logs_recent`** | 50 líneas fijas | `query` + `limit` (`1..300`) | **`query` + `limit` (`1..300`)** | Traza completa por cámara o dispositivo |
+| **Cámaras Matter WebRTC / ICE** | Política fija | Política fija | **`ice-policy.ts` + candidatos anticipados** | Usa servidores/política del controlador y errores fijos |
+| **Sesiones solo audio (Matter)** | Exige vídeo | Exige vídeo | **Audio independiente + RTP 1200 B** | Sin reservar sockets ni pistas innecesarias |
+| **Color / nombres UTF-8** | Sin sync `EnhancedColorMode` | Sin sync `EnhancedColorMode` | **Sync `ColorMode`/`EnhancedColorMode` + 32 B UTF-8** | En cámaras, aspiradoras, hornos y placas |
+| **Dependencias clave** | `werift 0.29.4` · `motion 15.0.3` · `lucide 1.95.0` | `vite 8.4.6` · `lucide 1.96.0` | **`werift 0.29.5` · `motion 15.1.0` · `lucide 1.98.0`** | Últimas estables (dev: `test-utils 3.11.10`) |
+| **Home Assistant Core (CI)** | `2026.12.2` | `2026.12.2` | **`2026.12.2` y `2026.12.4`** | Reversión `v2.6.2 → v2.7.0 → v2.6.2` validada |
+| **Pruebas automatizadas** | `708` | `708` | **`714`** *(ARM64 y AMD64)* | **+6 pruebas** (`44/44` CI verde) |
 
 ## Historial reciente de versiones
+
+### [2.7.0] — Cámara Matter WebRTC/ICE, color e identidad UTF-8
+- **Cámaras Matter:** `ice-policy.ts` con servidores/política del controlador, candidatos anticipados y sin medio, sesiones de solo audio y límite RTP de vídeo `1200 B`.
+- **Color e identidad:** sincroniza `ColorMode`/`EnhancedColorMode` y respeta límite de `32 B` UTF-8 en nombres visibles.
+- **Dependencias y CI:** `werift 0.29.5`, `motion 15.1.0`, `lucide-react 1.98.0`, `test-utils 3.11.10` (dev), Core `2026.12.2` y `2026.12.4`, **714 pruebas** y reversión `v2.6.2 → v2.7.0 → v2.6.2` (`44/44` CI verde).
 
 ### [2.6.2] — Resiliencia Matter RVC (`unavailable`), `vite 8.4.6` y `lucide-react 1.96.0`
 - **Aspiradoras Matter RVC:** `syncState()` preserva el estado real cuando `vacuum.*` reporta `unavailable`/`unknown` sin evidencia viva, y `goHome` comprueba `hasOnlineDockFallback()` (botón de base o `select.*` con `chargego` online) antes de rechazar con `assertOnline()`.

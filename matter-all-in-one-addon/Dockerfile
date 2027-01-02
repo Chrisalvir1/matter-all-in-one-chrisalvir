@@ -1,6 +1,6 @@
 # Home Assistant add-on with the native runtime.
 ARG BUILD_FROM=node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f
-ARG ALPINE_BASE=alpine:3.24
+ARG ALPINE_BASE=alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 FROM ${BUILD_FROM} AS builder
 RUN npm install --global npm@12.2.3 --no-fund --no-audit --cache /tmp/miao-npm-cache && rm -rf /tmp/miao-npm-cache
 WORKDIR /app
@@ -33,7 +33,9 @@ RUN set -eu; apk add --no-cache curl jq; ARCH=$(uname -m); \
 
 FROM ${ALPINE_BASE} AS runtime
 ENV MATTER_STORAGE_CLEAR=false
-LABEL io.miao.experimental="native-compilation-import-only" org.opencontainers.image.licenses="Apache-2.0"
+LABEL org.opencontainers.image.title="Matter All In One Chrisalvir (MAIOC)" org.opencontainers.image.version="2.7.0" org.opencontainers.image.licenses="Apache-2.0"
+# Note: Alpine's ffmpeg package is kept intentionally because ffmpeg-for-homebridge v2.2.2
+# ships only /usr/local/bin/ffmpeg and does not include ffprobe (used by stream-validator.ts).
 RUN addgroup -g 1000 node && adduser -u 1000 -G node -s /bin/sh -D node \
  && apk add --no-cache libatomic libstdc++ ffmpeg util-linux
 COPY --from=builder /usr/local/bin/node /usr/local/bin/node
